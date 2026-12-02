@@ -2,7 +2,7 @@
 
 > 建议标题：**WPAForge 1.9.25 · 判定链加固 + 网络配置自动恢复 + 界面统一**
 > 建议 tag：`v1.9.25` · target：`main`
-> ⚠️ 运行环境：**需要 Root**（Android 8.0+）。本版起不再需要 Shizuku，也不提供免 Root 通道。
+> ⚠️ 运行环境：**需要 Root**（Android 11+）。本版起不再需要 Shizuku，也不提供免 Root 通道。
 
 ## 本次重点
 

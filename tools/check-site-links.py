@@ -108,6 +108,70 @@ if 'property="og:title"' not in page:
 if 'property="og:url"' not in page:
     bad("落地页缺 og:url")
 
+# ---- 8) 最低系统版本声明必须与真实门槛一致（2026-12-02 定下）----
+# 真实门槛是 Android 11 / API 30，不是 minSdk 的 26。
+# 依据：`cmd wifi` 的子命令集随版本长出来，AOSP 源码直取（2026-12-02 复核）：
+#   android-9.0.0_r1   只有 4 条：set/get-ipreach-disconnect、set/get-poll-rssi-interval-msecs
+#   android10-release  有 11 条，仍**没有** status / list-networks / connect-network
+#   android11-release  起才有 status、list-networks、connect-network、forget-network
+# 而整条破解链建在 connect-network 上 → Android 8~10 能装、能开界面，一条候选都跑不了。
+# 历史事故：README 三语 + 落地页 + fastlane + 投稿文案全写「Android 8.0+」，
+# 用户装了发现没用；代码里 RootProber 的报错文案又写「需要 Android 10」——三处互相矛盾。
+# 这条门禁锁死：任何文档里都不许再出现 8.0+ / 9 / 10 作为最低要求。
+MIN_ANDROID = 11
+MIN_API = 30
+
+_doc_checks = [
+    ("README.md", os.path.join(ROOT, "README.md")),
+    ("README_EN.md", os.path.join(ROOT, "README_EN.md")),
+    ("README_JA.md", os.path.join(ROOT, "README_JA.md")),
+]
+_stale = re.compile(
+    r"(?:Android\s*(?:8(?:\.0)?|9(?:\.0)?|10)\s*(?:\+|以上|or newer|or higher|及以上|以上です)"
+    r"|API\s*(?:2[6-9])\s*(?:\+|以上))")
+for _label, _path in _doc_checks:
+    try:
+        _t = io.open(_path, encoding="utf-8").read()
+    except Exception as e:
+        bad("读不到 %s：%s" % (_label, e))
+        continue
+    _hit = _stale.findall(_t)
+    if _hit:
+        bad("%s 里还有低于 Android %d 的版本声明（%s）—— 真实门槛是 API %d"
+            % (_label, MIN_ANDROID, ", ".join(sorted(set(_hit))), MIN_API))
+    else:
+        ok("%s 版本声明不低于 Android %d" % (_label, MIN_ANDROID))
+
+# manifest 的 minSdk 保持 26（可安装），但**必须**同时存在运行时版本门槛，
+# 否则低版本用户会走到「填完字典才被告知不支持」。
+_manifest = os.path.join(ROOT, "app", "src", "main", "AndroidManifest.xml")
+try:
+    _m = io.open(_manifest, encoding="utf-8").read()
+    _ms = re.search(r'android:minSdkVersion="(\d+)"', _m)
+    if not _ms:
+        bad("AndroidManifest.xml 找不到 minSdkVersion")
+    elif int(_ms.group(1)) > MIN_API:
+        bad("minSdkVersion=%s 高于真实门槛 %d，会挡掉本可运行的设备"
+            % (_ms.group(1), MIN_API))
+    else:
+        ok("minSdkVersion=%s（可安装），真实门槛由运行时探测把关" % _ms.group(1))
+except Exception as e:
+    bad("读不到 AndroidManifest.xml：%s" % e)
+
+# 版本门槛函数必须存在且真的在 check() 之前被调用
+_rp = os.path.join(ROOT, "app", "src", "main", "java",
+                   "io", "github", "wlmosv_png", "wpaforge", "audit", "RootProber.java")
+try:
+    _r = io.open(_rp, encoding="utf-8").read()
+    if "versionGate()" not in _r:
+        bad("RootProber 缺 versionGate()：低版本用户会等 su 超时才被告知不支持")
+    elif not re.search(r"CheckResult\s+vg\s*=\s*versionGate\(\)", _r):
+        bad("RootProber.check() 没有先走 versionGate()")
+    else:
+        ok("RootProber 有版本门槛且 check() 先调它")
+except Exception as e:
+    bad("读不到 RootProber.java：%s" % e)
+
 # ---- 7) 可选：联网核对 Release 与资产 ----
 if "--online" in sys.argv:
     import json, urllib.request

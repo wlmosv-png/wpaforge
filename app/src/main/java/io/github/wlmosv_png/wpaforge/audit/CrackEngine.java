@@ -1774,7 +1774,13 @@ public final class CrackEngine {
         //  set-poll-rssi-interval-msecs / get-poll-rssi-interval-msecs），
         // **连 status 都没有**，更没有 connect-network 与 forget-network
         //（AOSP pie-release service/java/com/android/server/wifi/WifiShellCommand.java，
-        //  2026-11-15 实取）。而本引擎整条破解链都建在 connect-network 上。
+        //  2026-11-15 实取）。
+        // Android 10（android10-release 实取，2026-12-02 复核）有 11 条命令
+        //（多出 force-hi-perf-mode / force-low-latency-mode / send-link-probe 等），
+        // 但**仍然没有 status / list-networks / connect-network**。
+        // 这三个子命令是 Android 11（android11-release）才加进 WifiShellCommand 的，
+        // 所以真门槛是 API 30，不是 minSdk 的 26。
+        // 而本引擎整条破解链都建在 connect-network 上。
         // 探测而不推断的好处：将来哪个 ROM 把子命令收走了，也会在这里报出来。
         String usage = null;
         try { usage = shell.exec("cmd wifi", 5000); } catch (Throwable ignored) {}
@@ -1798,8 +1804,10 @@ public final class CrackEngine {
         if (usageKnown && (!hasStatus || !hasConnect)) {
             p.step(L.s("  → 本机 Android 版本的 `cmd wifi` **没有破解所需的子命令**。",
                     "  -> this Android version's `cmd wifi` lacks the subcommands cracking needs."));
-            p.step(L.s("    实测：Android 9 及更早只开放 4 条调试命令，没有 connect-network。",
-                    "    Measured: Android 9 and earlier expose only 4 debug commands."));
+            p.step(L.s("    实测：Android 9 只有 4 条调试命令；Android 10 有 11 条也不含这三个；",
+                    "    Measured: Android 9 has only 4 debug commands; Android 10 has 11 but lacks these;"));
+            p.step(L.s("    status / list-networks / connect-network 是 Android 11 (API 30) 才加的。",
+                    "    status / list-networks / connect-network landed in Android 11 (API 30)."));
             return new ChannelProbe(false,
                     L.s("本机不支持（缺子命令）", "unsupported on this device"),
                     join(p) + "\n\n" + L.s(

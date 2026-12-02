@@ -21,6 +21,15 @@ import io.github.wlmosv_png.wpaforge.core.NetRecord;
  *   所以那条路做不了字典遍历。而 `cmd wifi connect-network` 是 shell 权限的命令，
  *   root 可以调用，不弹窗、能拿真实结果。
  *
+ * 为什么最低是 Android 11（不是 minSdk 的 26）：
+ *   `cmd wifi` 的子命令集随版本长出来的。AOSP 实取（2026-12-02 复核）：
+ *     android-9.0.0_r1  只有 4 条：set/get-ipreach-disconnect、set/get-poll-rssi-interval-msecs
+ *     android10-release 有 11 条，多出 force-hi-perf-mode / send-link-probe 等，
+ *                       但**仍然没有 status / list-networks / connect-network**
+ *     android11-release 起才加入 status、list-networks、connect-network、forget-network
+ *   本引擎整条破解链建在 connect-network 上，所以在 8~10 上装了也只能开界面。
+ *   这里仍然做**运行时探测**而不是按版本号拦，因为厂商 ROM 可能增删子命令。
+ *
  * 实测行为（本机验证）：
  *   正确密码 → 约 12 秒后 `Wifi is connected to "<SSID>"`
  *   错误密码 → 约 3 秒后 `Wifi is not connected`
@@ -74,6 +83,11 @@ public final class RootProber {
      * 任何一步失败都给出「怎么办」，而不是一句"不支持"。
      */
     public static CheckResult check(Context ctx) {
+        // 0) 版本门槛先判 —— 纯读 SDK_INT，不花时间。
+        //    Android 11 以下不存在 connect-network，跑 su 也是白等 20 秒。
+        CheckResult vg = versionGate();
+        if (vg != null) return vg;
+
         // 1) root
         String idOut = exec(null, new String[]{"su", "-c", "id"}, 12000);
         if (idOut == null) {
@@ -108,14 +122,14 @@ public final class RootProber {
                     L.s("无法调用 cmd wifi", "Cannot invoke cmd wifi"),
                     L.s("系统没有响应 cmd wifi 命令。\n\n"
                             + "这通常说明：\n"
-                            + "· 系统版本过低（Android 9 及以下没有这个命令）\n"
-                            + "· 厂商裁剪了 wifi 服务\n\n"
-                            + "本功能需要 Android 10 或更高版本。",
+                            + "· 厂商裁剪了 wifi 服务\n"
+                            + "· su 拿到了但 shell 环境异常\n\n"
+                            + "本功能需要 Android 11 或更高版本。",
                         "The system did not respond to cmd wifi.\n\n"
                             + "Usually means:\n"
-                            + "· Android 9 or lower (the command does not exist)\n"
-                            + "· the vendor stripped the wifi service\n\n"
-                            + "This feature needs Android 10 or higher."));
+                            + "· the vendor stripped the wifi service\n"
+                            + "· su returned root but the shell environment is broken\n\n"
+                            + "This feature needs Android 11 or higher."));
         }
 
         // 3) connect-network 子命令
@@ -135,12 +149,12 @@ public final class RootProber {
                 L.s("本机不支持连接命令", "Device lacks the connect command"),
                 L.s("你的系统 cmd wifi 里没有 connect-network。\n\n"
                         + "常见于：\n"
-                        + "· Android 10 以下的设备\n"
+                        + "· Android 11 以下的设备（这三个子命令是 API 30 才加的）\n"
                         + "· 厂商深度定制的 ROM\n\n"
                         + "可以试试换一台 Android 11 以上的设备。",
                     "Your system's cmd wifi has no connect-network.\n\n"
                         + "Common on:\n"
-                        + "· devices below Android 10\n"
+                        + "· devices below Android 11 (these subcommands landed in API 30)\n"
                         + "· heavily customised ROMs\n\n"
                         + "Try an Android 11+ device."));
     }
@@ -150,6 +164,65 @@ public final class RootProber {
         CheckResult r = check(null);
         if (r.ok) return "";
         return r.title + (r.detail.isEmpty() ? "" : "\n" + r.detail);
+    }
+
+    /**
+     * 纯版本门槛（不发 su、不跑命令，可在任何线程同步调）。
+     *
+     * <p>为什么需要它：{@link #check} 要跑 `su` + `cmd wifi help`，耗时 1~20 秒，
+     * 只能在用户真正点「开始」时调。但 API &lt; 30 的设备根本不可能成功 ——
+     * 让用户填完字典、选完目标、等半天才被告知「本机不支持」，是很差的体验。
+     *
+     * <p>这个函数只读 {@code Build.VERSION.SDK_INT}，用于：
+     * <ul>
+     *   <li>启动自检日志里先写一行明确结论；</li>
+     *   <li>界面上提前挂一条常驻提示，而不是等失败才弹。</li>
+     * </ul>
+     *
+     * <p><b>它不替代运行时探测。</b>版本够也照样可能被厂商裁掉子命令，
+     * 所以最终判定仍然以 {@link #check} 的实测为准；版本不够则一定不行。
+     *
+     * @return null 表示版本满足；否则返回可直接展示的标题与说明
+     */
+    public static CheckResult versionGate() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) return null;
+        return new CheckResult(false,
+                L.s("系统版本过低（Android " + android.os.Build.VERSION.RELEASE + "）",
+                        "Android version too old (" + android.os.Build.VERSION.RELEASE + ")"),
+                L.s("本应用需要 Android 11 及以上。\n\n"
+                        + "原因不是保守写法，而是命令本身：判定与破解整条链建在\n"
+                        + "`cmd wifi connect-network` 上，而 `status` / `list-networks` /\n"
+                        + "`connect-network` 这三个子命令是 Android 11 (API 30) 才加进\n"
+                        + "系统的 WifiShellCommand 的。\n\n"
+                        + "实测（AOSP 源码直取）：\n"
+                        + "· Android 9：只有 4 条调试命令\n"
+                        + "· Android 10：有 11 条，但仍不含这三个\n"
+                        + "· Android 11 起：三个都在\n\n"
+                        + "在你当前这台设备上，界面能打开，但一条候选都试不了。\n"
+                        + "换一台 Android 11 以上的机器即可。",
+                    "This app requires Android 11 or newer.\n\n"
+                        + "Not a conservative guess — it is the command itself: the whole\n"
+                        + "verdict and cracking chain is built on `cmd wifi connect-network`,\n"
+                        + "and the `status` / `list-networks` / `connect-network` subcommands\n"
+                        + "were only added to the system's WifiShellCommand in Android 11 (API 30).\n\n"
+                        + "Measured from AOSP sources:\n"
+                        + "· Android 9: only 4 debug commands\n"
+                        + "· Android 10: 11 commands, still missing these three\n"
+                        + "· Android 11+: all three present\n\n"
+                        + "On this device the UI opens but not a single candidate can be tried.\n"
+                        + "Use an Android 11+ device."));
+    }
+
+    /** 版本门槛的一行摘要，供启动日志直接写 */
+    public static String versionGateLine() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            return L.s("  版本门槛: 通过（Android 11+）", "  version gate: pass (Android 11+)");
+        }
+        return L.s("  版本门槛: 不通过 —— Android "
+                        + android.os.Build.VERSION.RELEASE + " (API "
+                        + android.os.Build.VERSION.SDK_INT + ")，需要 API 30+",
+                "  version gate: FAIL — Android " + android.os.Build.VERSION.RELEASE
+                        + " (API " + android.os.Build.VERSION.SDK_INT + "), needs API 30+");
     }
 
     /** 最近一次 exec 是否超时（供通道熔断判断） */

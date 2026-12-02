@@ -2,7 +2,9 @@
 
 > 版本：1.9.25（versionCode 95）· 上一正式版：1.9.23（93）
 > 本次包含 v1.9.23 之后的**全部**变更（其中 1.9.24/94 未单独发布，内容一并计入本版）。
-> 运行环境：**需要 Root**（Android 8.0 及以上）。
+> 运行环境：**需要 Root**（Android 11 及以上）。`cmd wifi` 的 `status` / `list-networks` /
+> `connect-network` 子命令是 Android 11 (API 30) 才加进 `WifiShellCommand` 的；Android 9 只有
+> 4 条调试命令，Android 10 有 11 条也不含这三个，所以 8~10 上界面能开但破解跑不动。
 
 ## 新增功能
 

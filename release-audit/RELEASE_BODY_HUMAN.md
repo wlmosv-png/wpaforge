@@ -42,7 +42,7 @@ WPAForge 1.9.25
 
 - 覆盖安装就行：签名和配置都不变，已保存的目标、进度和历史记录都在。
 - 旧数据会自动迁移，不用清应用数据。
-- 需要 Root，Android 8.0 及以上。
+- 需要 Root，Android 11 及以上（`cmd wifi` 的 connect-network 等子命令是 API 30 才有的）。
 - 只要 Root：Shizuku 和免 Root 通道已经删掉，不再依赖任何第三方库。
 
 ## 还得说清楚

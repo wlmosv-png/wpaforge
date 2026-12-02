@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 8.0+ · Root 必須
+**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · Root 必須
 
 <img src="docs/qr-dl.png" alt="QR でインストール" width="104">
 
@@ -28,7 +28,14 @@
 
 > ### 始める前に
 >
-> - **Root が必要です**（Android 8.0 以上）：判定の処理は `su + cmd wifi` に依存しています。
+> - **クラックと WPS には Root と Android 11 以上が必要です**：判定は `su + cmd wifi connect-network` に依存します。
+>   `status` / `list-networks` / `connect-network` の 3 つのサブコマンドは Android 11 (API 30) で
+>   `WifiShellCommand` に追加されたものです。Android 9 は 4 コマンドのみ、Android 10 は 11 コマンドでも
+>   この 3 つを含みません。したがって 8〜10 では：**観測（スキャン／チャネル）、
+>   `.cap`/`.hc22000` のオフライン検証、辞書管理は動作しますが、
+>   候補ごとの関連付けクラックと WPS は動作しません**。
+> - **Android 8.0〜10 で入れる意味は？** オフライン検証やチャネルスキャンを使いたい場合のみ。
+>   クラック目的なら Android 11 以上が必要です。
 > - **自分が所有しているネットワーク、またはテストの書面による許可を得たネットワークでのみ使用してください。** 所有していないネットワークへの関連付けの試行は違法であり、AP 側にあなたの MAC アドレスと時刻が記録されます。
 > - すべてデバイス上で動作します。何もアップロードされず、復元したパスフレーズは暗号化されてローカルに保存されます。
 
@@ -277,7 +284,7 @@ netId は**帰属の証拠としてのみ**使用されます：両者が有効�
 
 ## インストール
 
-> **Root が必要** · Android 8.0 以上
+> **Root が必要** · Android 11 以上
 
 [**⬇️ 最新の APK をダウンロード**](https://github.com/wlmosv-png/wpaforge/releases/latest)
 

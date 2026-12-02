@@ -16,7 +16,7 @@ Features
 
 Requirements
 
-• Android 8.0 or newer
+• Android 11 or newer (the `status` / `list-networks` / `connect-network` subcommands of `cmd wifi` only exist from API 30)
 • Root access. The verification path relies on a root shell plus `cmd wifi`. (Shizuku and no-root execution modes were removed in 1.9.24.)
 
 Use only on networks you own or have explicit authorisation to test.

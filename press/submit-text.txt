@@ -18,7 +18,7 @@
 · 开源（Apache-2.0），代码可自行审计
 · 不需要电脑，不用把抓包丢到别处算
 
-【要求】Android 8.0 及以上，需要 Root
+【要求】Android 11 及以上，需要 Root（`cmd wifi` 的 status / list-networks / connect-network 子命令是 API 30 才有的）
 
 【使用边界】仅限你自己拥有、或已获得明确授权的网络。
 

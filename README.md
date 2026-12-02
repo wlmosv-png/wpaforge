@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 8.0+ · 需 Root
+**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · 需 Root
 
 <img src="docs/qr-dl.png" alt="扫码安装" width="104">
 
@@ -28,7 +28,12 @@
 
 > ### 开始之前
 >
-> - **需要 Root**（Android 8.0 及以上）：判定依赖 `su + cmd wifi`，没有它就动不了。
+> - **破解与 WPS 需要 Root + Android 11 及以上**：判定依赖 `su + cmd wifi connect-network`。
+>   `status` / `list-networks` / `connect-network` 这三个子命令是 Android 11 (API 30) 才加进
+>   `WifiShellCommand` 的 —— Android 9 只有 4 条调试命令，Android 10 有 11 条但也不含这三个。
+>   所以在 8~10 上：**观测（扫描/信道）、.cap/.hc22000 离线校验、字典管理可用；
+>   逐条关联破解与 WPS 打不开**，`cmd wifi` 没有需要的子命令。
+> - **Android 8.0~10 上装它有意义吗**：只在你想用离线校验或扫信道时。要破解就换 11+。
 > - **只用在你自己拥有、或已获得授权的网络上。** 对别人的网络发起关联尝试是违法行为，
 >   路由器那边会记下你的 MAC 和时间。
 > - 全程在本机完成，不联网上传任何东西；命中的口令在本机只以密文保存。
@@ -310,7 +315,7 @@ WPAForge 会在 WPS 页直接说明这一点，不会静默显示成「没问题
 
 ## 安装
 
-> **需要 Root** · Android 8.0+
+> **需要 Root** · Android 11+
 
 [**⬇️ 下载最新版 APK**](https://github.com/wlmosv-png/wpaforge/releases/latest)
 

@@ -199,6 +199,13 @@ public class App extends Application {
                 //
                 // 用户反复遇到「密码对却识别不到」，而线上看不到任何证据。
                 // 现在每次启动都把它写进这份文件，报障时直接发文件就行。
+                //
+                // 先写版本门槛（纯读 SDK_INT，不跑命令）：
+                // Android 11 以下不可能跑通，日志第一行就说清楚，
+                // 免得用户以为是自己 root 没配好。
+                sb.append('\n').append("-- 版本门槛 --\n");
+                sb.append(io.github.wlmosv_png.wpaforge.audit.RootProber
+                        .versionGateLine()).append('\n');
                 try {
                     sb.append('\n').append("-- 引擎通道自检 --\n");
                     int mode = io.github.wlmosv_png.wpaforge.Prefs.mode(App.this);

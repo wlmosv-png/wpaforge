@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 8.0+ · Root required
+**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · Root required
 
 <img src="docs/qr-dl.png" alt="Scan to install" width="104">
 
@@ -28,7 +28,14 @@
 
 > ### Before you start
 >
-> - **Root is required** (Android 8.0+): the verdict path relies on `su + cmd wifi`.
+> - **Cracking and WPS need Root + Android 11 or newer**: the verdict path relies on
+>   `su + cmd wifi connect-network`. The `status`, `list-networks` and `connect-network`
+>   subcommands were only added to `WifiShellCommand` in Android 11 (API 30) — Android 9
+>   ships 4 debug commands, Android 10 ships 11 but still lacks these three.
+>   So on 8–10: **observing (scan/channels), offline `.cap`/`.hc22000` verification and
+>   dictionary management work; per-candidate association cracking and WPS do not**.
+> - **Is it useful on Android 8.0–10?** Only if you want offline verification or channel
+>   scanning. For cracking, use Android 11+.
 > - **Use it only on networks you own or have written permission to test.** Association
 >   attempts against networks you do not own are illegal, and the AP logs your MAC and time.
 > - Everything runs on-device. Nothing is uploaded; recovered passphrases are stored
@@ -344,7 +351,7 @@ Delete the script to revert.
 
 ## Install
 
-> **Root required** · Android 8.0+
+> **Root required** · Android 11+
 
 [**⬇️ Download the latest APK**](https://github.com/wlmosv-png/wpaforge/releases/latest)
 

@@ -125,15 +125,20 @@ public final class WpsVerdictLifecycleTest {
         ok("NOT_TARGET 不占 hitPin", s4.hitPin == null, String.valueOf(s4.hitPin));
         ok("NOT_TARGET 不停任务", !WpsEngine.shouldStop(s4), s4.verdict);
 
-        info("⑤ 兼容：没有证据字段的 SUCCESS 仍判命中");
+        info("⑤ 2026-12-03 反转：没有证据字段的 SUCCESS **不得**判命中");
+        /* 旧断言是「无证据的 SUCCESS 仍判 HIT」，那正是审计确认的 P0：
+         * 证据行在传输中丢失时，用户会拿到一条未经验证的 PIN。
+         * 现在的契约：SUCCESS 只是 helper 侧的状态描述，判命中必须同时有
+         * HIT_CONFIRMED 判词。无判词 → 记「证据缺失」，不判命中、不占 hitPin。 */
         WpsController.Result rLegacy = WpsController.parseBatchLine("PIN=99998888 RESULT=SUCCESS");
         ok("老格式没有证据字段", !rLegacy.hasHitEvidence(), rLegacy.hitVerdict);
         WpsEngine.Session s5 = new WpsEngine.Session();
         WpsEngine.observe(s5, new WpsEngine.Attempt(rLegacy));
-        ok("无证据的 SUCCESS 仍判 HIT", WpsEngine.V_HIT.equals(s5.verdict), s5.verdict);
-        ok("命中 PIN 正确", "99998888".equals(s5.hitPin), s5.hitPin);
-        String evLegacy = WpsEngine.evidenceSummary(s5);
-        ok("老格式摘要标注 legacy", evLegacy.contains("legacy"), evLegacy);
+        ok("无证据的 SUCCESS 不判 HIT", !WpsEngine.V_HIT.equals(s5.verdict), s5.verdict);
+        ok("无证据的 SUCCESS 不占 hitPin", s5.hitPin == null, String.valueOf(s5.hitPin));
+        ok("无证据的 SUCCESS 记进 evidenceMissingCount",
+                s5.evidenceMissingCount == 1, "" + s5.evidenceMissingCount);
+        ok("无证据的 SUCCESS 不算命中证据", !rLegacy.isSuccess(), rLegacy.status);
 
         info("⑥ 疑似之后真命中仍能正常判出");
         WpsEngine.Session s6 = new WpsEngine.Session();

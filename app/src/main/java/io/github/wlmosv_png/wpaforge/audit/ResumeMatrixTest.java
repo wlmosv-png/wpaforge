@@ -39,11 +39,24 @@ public final class ResumeMatrixTest {
 
     static final class Rec implements CrackEngine.Listener {
         final List<String> started = new ArrayList<>();
+        /**
+         * 第一轮实际执行的候选（2026-12-03）。
+         *
+         * <p>为什么需要它：1.9.69 引入复验轮后，{@code onAttemptStart} 会被
+         * 同一候选调用两次（round=1 与 round=2），而本类多处断言
+         * 「续跑执行了 N 条」。原意是「第一轮该跑几条」，所以必须按轮次过滤 ——
+         * 直接放宽数字会掩盖「复验轮没触发」或「续跑多跑了」这类真缺陷。
+         */
+        final List<String> round1 = new ArrayList<>();
+        int round2Count = 0;
         int finCursor = Integer.MIN_VALUE;
         int finTested = -1;
         String outcome;
         @Override public void onAttemptStart(int i, int total, String c) { started.add(c); }
-        @Override public void onAttemptResult(CrackEngine.Attempt a) {}
+        @Override public void onAttemptResult(CrackEngine.Attempt a) {
+            if (a.round <= 1) round1.add(a.password);
+            else round2Count++;
+        }
         @Override public void onProgress(int tested, int total, double rate, long eta) {}
         @Override public void onCursor(int cursor) {}
         @Override public void onFinished(int tested, int cursor, String hit, String outcome) {
@@ -132,8 +145,12 @@ public final class ResumeMatrixTest {
                     r2.started.get(0).equals("pwF00006"), r2.started.get(0));
             ok("S1 继续时不重复前 5 条（不重复）",
                     !r2.started.contains("pwA00001"), "重复了 A");
-            ok("S1 继续执行 5 条（F..J）", r2.started.size() == 5,
-                    String.valueOf(r2.started.size()));
+            ok("S1 继续第一轮执行 5 条（F..J）", r2.round1.size() == 5,
+                    String.valueOf(r2.round1.size()));
+            /* F 是 UNKNOWN（无结论）→ 会进复验队列，第二轮再跑 1 次。
+             * 断言复验轮确实发生，而不是把总数改成 6 就算完。 */
+            ok("S1 复验轮重跑了无结论的 1 条", r2.round2Count == 1,
+                    "round2=" + r2.round2Count);
         }
 
         // ---- 场景 2：NETWORK_AUTH_FAIL 不推 cursor ----

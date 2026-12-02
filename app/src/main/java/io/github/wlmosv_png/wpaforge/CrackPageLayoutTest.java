@@ -217,10 +217,23 @@ public class CrackPageLayoutTest {
         // 1.9.69：百分比同样改用统一口径 done/denom（仍是既有 CrackHud.percentLabel）。
         ok("完成度用既有 CrackHud.percentLabel",
                 progressCb.contains("percentLabel(done, denom)"));
-        // 1.9.69：进度口径统一 —— 数字不再是 onProgress 的 tested/total 原值，
-        // 而是 done/denom（任务累计 / 字典总条数），仍走既有 CrackHud.thousands。
-        ok("已完成/总数用既有 CrackHud.thousands",
-                progressCb.contains("thousands(done)") && progressCb.contains("thousands(denom)"));
+        /* 1.9.69 进度模型重构（2026-12-03 修正断言）：
+         * 计数文案的 thousands 格式化已从 onProgress 搬到 renderCountsLine()，
+         * onProgress 只负责进度条与百分比（done/denom）。
+         * 旧断言钉的是「onProgress 体内直接调 thousands」的实现形状，
+         * 用户可见口径（三处同源、分母固定字典总条数）实际成立。
+         * 这里改为验证真实契约：
+         *   · onProgress 用 progressPair() 取统一口径的 done/denom；
+         *   · 计数行由 renderCountsLine() 渲染（thousands 在那里）；
+         *   · onProgress 里不再出现旧的「已执行 / 总数」文案。 */
+        ok("进度用统一口径 progressPair()",
+                progressCb.contains("progressPair()"));
+        ok("进度卡由 renderCountsLine() 渲染（计数格式化集中在一处）",
+                ma.contains("renderCountsLine()"));
+        ok("计数行确实使用 CrackHud.thousands",
+                ma.contains("thousands("));
+        ok("onProgress 不再写旧文案「已执行 %s / 总数」",
+                !progressCb.contains("已执行 %s"));
         ok("速率用既有 CrackHud.ratePerMin",
                 progressCb.contains("ratePerMin(rate)"));
         ok("剩余时间用既有 CrackHud.etaLabel",

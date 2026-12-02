@@ -72,7 +72,10 @@ public class AdaptiveWindowTest {
             CrackEngine.Listener cb = new CrackEngine.Listener() {
                 @Override public void onAttemptStart(int index, int total, String candidate) {}
                 @Override public void onAttemptResult(CrackEngine.Attempt a) {
-                    grades.add(String.valueOf(a.grade));
+                    /* 2026-12-03：只收第一轮。复验轮（round=2）会对同一条
+                     * 无结论候选再跑一次，本断言的原意是「第一轮的判定语义」。
+                     * 直接放宽数量会掩盖「复验轮没触发」或「判级变了」。 */
+                    if (a.round <= 1) grades.add(String.valueOf(a.grade));
                 }
                 @Override public void onProgress(int tested, int total, double rate, long etaMs) {}
                 @Override public void onFinished(int tested, int cursor, String hitPassword, String outcomeName) {

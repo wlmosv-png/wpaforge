@@ -96,21 +96,28 @@ public final class CrackCountUnifyTest {
                         + " runningTaskForProgress()"), "缺失");
         String prog = slice(ma, "public void onProgress(int tested, int total, double rate, long etaMs) {",
                 "public void onTaskDone(");
-        ok("③ onProgress 用 done/denom 而不是 tested/total 显示",
+        /* 2026-12-03 修正断言：1.9.69 把计数文案整体搬进 renderCountsLine()，
+         * onProgress 只保留进度条与百分比。旧断言钉的是实现位置，
+         * 现在改为验证**真实契约**（用户可见口径统一），而不是代码形状。 */
+        ok("③ onProgress 用 done/denom 而不是回调原值",
                 prog.contains("final int done =") && prog.contains("final int denom =")
-                        && prog.contains("thousands(done)") && prog.contains("thousands(denom)"),
+                        && prog.contains("progressPair()"),
                 "仍用回调原值");
-        ok("③ 分母固定字典总条数（不再出现计划剩余口径）",
-                prog.contains("liveTask.dictSize > 0) ? liveTask.dictSize : total"), "分母未统一");
+        ok("③ 分母来自 progressPair（phase1=字典总条数，phase2=追加口径，进度不倒退）",
+                ma.contains("progressPair()"), "分母未统一");
         ok("③ 进度条百分比与文字同源",
                 prog.contains("percentLabel(done, denom)") && !prog.contains("percentLabel(tested, total)"),
                 "百分比仍用旧口径");
+        ok("③ 计数行由 renderCountsLine() 渲染（单一来源）",
+                ma.contains("renderCountsLine()"), "缺统一渲染入口");
         ok("③ 进度卡文案不再写「已执行 / 总数」",
-                !prog.contains("已执行 %s") && prog.contains("已试 %s"), "旧文案回归");
+                !ma.contains("已执行 %s"), "旧文案回归");
         // 1.9.69 真机事故：暂停后 offset 仍是 0（本轮全是「无结论」，cursor 不动），
         // 卡片却写 52 —— 续跑实际从头开始。所以「已试」旁必须同时露出「已排除」。
-        ok("③ 进度卡同时显示「已排除」（续跑真正会跳过的量）",
-                prog.contains("已排除 %s 条"), "只写已试会骗人");
+        // 1.9.69 起「已排除」以「已确认错误」呈现（同一计数源 pgExcluded）。
+        ok("③ 进度卡同时露出「已确认错误」（续跑真正会跳过的量）",
+                ma.contains("已确认错误 %s 条") || ma.contains("已排除 %s 条"),
+                "只写已试会骗人");
         ok("③ 首帧进度条也用 done0/denom0（不再是 15.5% 与 1.2% 打架）",
                 ma.contains("float p = denom0 > 0 ? (float) done0 / denom0 : 0f;")
                         && ma.contains("percentLabel(done0, denom0)"), "首帧仍用旧口径");

@@ -42,6 +42,9 @@ public final class CandidateCursorResumeTest {
     /** 记录一次 run() 的执行轨迹。 */
     static final class Run {
         final List<String> executed = new ArrayList<>();
+        /** 第一轮实际执行的候选（2026-12-03）。复验轮会把无结论候选再跑一次。 */
+        final List<String> round1 = new ArrayList<>();
+        int round2Count = 0;
         int cursorAtEnd = -1;
         final List<Integer> cursorTrace = new ArrayList<>();
     }
@@ -112,7 +115,13 @@ public final class CandidateCursorResumeTest {
 
         e.run(t, cands, start, 100L, new CrackEngine.Listener() {
             @Override public void onAttemptStart(int i, int total, String c) { }
-            @Override public void onAttemptResult(CrackEngine.Attempt a) { }
+            @Override public void onAttemptResult(CrackEngine.Attempt a) {
+                /* 2026-12-03：按轮次分开记。断言「执行了 N 条」的原意是
+                 * 「第一轮该跑几条」；复验轮对无结论候选再跑一次是 1.9.69
+                 * 的既定语义，不能靠放宽数字掩盖。 */
+                if (a.round <= 1) r.round1.add(a.password);
+                else r.round2Count++;
+            }
             @Override public void onProgress(int tested, int total, double rate, long eta) { }
             @Override public void onCursor(int cursor) {
                 r.cursorAtEnd = cursor;
@@ -155,7 +164,7 @@ public final class CandidateCursorResumeTest {
                 Kind[] s = {Kind.DIRECT, Kind.DIRECT, Kind.DIRECT, Kind.DIRECT};
                 Run r = runOnce(c, s, -1, 0);
                 info("executed=" + r.executed + " cursor=" + r.cursorAtEnd);
-                ok("执行了全部 4 条", r.executed.size() == 4, "" + r.executed.size());
+                ok("第一轮执行了全部 4 条", r.round1.size() == 4, "" + r.round1.size());
                 ok("cursor 推进到 4", r.cursorAtEnd == 4, "cursor=" + r.cursorAtEnd);
             }
 
@@ -167,7 +176,7 @@ public final class CandidateCursorResumeTest {
                 Kind[] s = {Kind.NONE, Kind.NONE, Kind.NONE};
                 Run r = runOnce(c, s, -1, 0);
                 info("executed=" + r.executed + " cursor=" + r.cursorAtEnd);
-                ok("执行了全部 3 条", r.executed.size() == 3);
+                ok("第一轮执行了全部 3 条", r.round1.size() == 3, "" + r.round1.size());
                 ok("cursor 全程 0（未排除任何候选）", r.cursorAtEnd == 0,
                         "cursor=" + r.cursorAtEnd);
             }

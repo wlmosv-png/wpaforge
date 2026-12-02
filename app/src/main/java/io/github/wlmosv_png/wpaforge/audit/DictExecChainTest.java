@@ -145,25 +145,38 @@ public final class DictExecChainTest {
 
             NetRecord t = new NetRecord(TARGET, BSSID, -55, 2412,
                     NetRecord.Security.WPA2, false, "");
+            final List<String> round1 = new ArrayList<>();
+            final int[] round2 = {0};
             CrackEngine.Listener noop = new CrackEngine.Listener() {
                 @Override public void onAttemptStart(int index, int total, String candidate) {}
-                @Override public void onAttemptResult(CrackEngine.Attempt a) {}
+                @Override public void onAttemptResult(CrackEngine.Attempt a) {
+                    /* 2026-12-03：按轮次分开记。provider 层拿不到轮次，
+                     * 但 Listener 的 Attempt 有 round 字段。
+                     * 4a/4b 的原意是「第一轮该跑哪些、各跑一次」。 */
+                    if (a.round <= 1) round1.add(a.password);
+                    else round2[0]++;
+                }
                 @Override public void onProgress(int tested, int total, double rate, long etaMs) {}
                 @Override public void onFinished(int tested, int cursor, String hitPassword, String outcome) {}
                 @Override public void onBlocked(String title, String detail) {}
             };
 
             engine.run(t, l, 0, 1000L, noop);
-            info("[调度] 从 offset=0 执行的序列 = " + executed);
-            ok("4a 过滤后从 0 开始 -> 全部未试候选都被执行",
-                    executed.equals(java.util.Arrays.asList(
+            info("[调度] 从 offset=0 第一轮执行的序列 = " + round1);
+            info("[调度] 复验轮执行次数 = " + round2[0]);
+            ok("4a 过滤后从 0 开始 -> 全部未试候选都在第一轮被执行",
+                    round1.equals(java.util.Arrays.asList(
                             "passB012", "passD012", "passE012")),
-                    "实际=" + executed);
-            ok("4b 每条恰好执行一次（无重复）",
-                    executed.size() == 3
-                            && executed.get(0).equals(executed.get(0))
-                            && new java.util.HashSet<>(executed).size() == 3,
-                    "序列=" + executed);
+                    "实际=" + round1);
+            /* 4b 原意是「第一轮不重复执行同一候选」。
+             * 复验轮会对无结论候选再跑一次，这是 1.9.69 既定语义
+             * （未证实必须重跑），不算「第一轮重复」。 */
+            ok("4b 第一轮每条恰好执行一次（无重复）",
+                    round1.size() == 3
+                            && new java.util.HashSet<>(round1).size() == 3,
+                    "第一轮序列=" + round1);
+            ok("4c 复验轮确实重跑了全部 3 条无结论候选",
+                    round2[0] == 3, "round2=" + round2[0]);
 
             // 对照：直接从 offset=3 开始（旧行为）-> 一条都不跑
             final List<String> executed2 = new ArrayList<>();

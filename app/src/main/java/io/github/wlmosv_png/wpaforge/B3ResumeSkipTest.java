@@ -83,8 +83,17 @@ public final class B3ResumeSkipTest {
         boolean blocked = false;
 
         @Override public void onAttemptStart(int index, int total, String candidate) {}
+        /** 第一轮判词（round=1）；复验轮（round=2）单独统计。 */
+        final List<String> round1 = new ArrayList<>();
+        int round2Count = 0;
+
         @Override public void onAttemptResult(CrackEngine.Attempt a) {
             verdicts.add(a.password + "=" + a.verdict);
+            /* 2026-12-03：1.9.69 引入复验轮后，同一条无结论候选会被执行两次。
+             * 本测试的原意是「第一轮每条候选都被执行、且游标不前进」，
+             * 所以按轮次过滤，而不是简单放宽数量断言。 */
+            if (a.round <= 1) round1.add(a.password + "=" + a.verdict);
+            else round2Count++;
         }
         @Override public void onProgress(int tested, int total, double rate, long etaMs) {}
         @Override public void onFinished(int tested, int cursor, String hitPassword, String outcome) {
@@ -137,8 +146,13 @@ public final class B3ResumeSkipTest {
         info("onFinished outcome: " + cb.finishedOutcome);
 
         ok("引擎真的执行了候选（未被 check 挡住）",
-                !cb.blocked && cb.verdicts.size() == 3,
+                !cb.blocked && cb.round1.size() == 3,
                 "blocked=" + cb.blocked + " verdicts=" + cb.verdicts.size());
+        /* 2026-12-03：明确断言「复验轮确实跑了」。
+         * 不能只把数量断言改成 3 就算完 —— 那会掩盖「复验轮根本没触发」
+         * 这类真实缺陷。3 条全无结论 → 3 条都进复验队列 → 第二轮执行 3 次。 */
+        ok("复验轮执行了全部 3 条无结论候选",
+                cb.round2Count == 3, "round2=" + cb.round2Count);
 
         boolean anyConclusive = false;
         for (String v : cb.verdicts) {

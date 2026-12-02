@@ -146,10 +146,22 @@ public final class InfRetryRoundTest {
         scene("C 第二轮成功", new Kind[]{Kind.INFERRED, Kind.NONE},
                 new Kind[]{Kind.SUCCESS, Kind.NONE}, 3, 1, "第二轮命中");
 
-        // ---------- 1/3. DIRECT 与 NONE 不进第二轮
-        scene("D DIRECT/NONE 不进第二轮", new Kind[]{Kind.DIRECT, Kind.NONE},
-                new Kind[]{Kind.SUCCESS, Kind.SUCCESS}, 2, 0,
-                "第二轮仅重试 INFERRED；本用例无 INFERRED -> 不重试");
+        /* ---------- 1/3. 2026-12-03 契约变更：NONE 也进第二轮
+         *
+         * 1.9.69 起入队条件是「非命中且非 DIRECT」，不再只看 INFERRED ——
+         * NONE / TIMEOUT / UNKNOWN / ERROR 同样「没有有效结论」，
+         * 同样必须保留再次尝试的机会（正确密码不会因为一次没证据就永久失去）。
+         *
+         * 本用例：first=[DIRECT, NONE]
+         *   · DIRECT → 出队/不入队
+         *   · NONE   → 入队
+         * 第二轮 [SUCCESS, …] 第 1 条即命中 → 停止
+         * 调用 = 第一轮 2 次 + 第二轮 1 次 = 3 次，命中 1。
+         *
+         * 旧断言（2 次 / 0 命中）钉的是「只重试 INFERRED」的旧契约。 */
+        scene("D NONE 也进第二轮（DIRECT 不进）", new Kind[]{Kind.DIRECT, Kind.NONE},
+                new Kind[]{Kind.SUCCESS, Kind.SUCCESS}, 3, 1,
+                "DIRECT 不重试，NONE 重试并命中");
 
         // ---------- 6. 第二轮 UNKNOWN(INFERRED) 不写永久失败
         scene("E 第二轮仍失败不强制确定", new Kind[]{Kind.INFERRED},

@@ -47,10 +47,17 @@ public final class P0ResumeEndToEndTest {
         int finTested = -1;
         String outcome = null;
         @Override public void onAttemptStart(int index, int total, String candidate) {
+            /* onAttemptStart 没有轮次信息，但紧邻的 onAttemptResult 有。
+             * 这里先记录，稍后按 round 过滤在 onAttemptResult 里重算第一轮。 */
             started.add(candidate);
         }
+        /** 第一轮实际执行的候选（2026-12-03，按轮次过滤）。 */
+        final List<String> round1 = new ArrayList<>();
+        int round2Count = 0;
         @Override public void onAttemptResult(CrackEngine.Attempt a) {
             verdicts.add(a.verdict.name() + "/" + a.grade);
+            if (a.round <= 1) round1.add(a.password);
+            else round2Count++;
         }
         @Override public void onProgress(int tested, int total, double rate, long etaMs) {}
         @Override public void onCursor(int cursor) {}
@@ -197,7 +204,7 @@ public final class P0ResumeEndToEndTest {
             info("⑤ 混合结论 start=5 执行: " + r.started + " verdict=" + r.verdicts);
             ok("⑤ 混合结论下起跑位置不变（仍是 F 开头）",
                     r.started.get(0).equals("pwF00006"), r.started.get(0));
-            ok("⑤ 三条都执行了（非 DIRECT 不中断循环）", r.started.size() == 3,
+            ok("⑤ 第一轮三条都执行了（非 DIRECT 不中断循环）", r.round1.size() == 3,
                     String.valueOf(r.started.size()));
         }
 

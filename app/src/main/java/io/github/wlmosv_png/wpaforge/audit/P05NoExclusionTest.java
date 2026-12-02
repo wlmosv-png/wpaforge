@@ -68,11 +68,18 @@ public final class P05NoExclusionTest {
         int finishedCursor = Integer.MIN_VALUE;
         String outcome = null;
         boolean blocked = false;
+        int round2Count = 0;
 
         @Override public void onAttemptStart(int index, int total, String candidate) {}
         @Override public void onAttemptResult(CrackEngine.Attempt a) {
-            verdicts.add(a.verdict.name());
-            grades.add(String.valueOf(a.grade));
+            /* 2026-12-03：只收第一轮。复验轮对无结论候选再跑一次是既定语义，
+             * 本类断言的是「第一轮每条候选只执行一次、且不得判 DIRECT」。 */
+            if (a.round <= 1) {
+                verdicts.add(a.verdict.name());
+                grades.add(String.valueOf(a.grade));
+            } else {
+                round2Count++;
+            }
         }
         @Override public void onProgress(int tested, int total, double rate, long etaMs) {}
         @Override public void onFinished(int tested, int cursor, String hitPassword, String outcome) {

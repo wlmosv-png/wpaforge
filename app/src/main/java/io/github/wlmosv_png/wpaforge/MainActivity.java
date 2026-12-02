@@ -1436,10 +1436,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 计入一条结果并把统计落盘。 */
-    private void wpsStatsAdd(String status, long elapsedMs) {
+    /** 计入一条结果并把统计落盘（2026-12-03：带判词，SUCCESS 无证据不算命中）。 */
+    private void wpsStatsAdd(String status, String hitVerdict, long elapsedMs) {
         try {
-            wpsStats.add(status, elapsedMs);
+            wpsStats.add(status, hitVerdict, elapsedMs);
             new io.github.wlmosv_png.wpaforge.wps.WpsStatsStore(wpsStatsFile()).save(wpsStats);
         } catch (Throwable ignored) {
         }
@@ -4192,7 +4192,7 @@ public class MainActivity extends Activity {
                                 io.github.wlmosv_png.wpaforge.wps.WpsEngine.observe(wpsSession,
                                         new io.github.wlmosv_png.wpaforge.wps.WpsEngine.Attempt(r));
                                 // 统计：每次结果实时累计并原子落盘（跨进程可恢复）
-                                wpsStatsAdd(r.status, r.elapsedMs);
+                                wpsStatsAdd(r.status, r.hitVerdict, r.elapsedMs);
                                 // 退避（2026-11-15）：被拒 / 超时 → 记一笔，够了就安排暂停。
                                 // 记在**结果**上而不是「发出去的次数」上 ——
                                 // 发出去但没回来（SKIPPED_INVALID）不算 AP 拒我们。
@@ -4223,6 +4223,15 @@ public class MainActivity extends Activity {
                                     wpsLog(L.s("· 疑似命中（证据不足，已记录、不判命中）：" + r.pin,
                                             "· suspect (recorded, not a hit): " + r.pin));
                                     wpsLog("      " + r.hitWhy);
+                                } else if (r.isSuccessWithoutEvidence()) {
+                                    /* 2026-12-03：SUCCESS 但证据行没送达。
+                                     * 通道故障，不是命中，也不是「密码错」。
+                                     * 必须让用户看见，否则会以为工具在空转。 */
+                                    wpsLog(L.s("· 证据缺失（helper 报 SUCCESS，但证据行未送达）："
+                                                    + r.pin + " —— 不判命中，继续跑",
+                                            "· evidence missing (helper said SUCCESS but the "
+                                                    + "evidence line never arrived): " + r.pin
+                                                    + " — not a hit, continuing"));
                                 }
                                 boolean wasTalking = wpsSession != null && wpsSession.everWpsSession;
                                 boolean wasReal = wpsSession != null && wpsSession.everRealWps;

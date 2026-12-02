@@ -788,7 +788,18 @@ public final class WpsHelper {
                         + " LOG_KIND=" + st.logKind
                         + " M2D_MS=" + st.m2dToEndMs
                         + " LOCKED=" + st.apLocked);
-                if (!st.hitVerdict.isEmpty()) System.out.println(evidenceLine(st, pin));
+                /* 2026-12-03（P0 修复）：证据行**无条件输出**。
+                 *
+                 * 旧写法是 `if (!st.hitVerdict.isEmpty())`，于是 SUCCESS 但判词
+                 * 为空时 App 侧拿到的 hitVerdict 仍是默认 ""，随后被
+                 * `noEvidence` 当成命中。现在两个问题一起堵：
+                 *   ① helper 侧总是把判词（哪怕是空串）显式回传，
+                 *      App 侧就能区分「没判词」与「没收到证据行」；
+                 *   ② App 侧改为 fail-closed（见 WpsEngine.observe）。
+                 *
+                 * 保留 SUCCESS 但判词为空时也输出，是为了让 App 侧能记
+                 * evidenceMissingCount，而不是静默丢一次尝试。 */
+                System.out.println(evidenceLine(st, pin));
                 System.out.flush();      // 每条候选后立即上报，供 App 侧取消判定
                 if ("SUCCESS".equals(st.result)) {
                     hit = 1;

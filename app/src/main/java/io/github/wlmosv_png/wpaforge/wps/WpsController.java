@@ -48,8 +48,26 @@ public final class WpsController {
         public int apLocked = -1;
         public String raw = "";
 
+        /**
+         * 本次尝试是否**可以判为命中**。
+         *
+         * <p>2026-12-03（P0 修复）：不再等于 {@code "SUCCESS".equals(status)}。
+         * 判命中必须同时满足「状态是 SUCCESS」**且**「判词是 HIT_CONFIRMED」。
+         * 理由见 {@link WpsEngine} 的 fail-closed 注释：SUCCESS 只表示
+         * helper 那一侧认为状态像成功，判词才是证据结论；判词缺失时
+         * 我们既不能判命中，也不能判失败。
+         *
+         * <p>注意：这**不是**把标准抬高到无法达成 —— 正常路径下 helper
+         * 判出 HIT_CONFIRMED 才会写 RESULT=SUCCESS，两者本来就同时成立。
+         * 收紧只是把「证据丢了」这一异常分支挡在成功之外。
+         */
         public boolean isSuccess() {
-            return "SUCCESS".equals(status);
+            return "SUCCESS".equals(status) && WpsHitJudge.isHit(hitVerdict);
+        }
+
+        /** 状态是 SUCCESS 但没有可用判词 —— 证据缺失，不是命中。 */
+        public boolean isSuccessWithoutEvidence() {
+            return "SUCCESS".equals(status) && !WpsHitJudge.isHit(hitVerdict);
         }
 
         /** 状态像成功，但证据不足以判命中（不得渲染成「已命中」）。 */
@@ -61,6 +79,16 @@ public final class WpsController {
         public boolean hasHitEvidence() {
             return !hitVerdict.isEmpty();
         }
+
+        /**
+         * 证据行是否**没有配对成功**（2026-12-03 新增）。
+         *
+         * <p>true 表示：这条 PIN 的 RESULT 行后面没有紧随一条 PIN 相同的
+         * HIT 证据行（进程被杀、stdout 截断、行序错位、或 helper 异常）。
+         * 这类结果**绝不能**被当成命中 —— 见 {@link WpsEngine} 的 fail-closed 判定。
+         * 它也不该被当成「密码错」：我们只是没拿到结论。
+         */
+        public boolean evidenceUnpaired;
 
         // ---------------- 命中证据（与状态同源，一次尝试一份） ----------------
 
@@ -504,15 +532,45 @@ public final class WpsController {
             String line = lines[i].trim();
             if (!line.startsWith("PIN=") || !line.contains("RESULT=")) continue;
             Result r = parseBatchLine(line);
-            // 紧跟其后的 "HIT …" 行是这条尝试的证据行（值 URL 编码）
+            /* 紧跟其后的 "HIT …" 行是这条尝试的证据行（值 URL 编码）。
+             *
+             * 2026-12-03（P0 加固）：不只看前缀，还要**核对 PIN 一致**。
+             * 旧实现只认 `next.startsWith("HIT ")`，一旦输出里出现
+             * 「PIN 行 A / HIT 行 A / PIN 行 B / HIT 行 B」之外的任何错位
+             * （例如某条 PIN 的 HIT 行因异常没打出来），后面的 HIT 行
+             * 就会被安到错误的 PIN 上 —— 那等于把证据嫁接到别的候选。
+             * 现在：证据行里的 PIN 必须与当前 PIN 行完全相同，否则丢弃并
+             * 记为「证据未配对」，由 WpsEngine 判为无结论（fail-closed）。 */
             if (i + 1 < lines.length) {
                 String next = lines[i + 1].trim();
-                if (next.startsWith("HIT ")) applyEvidence(r, next);
+                if (next.startsWith("HIT ")) {
+                    String evPin = pinOfEvidenceLine(next);
+                    if (evPin.isEmpty() || evPin.equals(r.pin)) {
+                        applyEvidence(r, next);
+                    } else {
+                        r.evidenceUnpaired = true;
+                    }
+                } else {
+                    r.evidenceUnpaired = true;
+                }
+            } else {
+                r.evidenceUnpaired = true;
             }
             results.add(r);
             if (listener != null) listener.onResult(r);
         }
         return results;
+    }
+
+    /** 从证据行里取出 PIN（未编码前的原文）；取不到返回空串。 */
+    static String pinOfEvidenceLine(String hitLine) {
+        if (hitLine == null) return "";
+        for (String tok : hitLine.split("\\s+")) {
+            if (tok.startsWith("PIN=")) {
+                return dec(tok.substring(4));
+            }
+        }
+        return "";
     }
 
     /** URL 编码（与 helper 侧 {@code enc} 对称）。 */

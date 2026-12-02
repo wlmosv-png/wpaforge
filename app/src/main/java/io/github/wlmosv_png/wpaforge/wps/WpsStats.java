@@ -129,6 +129,13 @@ public final class WpsStats {
     /** 本地跳过计数。 */
     private int skipped;
 
+    /**
+     * 「SUCCESS 但判词不是 HIT_CONFIRMED」的次数（2026-12-03）。
+     * 见 {@link #add(String, String, long)}。它**不进** total，也不是失败，
+     * 是通道层证据缺失，单列出来便于诊断。
+     */
+    private int evidenceMissing;
+
     /** 耗时样本环形缓冲（滑窗）。 */
     private final long[] ring = new long[MAX_SAMPLES];
     /** 窗口内样本数。 */
@@ -245,6 +252,53 @@ public final class WpsStats {
             return;
         }
         addClass(classify(s), elapsedMs);
+    }
+
+    /**
+     * 证据感知的记账（2026-12-03 新增，P0 修复的配套）。
+     *
+     * <p>为什么必须另开一个入口：{@link #add(String, long)} 只拿到 status，
+     * 而 {@code "SUCCESS"} 这个字符串**不能**证明命中 —— 判词缺失时
+     * helper 仍可能打出 SUCCESS（证据行在传输中丢了）。如果统计口径
+     * 只认 status，就会出现「命中数 1、实际没有可用 PIN」的自相矛盾，
+     * 正是审计里点名的那类「错误统计」。
+     *
+     * <p>规则：
+     * <ul>
+     *   <li>{@code SUCCESS} + 判词 {@code HIT_CONFIRMED} → {@link #C_CONFIRMED}；</li>
+     *   <li>{@code SUCCESS} + 判词缺失/非 CONFIRMED → {@link #C_INSUFFICIENT}
+     *       （并单独累加 {@code evidenceMissing}，让「通道丢了证据」可见）；</li>
+     *   <li>其余沿用 {@link #classify(String)}。</li>
+     * </ul>
+     */
+    public synchronized void add(String status, String hitVerdict, long elapsedMs) {
+        String s = status == null ? "" : status.trim();
+        if (ST_SKIPPED_INVALID.equals(s)) {
+            skipped++;
+            return;
+        }
+        if ("SUCCESS".equals(s)) {
+            boolean confirmed = hitVerdict != null
+                    && io.github.wlmosv_png.wpaforge.wps.WpsHitJudge.isHit(hitVerdict);
+            if (!confirmed) {
+                evidenceMissing++;
+                addClass(C_INSUFFICIENT, elapsedMs);
+                return;
+            }
+            addClass(C_CONFIRMED, elapsedMs);
+            return;
+        }
+        addClass(classify(s), elapsedMs);
+    }
+
+    /**
+     * 「helper 报 SUCCESS 但判词不是 HIT_CONFIRMED」的次数。
+     *
+     * <p>单列出来是为了让用户/日志能回答「有多少次是证据丢了」，
+     * 而不是把这些尝试混进「已确认」或干脆看不见。
+     */
+    public int evidenceMissingCount() {
+        return evidenceMissing;
     }
 
     /**

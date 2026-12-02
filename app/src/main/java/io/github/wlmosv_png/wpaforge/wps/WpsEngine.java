@@ -223,6 +223,17 @@ public final class WpsEngine {
         /** 被丢弃的「连到别的网络」次数（诊断用：这块以前会误报命中）。 */
         public int notTargetCount;
 
+        /**
+         * 「SUCCESS 但判词缺失」的次数（2026-12-03 新增）。
+         *
+         * <p>为什么单独计数：这是通道层面的故障 —— helper 判了 SUCCESS，
+         * 但证据行没送达 App（进程被杀、stdout 截断、两行之间被打断）。
+         * 修复前这类事件被当成命中；现在既不判命中，也不能静默丢掉，
+         * 否则用户看到「试了 5000 条、0 命中、0 疑似」会以为工具没工作。
+         * 单列出来，日志与统计都能回答「有多少次是证据丢了」。
+         */
+        public int evidenceMissingCount;
+
         // ---- 拆半攻击状态 ----
         /** 拆半阶段：0=未启用 1=找前 4 位 2=找后 3 位 */
         public int halfPhase;
@@ -319,11 +330,30 @@ public final class WpsEngine {
         }
 
         if (a.status.startsWith("SUCCESS")) {
-            // 证据分级：helper 现在只在「归属成立 + 二次确认通过」时才回 SUCCESS。
-            // 这里再做一次守卫 —— 万一证据说不该算命中，就不能算。
+            /* 2026-12-03（P0 修复）：**空判词绝不等于命中**。
+             *
+             * 修复前的写法是：
+             *   boolean noEvidence = (v == null || v.isEmpty());
+             *   if ("SUCCESS".equals(a.status) && (noEvidence || isHit(v))) { HIT }
+             * 于是「读不到证据」被当成「证据成立」，任何一次
+             * 「PIN 行写出来了、HIT 证据行没写出来」都会直接判命中并写入
+             * hitPin。已实测复现：
+             *   status=SUCCESS, hitVerdict="", hitIp="", hitSsid=""
+             *   → verdict=HIT, hitPin=20172527   ← 用户拿这条去连，连不上
+             *
+             * 触发面是真实的，不是理论：批量模式下 helper 每条输出两行
+             * （PIN=… 与 HIT …），而 App 侧 run() 在超时/停止时直接
+             * p.destroy()，完全可能截断在两行之间；applyEvidence 又只认
+             * 「紧接着的下一行」。所以必须 fail-closed：
+             * **没有明确判词 = 没有命中**，只能记「疑似/无结论」。
+             *
+             * 这不是把标准抬高，而是把「未知」和「成功」彻底分开 ——
+             * 与 WpsHitJudge 的分层设计一致：只有 C_CONFIRMED 才是命中。
+             */
             String v = a.hitVerdict;
-            boolean noEvidence = (v == null || v.isEmpty());
-            if ("SUCCESS".equals(a.status) && (noEvidence || WpsHitJudge.isHit(v))) {
+            boolean hasVerdict = (v != null && !v.isEmpty());
+
+            if ("SUCCESS".equals(a.status) && hasVerdict && WpsHitJudge.isHit(v)) {
                 s.verdict = V_HIT;
                 s.hitPin = a.pin;
                 recordHitEvidence(s, a);
@@ -331,12 +361,21 @@ public final class WpsEngine {
             }
             // 记下来，不判命中，也绝不停任务。判定顺序：归属冲突优先 ——
             // 「连到了别的网络」和「证据没读全」是两件事，不能混成一个计数。
-            if (WpsHitJudge.C_NOT_TARGET.equals(v)) {
+            if (hasVerdict && WpsHitJudge.C_NOT_TARGET.equals(v)) {
                 s.notTargetCount++;
-            } else if ("SUCCESS_UNVERIFIED".equals(a.status) || WpsHitJudge.isUncertain(v)) {
+            } else if ("SUCCESS_UNVERIFIED".equals(a.status)
+                    || (hasVerdict && WpsHitJudge.isUncertain(v))) {
                 s.suspectCount++;
                 s.suspectPin = a.pin;
-                s.suspectNote = a.hitWhy.isEmpty() ? "证据不足" : a.hitWhy;
+                s.suspectNote = a.hitWhy == null || a.hitWhy.isEmpty()
+                        ? "证据不足" : a.hitWhy;
+            } else if ("SUCCESS".equals(a.status) && !hasVerdict) {
+                /* SUCCESS 但判词缺失：这是「证据没送达」，不是「证据成立」。
+                 * 单独计数，方便事后从日志/统计看出「有多少次是通道丢了证据行」，
+                 * 而不是把它们静默算进成功或静默丢掉。 */
+                s.evidenceMissingCount++;
+                s.suspectPin = a.pin;
+                s.suspectNote = "证据行缺失（SUCCESS 但无判词）—— 不判命中";
             }
         }
         if (presetTerminal(s)) return;
@@ -515,7 +554,11 @@ public final class WpsEngine {
     public static String evidenceSummary(Session s) {
         if (s == null || !V_HIT.equals(s.verdict)) return "";
         StringBuilder sb = new StringBuilder();
-        sb.append("verdict=").append(s.hitVerdict.isEmpty() ? "HIT_CONFIRMED(legacy)" : s.hitVerdict);
+        /* 2026-12-03：旧写法在 hitVerdict 为空时输出 "HIT_CONFIRMED(legacy)" ——
+         * 把「没有判词」洗成了「已确认」。判词为空现在根本进不了 V_HIT，
+         * 所以这里只需要如实打印；万一历史数据里真有这种记录，
+         * 也必须显示成「无判词」而不是「已确认」。 */
+        sb.append("verdict=").append(s.hitVerdict.isEmpty() ? "（无判词，非已确认）" : s.hitVerdict);
         sb.append(" connSsid=").append(s.hitSsid.isEmpty() ? "?" : s.hitSsid);
         sb.append(" connBssid=").append(s.hitBssid.isEmpty() ? "?" : s.hitBssid);
         sb.append(" ip=").append(s.hitIp.isEmpty() ? "(无)" : s.hitIp);

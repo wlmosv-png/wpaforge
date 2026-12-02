@@ -80,9 +80,20 @@ public class WpsPinTest {
         ok("assocCount", r.assocCount == 3, "" + r.assocCount);
         ok("maxAssocMs", r.maxAssocMs == 420, "" + r.maxAssocMs);
 
+        /* 2026-12-03：判命中不再只看 status —— 必须有 HIT_CONFIRMED 判词。
+         * 所以这里补上证据行（真实 helper 输出里 SUCCESS 一定紧跟证据行）。 */
         WpsController.Result rOk = WpsController.parseBatchLine(
                 "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8100 ASSOC_COUNT=1 MAX_ASSOC_MS=6000");
+        WpsController.applyEvidence(rOk, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
+                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
         ok("SUCCESS 可识别", rOk.isSuccess(), rOk.status);
+
+        /* 新增：SUCCESS 但无判词 → 不算命中（P0 回归） */
+        WpsController.Result rNoEv = WpsController.parseBatchLine(
+                "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8100");
+        ok("SUCCESS 无判词不算成功", !rNoEv.isSuccess(), rNoEv.status);
+        ok("SUCCESS 无判词标记证据缺失", rNoEv.isSuccessWithoutEvidence(), rNoEv.status);
         ok("TIMEOUT 不算成功", !r.isSuccess(), r.status);
 
         String one = "PIN=00000000\nRESULT=TIMEOUT\nELAPSED_MS=15000\n"
@@ -132,10 +143,25 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：命中 ==");
         WpsEngine.Session sh = new WpsEngine.Session();
-        WpsEngine.observe(sh, new WpsEngine.Attempt("12345670", "SUCCESS", 8000, 1, 5000));
+        /* 2026-12-03：判命中必须有判词。这里用「带证据的真实结果」构造，
+         * 保留原测试意图（验证命中路径与停止语义）。 */
+        WpsController.Result rHit = WpsController.parseBatchLine(
+                "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8000 ASSOC_COUNT=1 MAX_ASSOC_MS=5000");
+        WpsController.applyEvidence(rHit, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
+                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
+        WpsEngine.observe(sh, new WpsEngine.Attempt(rHit));
         ok("成功 → HIT", WpsEngine.V_HIT.equals(sh.verdict), sh.verdict);
         ok("记录命中 PIN", "12345670".equals(sh.hitPin), sh.hitPin);
         ok("HIT → 应停止", WpsEngine.shouldStop(sh), "");
+
+        /* 新增：同样的 SUCCESS 但无判词 → 不判 HIT（P0 回归） */
+        WpsEngine.Session sNoEv = new WpsEngine.Session();
+        WpsEngine.observe(sNoEv, new WpsEngine.Attempt(
+                WpsController.parseBatchLine("PIN=12345670 RESULT=SUCCESS")));
+        ok("SUCCESS 无判词 → 不判 HIT", !WpsEngine.V_HIT.equals(sNoEv.verdict), sNoEv.verdict);
+        ok("SUCCESS 无判词 → 不占 hitPin", sNoEv.hitPin == null,
+                String.valueOf(sNoEv.hitPin));
 
         System.out.println("== 展示辅助 ==");
         ok("human(45s)", "45s".equals(WpsEngine.human(45000)), WpsEngine.human(45000));
@@ -250,7 +276,14 @@ public class WpsPinTest {
         ok("前置判死 → 零次尝试", snp.tried == 0, "" + snp.tried);
         WpsEngine.observe(snp, new WpsEngine.Attempt("00000000", "TIMEOUT", 30000, 1, 8000));
         ok("运行时观测不得改口", WpsEngine.V_NO_PIN.equals(snp.verdict), snp.verdict);
-        WpsEngine.observe(snp, new WpsEngine.Attempt("12345670", "SUCCESS", 8000, 1, 5000));
+        /* 2026-12-03：判命中需要判词，补一条带证据的真实结果。
+         * 测试意图不变：前置画像判「无 PIN」之后，真命中仍然要能覆盖它。 */
+        WpsController.Result rRealHit = WpsController.parseBatchLine(
+                "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8000 ASSOC_COUNT=1 MAX_ASSOC_MS=5000");
+        WpsController.applyEvidence(rRealHit, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
+                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
+        WpsEngine.observe(snp, new WpsEngine.Attempt(rRealHit));
         ok("真命中仍然优先", WpsEngine.V_HIT.equals(snp.verdict), snp.verdict);
 
         WpsEngine.Session sgp = new WpsEngine.Session();

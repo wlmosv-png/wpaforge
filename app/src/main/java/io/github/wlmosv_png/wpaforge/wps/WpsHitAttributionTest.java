@@ -194,11 +194,18 @@ public final class WpsHitAttributionTest {
         ok("记下 notTarget 次数", sOtherEv.notTargetCount == 1, "" + sOtherEv.notTargetCount);
         ok("不得停止任务", !WpsEngine.shouldStop(sOtherEv), sOtherEv.verdict);
 
-        info("⑬ 引擎：无证据字段（历史/兼容路径）仍按 SUCCESS 处理");
+        info("⑬ 引擎：2026-12-03 反转 —— 无证据的 SUCCESS 不得判 HIT");
+        /* 旧断言是「兼容：无证据的 SUCCESS 仍为 HIT」，那正是审计确认的 P0：
+         * 证据行丢失时用户会拿到一条未经验证的 PIN。
+         * 新契约：SUCCESS 只是状态描述，判命中必须有 HIT_CONFIRMED 判词。 */
         WpsEngine.Session sLegacy = new WpsEngine.Session();
         WpsEngine.observe(sLegacy, new WpsEngine.Attempt("12345670", "SUCCESS", 8000, 1, 5000));
-        ok("兼容：无证据的 SUCCESS 仍为 HIT", WpsEngine.V_HIT.equals(sLegacy.verdict),
+        ok("无证据的 SUCCESS 不判 HIT", !WpsEngine.V_HIT.equals(sLegacy.verdict),
                 sLegacy.verdict);
+        ok("无证据的 SUCCESS 不占 hitPin", sLegacy.hitPin == null,
+                String.valueOf(sLegacy.hitPin));
+        ok("无证据的 SUCCESS 记入 evidenceMissingCount",
+                sLegacy.evidenceMissingCount == 1, "" + sLegacy.evidenceMissingCount);
 
         info("⑭ 引擎：确认命中后证据落到会话上（可写台账）");
         WpsEngine.Session sHit = new WpsEngine.Session();

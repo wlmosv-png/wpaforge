@@ -48,6 +48,13 @@ public final class WpsCursorAccountingTest {
             WpsController.Result r = new WpsController.Result();
             r.pin = pins.get(i);
             r.status = (i == n - 1 && lastStatus != null) ? lastStatus : "TIMEOUT";
+            /* 2026-12-03：真实 helper 在 RESULT=SUCCESS 时一定会紧跟证据行，
+             * 所以这里补上判词 —— 否则 isSuccess() 收紧后这条不再算命中，
+             * 测试就会把「没带证据的 SUCCESS」当成命中来断言（那是旧契约）。 */
+            if ("SUCCESS".equals(r.status)) {
+                r.hitVerdict = WpsHitJudge.C_CONFIRMED;
+                r.sawTargetWpsSession = true;
+            }
             out.add(r);
         }
         return out;

@@ -20,6 +20,100 @@ import java.io.OutputStream;
  */
 public final class WpsHelper {
 
+    /**
+     * 判断「系统里已保存的目标网络口令」是否就是本次尝试的 PIN（2026-12-03）。
+     *
+     * <p>为什么这是最强证据：WPS 的整个意义就是「AP 接受了 PIN 之后把口令下发」。
+     * 而 WPS 下发的口令在绝大多数实现里就是 PIN 本身（或 PIN 的 8 位形态）。
+     * 所以我们不需要「猜」—— 直接读系统配置，把口令读回来和本次 PIN 比对。
+     *
+     * <p>读不到时返回 false（诚实 UNKNOWN）：可能文件不可读、SSID 对不上、
+     * 或厂商把口令加密了。false **不代表** PIN 错，只代表没拿到这条证据。
+     *
+     * @param pin     本次尝试的 PIN
+     * @param hitSsid supplicant 报的当前连接 SSID（优先）
+     * @param targetSsid 目标 SSID（兜底）
+     */
+    static boolean credentialIs(String pin, String hitSsid, String targetSsid) {
+        if (pin == null || pin.isEmpty()) return false;
+        String ssid = (hitSsid != null && !hitSsid.isEmpty()) ? hitSsid : targetSsid;
+        if (ssid == null || ssid.isEmpty()) return false;
+        try {
+            for (String path : new String[]{
+                    "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml",
+                    "/data/misc/wifi/WifiConfigStore.xml",
+                    "/data/misc/wifi/WifiConfigStore.xml.bak"}) {
+                java.io.File f = new java.io.File(path);
+                if (!f.canRead()) continue;
+                String xml = readFile(f);
+                if (xml == null || xml.isEmpty()) continue;
+                String psk = pskOf(xml, ssid);
+                if (psk == null) continue;
+                /* 精确比对。有些实现下发的口令带引号或大小写差异，
+                 * 但 WPS 口令是数字串，精确比对不会误判。 */
+                if (psk.equals(pin)) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 从 WifiConfigStore XML 里取指定 SSID 的 PreSharedKey；找不到返回 null。 */
+    static String pskOf(String xml, String ssid) {
+        if (xml == null || ssid == null) return null;
+        String lower = xml.toLowerCase();
+        int pos = 0;
+        while (true) {
+            int start = lower.indexOf("<network>", pos);
+            if (start < 0) break;
+            int end = lower.indexOf("</network>", start);
+            if (end < 0) break;
+            String block = xml.substring(start, end);
+            pos = end + 1;
+            String s = tagOf(block, "SSID");
+            if (s == null) continue;
+            s = unquote(s);
+            if (!ssid.equals(s)) continue;
+            String psk = tagOf(block, "PreSharedKey");
+            return psk == null ? null : unquote(psk);
+        }
+        return null;
+    }
+
+    /** 取 &lt;string name="X"&gt;VALUE&lt;/string&gt; 的 VALUE。 */
+    static String tagOf(String block, String name) {
+        String needle = "name=\"" + name + "\"";
+        int i = block.indexOf(needle);
+        if (i < 0) return null;
+        int gt = block.indexOf('>', i);
+        if (gt < 0) return null;
+        int close = block.indexOf("</string>", gt);
+        if (close < 0) return null;
+        return block.substring(gt + 1, close);
+    }
+
+    /** 去掉 XML 值两端可能存在的引号。 */
+    static String unquote(String v) {
+        if (v == null) return null;
+        String t = v.trim();
+        if (t.length() >= 2 && t.charAt(0) == '"' && t.charAt(t.length() - 1) == '"') {
+            return t.substring(1, t.length() - 1);
+        }
+        return t;
+    }
+
+    /** 读一个小文本文件（有界，防止误读大文件）。 */
+    static String readFile(java.io.File f) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[4 * 1024 * 1024];
+            int n = 0, r;
+            while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
+            return new String(buf, 0, n, "UTF-8");
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /** supplicant 的 per-interface 控制接口（unix DGRAM）。 */
     static final String SOCK = "/data/vendor/wifi/wpa/sockets/wlan0";
 
@@ -724,6 +818,8 @@ public final class WpsHelper {
             System.out.println("HIT_NETID=" + st.hitNetId);
             System.out.println("HIT_BASE_NETID=" + st.baseNetId);
             System.out.println("HIT_TARGET_SSID=" + enc(st.targetSsid));
+            System.out.println("HIT_TERMINAL=" + (st.sawWpsTerminalSuccess ? "1" : "0"));
+            System.out.println("HIT_CREDMATCH=" + (st.credentialMatchesPin ? "1" : "0"));
             System.out.println("LOG_TEXT=" + st.logText);
         } catch (Throwable t) {
             System.out.println("RESULT=ERROR");
@@ -839,6 +935,31 @@ public final class WpsHelper {
         long m2dToEndMs = -1;
         /** 本轮结束时 AP 是否处于 WPS 锁定（beacon 0x1057）：1=已锁 0=未锁 -1=没查到 */
         int apLocked = -1;
+        /**
+         * 本轮 supplicant 日志里**真的**出现了 WPS-SUCCESS / WPS-M8（2026-12-03 新增）。
+         *
+         * <p>这是「协议终局成功」的唯一可信来源 —— 比「netId 变了 + 已 COMPLETED」
+         * 强得多：后者只能证明「手机连上了某个网」，不能证明「这次 WPS 交换完成了」。
+         *
+         * <p>为什么只当**增强证据**而不当唯一判据：logcat 在部分 ROM / SELinux 策略下
+         * 读不到 wpa_supplicant 的 tag。读不到 ≠ 没发生。所以：
+         * <ul>
+         *   <li>读到 → 可信等级可升到「已确认」；</li>
+         *   <li>读不到 → 保持「待验证」，绝不因此判失败、也绝不假装已确认。</li>
+         * </ul>
+         */
+        boolean sawWpsTerminalSuccess;
+        /**
+         * 已保存配置里读到的口令**恰好等于本次尝试的 PIN**（2026-12-03）。
+         *
+         * <p>这是最强的一条证据：AP 只有接受了这个 PIN 才会把口令下发，
+         * 而 WPS 下发的口令通常就等于 PIN 本身（或由它派生）。读到了就说明
+         * 「本次 PIN 真的被接受」——不是推断，是直接核对。
+         *
+         * <p>读不到（文件不可读、SSID 对不上、口令被系统加密）时为 false，
+         * 保持「待验证」，绝不因此判失败。
+         */
+        boolean credentialMatchesPin;
         /** 命中时 supplicant 报的 SSID / IP（供人工核对，也是「真拿到配置」的证据） */
         String hitSsid = "";
         String hitIp = "";
@@ -921,6 +1042,8 @@ public final class WpsHelper {
         sb.append(" SESS=").append(st.sawTargetWpsSession ? 1 : 0);
         sb.append(" FACTS=").append(enc(st.hitFacts));
         sb.append(" WHY=").append(enc(st.hitWhy));
+        sb.append(" TERM=").append(st.sawWpsTerminalSuccess ? 1 : 0);
+        sb.append(" CRED=").append(st.credentialMatchesPin ? 1 : 0);
         return sb.toString();
     }
 
@@ -1164,6 +1287,26 @@ public final class WpsHelper {
                 st.hitSsid = field(f2, "ssid");
                 st.hitBssid = field(f2, "bssid");
                 st.hitIp = field(f2, "ip_address");
+                /* 2026-12-03：采集「协议终局成功」这一事实。
+                 * 只有日志里真的出现 WPS-SUCCESS / WPS-M8 才算 —— 这是
+                 * 「AP 认了这个 PIN 并交付了凭据」的直接证据，比
+                 * 「netId 变了 + COMPLETED」强得多。
+                 * 读不到就是 false（诚实 UNKNOWN），绝不当成「没成功」。 */
+                try {
+                    String hitLog = logTail();
+                    if (hitLog != null
+                            && (hitLog.contains("WPS-SUCCESS") || hitLog.contains("WPS-M8"))) {
+                        st.sawWpsTerminalSuccess = true;
+                    }
+                } catch (Throwable ignored) {
+                }
+                /* 2026-12-03：核对「已保存口令是否就是本次 PIN」。
+                 * 这是唯一能证明「这个 PIN 被 AP 接受」的直接证据：
+                 * WPS 把口令下发进系统配置，我们把它读回来比对。 */
+                try {
+                    st.credentialMatchesPin = credentialIs(pin, st.hitSsid, st.targetSsid);
+                } catch (Throwable ignored) {
+                }
                 WpsHitJudge.In ev = evidenceOf(st);
                 st.hitVerdict = WpsHitJudge.judge(ev);
                 st.hitFacts = WpsHitJudge.facts(ev);

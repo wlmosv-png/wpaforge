@@ -90,6 +90,23 @@ public final class WpsController {
          */
         public boolean evidenceUnpaired;
 
+        /**
+         * helper 侧日志里**真的**出现了 WPS-SUCCESS / WPS-M8（2026-12-03）。
+         *
+         * <p>这是「协议终局成功」的直接证据。为 false 只表示「没读到」，
+         * 不表示「没成功」—— logcat 在部分 ROM 上读不到 supplicant tag。
+         * 因此它只用于**升级**可信等级，绝不用于降级或判失败。
+         */
+        public boolean sawWpsTerminalSuccess;
+
+        /**
+         * 已保存配置里的口令**恰好等于本次 PIN**（2026-12-03）。
+         *
+         * <p>这是 DIRECT 级证据：AP 接受了 PIN 才会下发口令，读回来一比就知道。
+         * false 只表示「没读到/对不上」，不表示 PIN 错。
+         */
+        public boolean credentialMatchesPin;
+
         // ---------------- 命中证据（与状态同源，一次尝试一份） ----------------
 
         /** HIT_CONFIRMED / HIT_UNVERIFIED / NOT_TARGET / NO_HIT。 */
@@ -620,6 +637,8 @@ public final class WpsController {
                 case "BASE": r.baseNetId = parseInt(v, -1); break;
                 case "CONFIRM": r.hitConfirm = parseInt(v, -1); break;
                 case "SESS": r.sawTargetWpsSession = "1".equals(v); break;
+                case "TERM": r.sawWpsTerminalSuccess = "1".equals(v); break;
+                case "CRED": r.credentialMatchesPin = "1".equals(v); break;
                 default: break;
             }
         }
@@ -724,6 +743,10 @@ public final class WpsController {
                 r.baseNetId = parseInt(line.substring(15).trim(), -1);
             } else if (line.startsWith("HIT_TARGET_SSID=")) {
                 r.targetSsid = dec(line.substring(16).trim());
+            } else if (line.startsWith("HIT_TERMINAL=")) {
+                r.sawWpsTerminalSuccess = "1".equals(line.substring(13).trim());
+            } else if (line.startsWith("HIT_CREDMATCH=")) {
+                r.credentialMatchesPin = "1".equals(line.substring(14).trim());
             }
         }
         if (r.status.isEmpty()) r.status = "ERROR";

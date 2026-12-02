@@ -34,6 +34,10 @@ public final class WpsEngine {
         // ---- 命中证据（第二阶段；非 final：老构造器不传，留空 = 无证据） ----
         /** WpsHitJudge 的结论：HIT_CONFIRMED / HIT_UNVERIFIED / NOT_TARGET / NO_HIT。 */
         public String hitVerdict = "";
+        /** 日志里真的出现了 WPS-SUCCESS / WPS-M8（协议终局证据）。 */
+        public boolean sawWpsTerminalSuccess;
+        /** 已保存口令恰好等于本次 PIN（DIRECT 级证据）。 */
+        public boolean credentialMatchesPin;
         public String hitWhy = "";
         public String hitFacts = "";
         public String targetSsid = "";
@@ -87,6 +91,8 @@ public final class WpsEngine {
                     r.wpsSession, r.logKind, r.m2dToEndMs, r.apLocked);
             // 命中证据随结果一起进来：判定要用它，历史记录也要它
             this.hitVerdict = r.hitVerdict;
+            this.sawWpsTerminalSuccess = r.sawWpsTerminalSuccess;
+            this.credentialMatchesPin = r.credentialMatchesPin;
             this.hitWhy = r.hitWhy;
             this.hitFacts = r.hitFacts;
             this.targetSsid = r.targetSsid;
@@ -203,6 +209,10 @@ public final class WpsEngine {
         public String hitOriginalPin = "";
         /** 是否发生过反证纠正。 */
         public boolean hitCorrected;
+        /** 命中时日志里是否真的出现了 WPS-SUCCESS / WPS-M8。 */
+        public boolean hitTerminalSuccess;
+        /** 命中时已保存口令是否恰好等于本次 PIN。 */
+        public boolean hitCredentialMatchesPin;
         /** 纠正后的最新判定（HIT_CONFIRMED 之外的强反证，如 NOT_TARGET）。 */
         public String hitCorrectedVerdict = "";
         /** 纠正原因（可读）。 */
@@ -548,6 +558,8 @@ public final class WpsEngine {
         s.baseNetId = a.baseNetId;
         s.hitOnline = WpsHitJudge.hasValidIp(a.hitIp);
         s.sawTargetWpsSession = a.sawTargetWpsSession;
+        s.hitTerminalSuccess = a.sawWpsTerminalSuccess;
+        s.hitCredentialMatchesPin = a.credentialMatchesPin;
     }
 
     /** 命中证据一行的可读摘要（写历史台账与日志用）。 */

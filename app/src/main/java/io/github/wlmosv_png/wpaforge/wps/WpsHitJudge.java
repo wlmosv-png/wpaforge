@@ -93,7 +93,15 @@ public final class WpsHitJudge {
      * 一旦将来接入真实事件源，只需改这一处。
      */
     public static boolean terminalSuccessKnown(In in) {
-        return false;
+        /* 2026-12-03：从「恒 false」改为读真实观测。
+         *
+         * 修复前这里是死值，导致 F_WPS_TERMINAL_SUCCESS 永不产生、
+         * level() 永远停在「待验证」，L_CONFIRMED 成为死代码。
+         *
+         * 现在的依据是 WpsHelper 在命中帧处采集的 supplicant 日志：
+         * 只有真的出现 WPS-SUCCESS / WPS-M8 才算。仍然不伪造 ——
+         * 读不到就返回 false，等级保持「待验证」。 */
+        return in != null && in.sawWpsTerminalSuccess;
     }
 
     // ---------------- 事实位 ----------------
@@ -162,6 +170,16 @@ public final class WpsHitJudge {
         public boolean sawTargetWpsSession;
         /** 本次尝试里只在**别的** BSSID 上见过 WPS 会话。 */
         public boolean sawWpsSessionElsewhere;
+        /**
+         * supplicant 日志里**真的**出现了 WPS-SUCCESS / WPS-M8（2026-12-03）。
+         *
+         * <p>false 只表示「没读到」，不表示「没发生」—— logcat 在部分 ROM /
+         * SELinux 策略下读不到 supplicant tag。因此它只能**升级**可信等级，
+         * 不能用于降级或判失败。
+         */
+        public boolean sawWpsTerminalSuccess;
+        /** 已保存口令恰好等于本次 PIN（DIRECT 级证据，2026-12-03）。 */
+        public boolean credentialMatchesPin;
 
         public In() {
         }
@@ -476,9 +494,16 @@ public final class WpsHitJudge {
         }
         // 平台无法直接提供这些证据（Android 15 无 WPS API、本文档不读配置）→ 如实列出
         if (strict) {
-            out.add(MISS_WPS_SUCCESS);      // 本实现不读 supplicant 的 M8/WPS-SUCCESS 事件
+            /* 2026-12-03：WPS_SUCCESS 不再无条件列为缺失 ——
+             * 只有「本次观测确实没拿到协议终局证据」时才算缺失。
+             * 拿到了就是拿到了，不能因为「实现过去读不到」而永远扣分。 */
+            /* 2026-12-03：两条硬门槛都改为「拿到了就不算缺失」。
+             * 协议终局：日志里出现 WPS-SUCCESS / WPS-M8；
+             * 凭据存在性：读回系统配置里的口令，与本次 PIN 比对一致。
+             * 读不到仍然算缺失 —— 诚实，不伪造。 */
+            if (!in.sawWpsTerminalSuccess) out.add(MISS_WPS_SUCCESS);
+            if (!in.credentialMatchesPin) out.add(MISS_CREDENTIAL);
             out.add(MISS_CONFIG_ATTRIB);    // 本实现不做 LIST_NETWORKS 前后对比
-            out.add(MISS_CREDENTIAL);       // 本实现不读取配置里的口令
         }
         if (!"COMPLETED".equals(in.state) || in.state.isEmpty()) out.add(MISS_CONNECT);
         if (!hasValidIp(in.connIp)) out.add(MISS_CONNECT);
@@ -554,6 +579,8 @@ public final class WpsHitJudge {
         in.connIp = s.hitIp == null ? "" : s.hitIp;
         in.confirm = s.hitConfirm;
         in.sawTargetWpsSession = s.sawTargetWpsSession;
+        in.sawWpsTerminalSuccess = s.hitTerminalSuccess;
+        in.credentialMatchesPin = s.hitCredentialMatchesPin;
         return in;
     }
 

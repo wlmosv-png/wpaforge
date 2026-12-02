@@ -121,7 +121,13 @@ public final class LanProbeExecutor {
     public static List<LanProbe.Host> pingSweep(final String ip, final String gateway,
                                                  final LineSink sink, final Context ctx) {
         List<String> hosts = LanProbe.hosts24(ip);
-        final Map<String, Boolean> alive = new LinkedHashMap<>();
+        /* 2026-12-03 修复（P1-5）：原来用 LinkedHashMap，但每波最多 40 个线程
+         * 并发 put —— 非线程安全容器在并发写下会丢条目、破坏内部表结构，
+         * 极端时遍历抛 ConcurrentModificationException 或死循环。
+         * 换成 ConcurrentHashMap（put 语义对本题足够），顺序在汇总阶段
+         * 按 hosts24 的原始顺序重建，不再依赖 Map 的插入序。 */
+        final Map<String, Boolean> alive =
+                new java.util.concurrent.ConcurrentHashMap<>();
         final List<LanProbe.Host> result = new ArrayList<>();
 
         // 分波并发
@@ -177,8 +183,12 @@ public final class LanProbeExecutor {
                     vendorOf(ctx, gwMac), true, gateway.equals(ip)));
         }
         boolean selfIsGateway = ip != null && ip.equals(gateway);
-        for (Map.Entry<String, Boolean> e : alive.entrySet()) {
-            String a = e.getKey();
+        /* 按 hosts24 的原始顺序遍历（而不是 Map 的迭代顺序）：
+         * ConcurrentHashMap 不保证插入序，若直接遍历 entrySet，
+         * 列表顺序会随线程调度漂移 —— 用户两次扫描看到不同排列。
+         * 用 hosts 顺序过滤，既稳定又与原设计（LinkedHashMap 插入序）一致。 */
+        for (String a : hosts) {
+            if (!alive.containsKey(a)) continue;
             if (a.equals(gateway)) continue;      // 网关已在上面
             if (a.equals(ip)) {
                 // 把自己标出来

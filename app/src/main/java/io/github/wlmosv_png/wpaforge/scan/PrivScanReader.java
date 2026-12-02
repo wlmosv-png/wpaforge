@@ -93,30 +93,37 @@ public final class PrivScanReader {
         return s == null || s.trim().isEmpty();
     }
 
-    /** 以 root 身份跑一条命令，返回 stdout（失败返回 null） */
+    /**
+     * 以 root 身份跑一条命令，返回 stdout（失败返回 null）。
+     *
+     * <p>2026-12-03 修复（P1-4）：旧实现有两个致命问题 ——
+     * <ol>
+     *   <li><b>超时形同虚设</b>：deadline 检查放在 {@code readLine()} 之后，
+     *       进程「不出声地挂起」时 readLine 永远不返回，12 秒超时根本不生效。
+     *       而这条调用跑在主线程（Scanner.emit → readPrivilegedIfNeeded），
+     *       界面会直接 ANR。</li>
+     *   <li><b>只杀 su 不杀孙进程</b>：{@code p.destroy()} 只杀直接子进程，
+     *       {@code sh -c "cmd wifi …"} 的孙进程仍持有管道写端。</li>
+     * </ol>
+     *
+     * <p>现在统一委托 {@link io.github.wlmosv_png.wpaforge.audit.ShellExec}：
+     * 它有独立的超时看门狗线程，超时后 {@code killTree()} 终止整棵进程树
+     * 并关闭管道，与仓库里其它命令执行路径同一套实现，不再各写一份。
+     */
     private static String execRoot(String cmd, long timeoutMs) {
-        Process p = null;
         try {
-            ProcessBuilder pb = new ProcessBuilder("su", "-c", cmd);
-            pb.redirectErrorStream(true);
-            p = pb.start();
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                String line;
-                long deadline = System.currentTimeMillis() + timeoutMs;
-                while ((line = r.readLine()) != null) {
-                    sb.append(line).append('\n');
-                    if (System.currentTimeMillis() > deadline) break;
-                }
-            }
-            p.waitFor(300, TimeUnit.MILLISECONDS);
-            return sb.toString();
+            io.github.wlmosv_png.wpaforge.audit.ShellExec.Result r =
+                    io.github.wlmosv_png.wpaforge.audit.ShellExec.run(
+                            new String[]{"su", "-c", cmd}, timeoutMs);
+            if (r == null) return null;
+            /* 超时时输出可能不完整：对「探测 root」这类判断来说，
+             * 半截输出足够（id 的第一行就有 uid=0）；但对「读扫描结果」
+             * 必须整体可信，所以超时一律当失败返回 null ——
+             * 让上层走「读不到」分支，而不是拿半截列表冒充完整结果。 */
+            if (r.timedOut) return null;
+            return r.output;
         } catch (Throwable e) {
             return null;
-        } finally {
-            if (p != null) {
-                try { p.destroy(); } catch (Throwable ignored) {}
-            }
         }
     }
 

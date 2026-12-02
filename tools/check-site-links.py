@@ -172,6 +172,57 @@ try:
 except Exception as e:
     bad("读不到 RootProber.java：%s" % e)
 
+# ---- 8b) 离线校验格式必须与实现一致（2026-12-03 定下）----
+# 真实实现只认 hashcat 22000 文本（.hc22000 / .22000），
+# 没有任何 .cap / .pcap 二进制解析（pcap 文件头、radiotap、802.11 帧都没有）。
+# 历史事故：README 三语 + 落地页 + FAQ + fastlane + 投稿文案 + 推广素材
+# 六处都写「支持 .cap」，用户按文档导入抓包文件直接失败。
+# 这条门禁锁死：文档里不许再把 .cap/.pcap 说成可直接导入。
+_offline_docs = [
+    ("README.md", os.path.join(ROOT, "README.md")),
+    ("README_EN.md", os.path.join(ROOT, "README_EN.md")),
+    ("README_JA.md", os.path.join(ROOT, "README_JA.md")),
+    ("fastlane/full_description.txt",
+     os.path.join(ROOT, "fastlane", "metadata", "android", "en-US",
+                  "full_description.txt")),
+]
+# 允许出现的写法：出现在「不能直接导入 / 需先转换」的语境里
+_ALLOW_CTX = ("不能直接导入", "需先用", "convert with", "cannot be imported",
+              "直接インポートできません", "変換して")
+_BAD_CAP = re.compile(r"\.(?:cap|pcap)\b")
+for _label, _path in _offline_docs:
+    try:
+        _t = io.open(_path, encoding="utf-8").read()
+    except Exception as e:
+        bad("读不到 %s：%s" % (_label, e))
+        continue
+    _lines = _t.splitlines()
+    _problems = []
+    for _i, _ln in enumerate(_lines, 1):
+        if not _BAD_CAP.search(_ln):
+            continue
+        # 同一行里有「不能直接导入/需转换」的说明 → 允许
+        if any(c in _ln for c in _ALLOW_CTX):
+            continue
+        _problems.append("%d: %s" % (_i, _ln.strip()[:70]))
+    if _problems:
+        bad("%s 把 .cap/.pcap 说成可直接用（实际只支持 .hc22000）：%s"
+            % (_label, " | ".join(_problems[:3])))
+    else:
+        ok("%s 离线校验格式声明与实现一致" % _label)
+
+# 实现侧断言：只认 hc22000/22000 后缀
+try:
+    _oi = io.open(os.path.join(ROOT, "app", "src", "main", "java",
+                               "io", "github", "wlmosv_png", "wpaforge",
+                               "audit", "OfflineImport.java"), encoding="utf-8").read()
+    if ".hc22000" not in _oi or ".22000" not in _oi:
+        bad("OfflineImport 没有 .hc22000/.22000 后缀判断")
+    else:
+        ok("OfflineImport 只接受 hc22000/22000（与文档一致）")
+except Exception as e:
+    bad("读不到 OfflineImport.java：%s" % e)
+
 # ---- 7) 可选：联网核对 Release 与资产 ----
 if "--online" in sys.argv:
     import json, urllib.request

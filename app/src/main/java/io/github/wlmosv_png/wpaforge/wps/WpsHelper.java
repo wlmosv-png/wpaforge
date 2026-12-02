@@ -1559,7 +1559,7 @@ public final class WpsHelper {
      * <p>只做「连接 + 一条只读 STATUS」，不发送任何会改变 Wi-Fi 状态的命令 ——
      * 探测本身不能影响用户网络。
      */
-    static String resolveSock() {
+    public static String resolveSock() {
         String cached = sockResolved;
         if (cached != null) return cached;
 
@@ -1630,7 +1630,7 @@ public final class WpsHelper {
      * <p>判据不是「connect 没抛异常」—— DGRAM socket 的 connect 不校验对端。
      * 必须发一条 STATUS 并拿到**非空**回复才算通过。
      */
-    static boolean probeSock(String path) {
+    public static boolean probeSock(String path) {
         LocalSocket s = null;
         try {
             String name = "wpfprobe_" + android.os.Process.myPid()
@@ -1657,13 +1657,13 @@ public final class WpsHelper {
     }
 
     /** 清空探测缓存（selftest 与「重新检测」按钮用）。 */
-    static void resetSockProbe() {
+    public static void resetSockProbe() {
         sockResolved = null;
         sockDiag = "未探测";
     }
 
     /** 最近一次 socket 探测结论（供 UI 显示具体原因）。 */
-    static String sockDiagnosis() {
+    public static String sockDiagnosis() {
         return sockDiag;
     }
 

@@ -1920,10 +1920,77 @@ public class MainActivity extends Activity {
         pageWps.addView(logCard, sectionGap());
 
         refreshWpsProgress();
+        /* 2026-12-03：进页先做运行环境检查。
+         * WPS 走 supplicant 控制口，门槛与「破解」的 cmd wifi 不同 ——
+         * 不能一刀切要求 Android 11，也不能不检查就直接跑。
+         * 检查结果写进日志区，失败时明确说清是 root / socket / 回话 哪一项。 */
+        runWpsEnvCheck();
         // 2026-11-08：首次进入 WPS 页自动扫描一次 —— 页面本来就是空列表，
         // 让用户手动点「扫描 AP」再等 14s 不符合直觉；进页就直接发现附近网络，
         // 扫描中会如实显示「扫描中」，完成后自动列出并选中首个 AP。
         doWpsScan();
+    }
+
+    /**
+     * WPS 运行环境检查（2026-12-03）。
+     *
+     * <p>三项：Root / supplicant 控制口存在 / 控制口能回话。
+     * 只做只读探测（发一条 STATUS），不改变任何 Wi-Fi 状态。
+     * 失败时不弹窗打断用户，只把原因写进日志区 —— 用户点「开始」时
+     * 仍会由 RootProber 的通道自检再拦一次。
+     */
+    private void runWpsEnvCheck() {
+        new Thread(() -> {
+            try {
+                boolean hasRoot = false;
+                try {
+                    String id = io.github.wlmosv_png.wpaforge.audit.RootProber
+                            .exec(null, new String[]{"su", "-c", "id"}, 8000);
+                    hasRoot = id != null && id.contains("uid=0");
+                } catch (Throwable ignored) {
+                }
+                String sockPath = null;
+                boolean replies = false;
+                String diag = "";
+                if (hasRoot) {
+                    try {
+                        io.github.wlmosv_png.wpaforge.wps.WpsHelper.resetSockProbe();
+                        sockPath = io.github.wlmosv_png.wpaforge.wps.WpsHelper.resolveSock();
+                        diag = io.github.wlmosv_png.wpaforge.wps.WpsHelper.sockDiagnosis();
+                        replies = sockPath != null
+                                && io.github.wlmosv_png.wpaforge.wps.WpsHelper
+                                        .probeSock(sockPath);
+                    } catch (Throwable t) {
+                        diag = String.valueOf(t);
+                    }
+                }
+                final boolean fRoot = hasRoot;
+                final String fSock = sockPath;
+                final boolean fReply = replies;
+                final String fDiag = diag;
+                runOnUiThread(() -> {
+                    try {
+                        io.github.wlmosv_png.wpaforge.wps.WpsEnvCheck.Result r =
+                                io.github.wlmosv_png.wpaforge.wps.WpsEnvCheck.judge(
+                                        fRoot, fSock, fReply, fDiag,
+                                        android.os.Build.VERSION.RELEASE,
+                                        android.os.Build.VERSION.SDK_INT);
+                        for (String line : io.github.wlmosv_png.wpaforge.wps.WpsEnvCheck
+                                .checklist(fRoot, fSock, fReply)) {
+                            wpsLog("  " + line);
+                        }
+                        if (r.ok) {
+                            wpsLog(L.s("[环境] " + r.title, "[env] " + r.title));
+                        } else {
+                            wpsLog(L.s("[环境] " + r.title, "[env] " + r.title));
+                            wpsLog("  " + r.detail.replace("\n", "\n  "));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
+        }, "wps-env-check").start();
     }
     // 2026-11-08：完整枚举已从生产移除（10^7 不可行 + 内存打满）。旧 mode=4 回退拆半。
     private static final String[] WPS_MODE_ZH = {

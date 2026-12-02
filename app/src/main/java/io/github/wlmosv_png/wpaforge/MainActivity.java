@@ -1356,7 +1356,6 @@ public class MainActivity extends Activity {
     private String wpsWarnedBssid = null;
 
     private static final int WPS_PER_TRY_SEC = 30;      // 单个 PIN 的等待窗口（真 WPS 交换要 ~18s）
-    private static final int WPS_BATCH_SIZE = 15;       // 每批条数
     private static final int WPS_BATCH_BUDGET = 240;    // 每批总预算（秒）
     private static final int WPS_WEAK_CHUNK = 5;        // 弱 PIN 每小批条数（便于中途判定后立刻停）
 

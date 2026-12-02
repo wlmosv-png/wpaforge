@@ -307,9 +307,104 @@ public final class DictStore {
         return n;
     }
 
+    /** 编码检测结论。 */
+    public static final class EncodingProbe {
+        /** UTF-8（含 ASCII）或带 BOM 的 UTF-8 —— 可以安全读取。 */
+        public final boolean utf8;
+        /** 是否检测到 UTF-8 BOM。 */
+        public final boolean bom;
+        /** 人类可读的结论（失败时用于提示用户）。 */
+        public final String note;
+
+        EncodingProbe(boolean utf8, boolean bom, String note) {
+            this.utf8 = utf8;
+            this.bom = bom;
+            this.note = note;
+        }
+    }
+
+    /**
+     * 探测字典文件是不是 UTF-8（2026-12-03，P2-3）。
+     *
+     * <p>为什么必须探测而不是「按 UTF-8 读，读坏了就乱码」：
+     * WPA 口令可以是中文（如拼音、门店名），GBK 字典在 UTF-8 解码下
+     * 会变成 U+FFFD 替换字符，候选永远试不中，而界面上显示「已加载」——
+     * 用户完全不知道是编码问题。
+     *
+     * <p>策略：**不猜**。只判断「是不是合法 UTF-8」：
+     * <ul>
+     *   <li>合法 → 可以读；</li>
+     *   <li>不合法 → 明确告诉用户「不是 UTF-8，请转码」，不尝试猜 GBK
+     *       （猜错比报错更糟：会产出看似正常实则错误的候选）。</li>
+     * </ul>
+     */
+    public static EncodingProbe probeEncoding(File f) {
+        if (f == null || !f.isFile()) {
+            return new EncodingProbe(false, false, L.s("文件不存在", "file not found"));
+        }
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[64 * 1024];
+            int n = in.read(buf);
+            if (n <= 0) return new EncodingProbe(true, false, L.s("空文件", "empty file"));
+
+            boolean bom = n >= 3 && (buf[0] & 0xFF) == 0xEF
+                    && (buf[1] & 0xFF) == 0xBB && (buf[2] & 0xFF) == 0xBF;
+            int start = bom ? 3 : 0;
+
+            /* 手工校验 UTF-8 结构：不依赖 CharsetDecoder 的异常，
+             * 因为它对「截断在多字节中间」这类情况的行为要看调用方式。
+             * 这里只判断「已读到的字节前缀」是否是合法 UTF-8 序列。 */
+            int i = start;
+            while (i < n) {
+                int b = buf[i] & 0xFF;
+                int need;
+                if (b < 0x80) { i++; continue; }
+                else if ((b & 0xE0) == 0xC0) need = 1;
+                else if ((b & 0xF0) == 0xE0) need = 2;
+                else if ((b & 0xF8) == 0xF0) need = 3;
+                else {
+                    return new EncodingProbe(false, bom,
+                            L.s("不是 UTF-8（遇到非法起始字节）",
+                                    "not UTF-8 (invalid lead byte)"));
+                }
+                // 前缀在缓冲区末尾被截断：当作合法（后续读取会再校验）
+                if (i + need >= n) break;
+                for (int k = 1; k <= need; k++) {
+                    if ((buf[i + k] & 0xC0) != 0x80) {
+                        return new EncodingProbe(false, bom,
+                                L.s("不是 UTF-8（续字节非法）",
+                                        "not UTF-8 (invalid continuation byte)"));
+                    }
+                }
+                i += need + 1;
+            }
+            return new EncodingProbe(true, bom,
+                    bom ? L.s("UTF-8（带 BOM）", "UTF-8 with BOM") : "UTF-8");
+        } catch (Exception e) {
+            return new EncodingProbe(false, false,
+                    L.s("读取失败：" + e, "read failed: " + e));
+        }
+    }
+
+    /**
+     * 读取字典行。
+     *
+     * <p>2026-12-03：先做编码探测。非 UTF-8 时返回空列表并把原因记进
+     * {@link #lastReadError}，由 UI 明确提示「请转成 UTF-8」，
+     * 而不是静默产出乱码候选。
+     */
     public static List<String> readLines(File f) {
         List<String> out = new ArrayList<>();
+        lastReadError = "";
         if (f == null || !f.isFile()) return out;
+        EncodingProbe probe = probeEncoding(f);
+        if (!probe.utf8) {
+            lastReadError = L.s("字典不是 UTF-8 编码：" + probe.note
+                            + "。请先转成 UTF-8（例如 iconv -f GBK -t UTF-8）再导入。",
+                    "Dictionary is not UTF-8: " + probe.note
+                            + ". Convert it to UTF-8 first (e.g. iconv -f GBK -t UTF-8).");
+            return out;
+        }
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
                 new FileInputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
             String line;
@@ -319,6 +414,14 @@ public final class DictStore {
             }
         } catch (Exception ignored) {}
         return out;
+    }
+
+    /** 最近一次 readLines 的错误原因（空串 = 无错）。供 UI 提示。 */
+    private static volatile String lastReadError = "";
+
+    /** 取最近一次读字典的失败原因；空串表示没有失败。 */
+    public static String lastReadError() {
+        return lastReadError;
     }
 
     /**
@@ -379,32 +482,50 @@ public final class DictStore {
         return n;
     }
 
-    /** 保存（覆盖）一个普通字典 */
-    public static boolean save(File f, List<String> lines) {
+    /**
+     * 原子写一个文本文件：先写同目录 tmp，成功后 moveAtomic 替换。
+     *
+     * <p>2026-12-03 修复（P2-2）：三处字典写入原来都是直接
+     * {@code new FileOutputStream(f)} 覆盖目标 —— 写一半被系统回收或断电，
+     * 目标文件就只剩半截，用户丢掉整个字典。仓库里 TriedSet / HistStore /
+     * AttemptLedger 早已统一走 AtomicFileOp，只有字典这块漏了。
+     *
+     * @return true = 写入并替换成功；false = 失败（**原文件保持不变**）
+     */
+    private static boolean writeAtomic(File f, java.util.List<String> lines) {
+        File tmp = null;
         try {
             if (f.getParentFile() != null) f.getParentFile().mkdirs();
+            tmp = new File(f.getAbsolutePath() + ".tmp");
             try (OutputStreamWriter w = new OutputStreamWriter(
-                    new FileOutputStream(f), StandardCharsets.UTF_8)) {
+                    new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
                 for (String l : lines) w.write(l + "\n");
             }
+            if (!AtomicFileOp.moveAtomic(tmp, f)) return false;
+            tmp = null;
             return true;
         } catch (Exception e) {
             return false;
+        } finally {
+            if (tmp != null) {
+                try { tmp.delete(); } catch (Throwable ignored) { }
+            }
         }
     }
 
-    /** 保存一个规则字典 */
+    /** 保存（覆盖）一个普通字典（原子写，失败不破坏原文件） */
+    public static boolean save(File f, List<String> lines) {
+        return writeAtomic(f, lines);
+    }
+
+    /** 保存一个规则字典（原子写，失败不破坏原文件） */
     public static boolean saveRule(File f, DictRule rule) {
-        try {
-            if (f.getParentFile() != null) f.getParentFile().mkdirs();
-            try (OutputStreamWriter w = new OutputStreamWriter(
-                    new FileOutputStream(f), StandardCharsets.UTF_8)) {
-                w.write(rule.serialize());
-            }
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
+        java.util.List<String> one = new java.util.ArrayList<>(1);
+        one.add(rule.serialize());
+        /* 注意：writeAtomic 会在每行末尾补 \n，规则字典原来不带换行。
+         * 读取侧按行读，尾部多一个换行不影响解析；这里保持与普通字典同一条路径，
+         * 换取「原子性」这一个更重要的属性。 */
+        return writeAtomic(f, one);
     }
 
     /**
@@ -419,15 +540,7 @@ public final class DictStore {
                 if (set.size() >= max) break;
             }
         }
-        try {
-            if (target.getParentFile() != null) target.getParentFile().mkdirs();
-            try (OutputStreamWriter w = new OutputStreamWriter(
-                    new FileOutputStream(target), StandardCharsets.UTF_8)) {
-                for (String s : set) w.write(s + "\n");
-            }
-        } catch (Exception e) {
-            return 0;
-        }
+        if (!writeAtomic(target, new java.util.ArrayList<>(set))) return 0;
         return set.size();
     }
 }

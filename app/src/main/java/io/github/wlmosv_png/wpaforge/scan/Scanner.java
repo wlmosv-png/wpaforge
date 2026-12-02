@@ -98,6 +98,46 @@ public final class Scanner {
     }
 
     /**
+     * 设备是否有 Wi-Fi 硬件（2026-12-03，P2-5）。
+     *
+     * <p>为什么必须单独查：无 Wi-Fi 硬件的设备上，
+     * {@code getSystemService(WIFI_SERVICE)} 仍会返回一个 stub（不返回 null），
+     * 于是落到 {@code isWifiEnabled()==false}，提示「WiFi 未开启，请先打开开关」——
+     * 而设备根本没有可开的开关。用户按提示找不到开关，功能实际不可用
+     * 却拿不到正确原因。
+     */
+    public boolean hasWifiHardware() {
+        try {
+            return appCtx.getPackageManager()
+                    .hasSystemFeature(android.content.pm.PackageManager.FEATURE_WIFI);
+        } catch (Throwable t) {
+            // 查不到就不拦（宁可少报一次硬件缺失，也不要误挡正常设备）
+            return true;
+        }
+    }
+
+    /**
+     * 扫描不可用时的分类原因（2026-12-03）。
+     *
+     * <p>把「没有硬件 / Wi-Fi 未开启 / 权限不足 / 定位关闭 / 扫描失败」
+     * 分成五种，界面才能给出准确指引，而不是一句「扫描不到」。
+     *
+     * @return null 表示没有已知阻塞项；否则返回原因键
+     */
+    public String blockReason() {
+        if (!hasWifiHardware()) return "NO_HARDWARE";
+        try {
+            if (wifi == null) return "NO_SERVICE";
+            if (!wifi.isWifiEnabled()) return "WIFI_OFF";
+        } catch (Throwable t) {
+            return "NO_SERVICE";
+        }
+        if (!missingPermissions().isEmpty()) return "NO_PERMISSION";
+        if (!isLocationEnabled()) return "LOCATION_OFF";
+        return null;
+    }
+
+    /**
      * 系统定位开关是否打开。
      *
      * 为什么必须单独查：Android 10 起，定位开关关着时 getScanResults() 一律返回
@@ -244,7 +284,11 @@ public final class Scanner {
     /** 读取当前结果并回调。空结果时附带诊断，让界面能说清原因。 */
     public void emit() {
         lastResultsAt = System.currentTimeMillis();
-        everHadResults = true;
+        /* 2026-12-03 修复（P2-4）：原来无条件置 true，于是首次 emit 即使
+         * 一条网络都没扫到，everHadResults() 也返回 true ——
+         * 「从未成功扫描到任何结果」这个状态永远不出现。
+         * 现在按实际结果置位：只有真的拿到非空列表才算「曾经有结果」。 */
+        everHadResults = false;
         List<NetRecord> records = readNow();
         if (records.isEmpty()) {
             String d = lastDiag;
@@ -267,6 +311,9 @@ public final class Scanner {
                 // 兜底：以前这类原因会静默，用户只看到「还没扫描到网络」。
                 listener.onNotice(L.s("读取扫描结果没成功：", "Reading scan results failed: ") + d, true);
             }
+        } else {
+            // 只有真的拿到非空列表，才记「曾经有结果」
+            everHadResults = true;
         }
         listener.onResults(records);
     }

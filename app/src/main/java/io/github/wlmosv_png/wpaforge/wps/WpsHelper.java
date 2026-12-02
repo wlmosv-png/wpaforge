@@ -114,8 +114,35 @@ public final class WpsHelper {
         }
     }
 
-    /** supplicant 的 per-interface 控制接口（unix DGRAM）。 */
-    static final String SOCK = "/data/vendor/wifi/wpa/sockets/wlan0";
+    /**
+     * supplicant 控制接口的**候选目录**（2026-12-03 改造）。
+     *
+     * <p>修复前这里写死 {@code /data/vendor/wifi/wpa/sockets/wlan0}：
+     * 非 wlan0 接口（wlan1、wlp2s0、ap0…）的设备上 WPS 整个功能静默失效，
+     * 而且没有任何提示。现在改为运行时探测：
+     * 先看这些目录里实际有哪些 socket，再逐个**真的连一次**，
+     * 连得上才算可用。
+     *
+     * <p>为什么不能只判断「文件存在」：socket 文件可能存在但 supplicant
+     * 已经死了 / SELinux 挡着 / 权限不对。必须真连。
+     */
+    static final String[] SOCK_DIRS = {
+            "/data/vendor/wifi/wpa/sockets",
+            "/data/misc/wifi/sockets",
+            "/data/vendor/wifi/sockets",
+            "/data/misc/wifi/hostapd",
+    };
+
+    /** 候选接口名优先级：wlan0 最常见，但**不是唯一**。 */
+    static final String[] SOCK_IFACE_PREF = {"wlan0", "wlan1", "wlan2", "wlp0s20f3"};
+
+    /**
+     * 探测到的可用控制接口路径；{@code null} 表示还没探测过或探测失败。
+     * 探测成功后缓存，避免每次尝试都扫目录。
+     */
+    private static volatile String sockResolved = null;
+    /** 最近一次探测的结论（供 selftest 输出与 UI 诊断）。 */
+    private static volatile String sockDiag = "未探测";
 
     static final String MAGISKPOLICY = "/data/adb/magisk/magiskpolicy";
 
@@ -233,8 +260,11 @@ public final class WpsHelper {
      */
     static void selftest() {
         // root 由 app_process 本身保证能跑；socket 探测
-        boolean socketExists = new java.io.File(SOCK).exists();
+        String resolved = resolveSock();
+        boolean socketExists = resolved != null;
         System.out.println("SOCK_EXISTS=" + (socketExists ? "1" : "0"));
+        System.out.println("SOCK_PATH=" + (resolved == null ? "-" : resolved));
+        System.out.println("SOCK_DIAG=" + sockDiag);
         Conn c = null;
         boolean reply = false, refused = false, parse = false;
         String state = "";
@@ -1513,6 +1543,130 @@ public final class WpsHelper {
         }
     }
 
+    /**
+     * 探测可用的 supplicant 控制接口（2026-12-03）。
+     *
+     * <p>策略（保守、可诊断）：
+     * <ol>
+     *   <li>按 {@link #SOCK_DIRS} 顺序扫描目录，收集所有 socket 文件；</li>
+     *   <li>按 {@link #SOCK_IFACE_PREF} 优先排序（wlan0 先，其次 wlan1…），
+     *       其余按字典序；</li>
+     *   <li>对每个候选**真的连一次**（发 STATUS，看是否有非空回复），
+     *       第一个连通的即为可用接口；</li>
+     *   <li>全部失败 → 返回 null，并把每一层的失败原因写进 {@link #sockDiag}。</li>
+     * </ol>
+     *
+     * <p>只做「连接 + 一条只读 STATUS」，不发送任何会改变 Wi-Fi 状态的命令 ——
+     * 探测本身不能影响用户网络。
+     */
+    static String resolveSock() {
+        String cached = sockResolved;
+        if (cached != null) return cached;
+
+        java.util.List<String> candidates = new java.util.ArrayList<>();
+        StringBuilder why = new StringBuilder();
+        for (String dir : SOCK_DIRS) {
+            java.io.File d = new java.io.File(dir);
+            if (!d.isDirectory()) {
+                why.append(dir).append("(无此目录) ");
+                continue;
+            }
+            java.io.File[] fs = d.listFiles();
+            if (fs == null) {
+                why.append(dir).append("(列不出) ");
+                continue;
+            }
+            for (java.io.File f : fs) {
+                if (f.isFile() || f.exists()) candidates.add(f.getAbsolutePath());
+            }
+        }
+        if (candidates.isEmpty()) {
+            sockDiag = "未找到任何 supplicant socket：" + why;
+            return null;
+        }
+
+        // 排序：优先接口名靠前，其余按字典序（保证可复现）
+        final java.util.List<String> pref =
+                java.util.Arrays.asList(SOCK_IFACE_PREF);
+        sortCandidates(candidates, pref);
+
+        for (String path : candidates) {
+            if (probeSock(path)) {
+                sockResolved = path;
+                sockDiag = "已连接：" + path;
+                return path;
+            }
+            why.append(path).append("(连不上) ");
+        }
+        sockDiag = "socket 存在但全部连不上：" + why;
+        return null;
+    }
+
+    /**
+     * 候选排序（纯函数，可离线测试）：优先表命中的排前面，其余按字典序。
+     *
+     * <p>抽出来单独测，是因为「wlan0 优先」这个假设在多网卡设备上会出错，
+     * 必须有测试钉住「wlan1 / wlp* 也能被选中」。
+     */
+    static void sortCandidates(java.util.List<String> candidates,
+                               java.util.List<String> pref) {
+        candidates.sort((a, b) -> {
+            int ra = rankOf(a, pref), rb = rankOf(b, pref);
+            if (ra != rb) return Integer.compare(ra, rb);
+            return a.compareTo(b);
+        });
+    }
+
+    /** 接口名优先级排序用：命中优先表返回下标，否则返回大值。包级可见，供离线测试。 */
+    static int rankOf(String path, java.util.List<String> pref) {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        int i = pref.indexOf(name);
+        return i < 0 ? pref.size() : i;
+    }
+
+    /**
+     * 真的连一次并读一条 STATUS，判断该 socket 是否可用。
+     *
+     * <p>判据不是「connect 没抛异常」—— DGRAM socket 的 connect 不校验对端。
+     * 必须发一条 STATUS 并拿到**非空**回复才算通过。
+     */
+    static boolean probeSock(String path) {
+        LocalSocket s = null;
+        try {
+            String name = "wpfprobe_" + android.os.Process.myPid()
+                    + "_" + (System.nanoTime() % 1000000);
+            s = new LocalSocket(LocalSocket.SOCKET_DGRAM);
+            s.bind(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
+            s.connect(new LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM));
+            s.setSoTimeout(1200);
+            OutputStream os = s.getOutputStream();
+            os.write("STATUS".getBytes("UTF-8"));
+            os.flush();
+            byte[] buf = new byte[8192];
+            int n = s.getInputStream().read(buf);
+            if (n <= 0) return false;
+            String reply = new String(buf, 0, n, "UTF-8");
+            return reply != null && !reply.trim().isEmpty();
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (s != null) {
+                try { s.close(); } catch (Throwable ignored) { }
+            }
+        }
+    }
+
+    /** 清空探测缓存（selftest 与「重新检测」按钮用）。 */
+    static void resetSockProbe() {
+        sockResolved = null;
+        sockDiag = "未探测";
+    }
+
+    /** 最近一次 socket 探测结论（供 UI 显示具体原因）。 */
+    static String sockDiagnosis() {
+        return sockDiag;
+    }
+
     /** 控制接口连接。每次绑定唯一 abstract 名称，避免遗留地址冲突。 */
     static final class Conn {
         final LocalSocket sock;
@@ -1524,7 +1678,11 @@ public final class WpsHelper {
                     + "_" + (System.nanoTime() % 1000000);
             sock = new LocalSocket(LocalSocket.SOCKET_DGRAM);
             sock.bind(new LocalSocketAddress(name, LocalSocketAddress.Namespace.ABSTRACT));
-            sock.connect(new LocalSocketAddress(SOCK, LocalSocketAddress.Namespace.FILESYSTEM));
+            String path = resolveSock();
+            if (path == null) {
+                throw new java.io.IOException("supplicant control socket not found: " + sockDiag);
+            }
+            sock.connect(new LocalSocketAddress(path, LocalSocketAddress.Namespace.FILESYSTEM));
             sock.setSoTimeout(1200);
             os = sock.getOutputStream();
             is = sock.getInputStream();

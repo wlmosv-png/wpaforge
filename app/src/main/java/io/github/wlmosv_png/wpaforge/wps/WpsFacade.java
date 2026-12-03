@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.wps;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 /**
  * WPS 页面的**只读状态快照**（门面）。
  *
@@ -127,7 +129,11 @@ public final class WpsFacade {
                                    int customCount,
                                    long nowMs) {
         UiState s = new UiState();
-        boolean zh = true;   // 文案以中文为主；英文由调用方按需取用（保持纯逻辑不引 L）
+        // 2026-12-05：此前这里写死 zh = true，于是英文界面下按钮、能力详情、
+        // 「我的列表 N 条」、结果占位文案全部是中文 —— 用户看到的是
+        // 一排中文按钮配英文标题。改成跟随当前界面语言（L 是纯静态，
+        // 不引 Android 依赖，本类仍是可离线测的纯逻辑）。
+        boolean zh = L.isZh();
 
         // ---------- 扫描 / 目标 ----------
         s.scanState = targets.scanState();
@@ -166,7 +172,7 @@ public final class WpsFacade {
             s.capabilityVerdict = WpsCapabilityManager.V_UNKNOWN;
             s.capabilityText = WpsUiKit.capVerdictText(WpsCapabilityManager.V_UNKNOWN, zh);
             s.capabilitySource = WpsUiKit.capSourceText("", zh);
-            s.capabilityDetail = "（尚未检测）";
+            s.capabilityDetail = L.s("（尚未检测）", "(not probed yet)");
         } else {
             s.capabilityVerdict = capability.verdict;
             s.capabilityText = WpsUiKit.capVerdictText(capability.verdict, zh);
@@ -184,14 +190,16 @@ public final class WpsFacade {
         // ---------- 结果 ----------
         s.resultVerdict = resultVerdict == null ? "" : resultVerdict;
         s.resultVerdictText = s.resultVerdict.isEmpty()
-                ? (s.idle ? "尚未尝试 —— 点「开始验证」才会知道这个目标能不能验证"
-                          : "（进行中）")
+                ? (s.idle
+                        ? L.s("尚未尝试 —— 点「开始验证」才会知道这个目标能不能验证",
+                                "not attempted yet — tap Start to learn whether this target can be verified")
+                        : L.s("（进行中）", "(in progress)"))
                 : WpsEngine.verdictText(s.resultVerdict, zh);
         s.resultLevelText = resultLevelText == null ? "" : resultLevelText;
 
         // ---------- 数据 ----------
         s.customCount = customCount;
-        s.customSummary = "我的列表 " + customCount + " 条";
+        s.customSummary = L.s("我的列表 ", "My list ") + customCount + L.s(" 条", " rows");
 
         // ---------- 按钮矩阵 ----------
         // 2026-11-09 修复（回归）：开始按钮**不得**被"策略可用性"门控。
@@ -203,24 +211,24 @@ public final class WpsFacade {
         s.canStart = !runState.isActive() && !s.selectedBssid.isEmpty();
         s.canStop = runState.isRunning();
         if (runState.isIdle()) {
-            s.primaryLabel = resumeReady ? "继续" : "开始";
+            s.primaryLabel = resumeReady ? L.s("继续", "Resume") : L.s("开始", "Start");
             s.primaryEnabled = s.canStart;
-            s.stopLabel = "停止";
+            s.stopLabel = L.s("停止", "Stop");
             s.stopEnabled = false;
         } else if (runState.isRunning()) {
-            s.primaryLabel = "运行中…";
+            s.primaryLabel = L.s("运行中…", "Running…");
             s.primaryEnabled = false;
-            s.stopLabel = "停止";
+            s.stopLabel = L.s("停止", "Stop");
             s.stopEnabled = true;
         } else if (runState.isStopping()) {
-            s.primaryLabel = "停止中…";
+            s.primaryLabel = L.s("停止中…", "Stopping…");
             s.primaryEnabled = false;
-            s.stopLabel = "停止中…";
+            s.stopLabel = L.s("停止中…", "Stopping…");
             s.stopEnabled = false;          // 禁用重复请求
         } else {                            // STOPPED / COMPLETED / FAILED
-            s.primaryLabel = "重新开始";
+            s.primaryLabel = L.s("重新开始", "Restart");
             s.primaryEnabled = s.canStart;
-            s.stopLabel = "停止";
+            s.stopLabel = L.s("停止", "Stop");
             s.stopEnabled = false;
         }
 
@@ -253,31 +261,44 @@ public final class WpsFacade {
 
     /** 能力详情（多行）：两通道读取情况 / BSSID 校验 / 完整性 / 冲突 / 采集时间。 */
     private static String detailOf(WpsCapabilityManager.Capability c, long nowMs) {
+        boolean zh = L.isZh();
         StringBuilder sb = new StringBuilder();
-        sb.append("结论：").append(WpsUiKit.capVerdictText(c.verdict, true)).append('\n');
-        sb.append("来源：").append(WpsUiKit.capSourceText(c.primarySource, true)).append('\n');
-        sb.append("通道A(root BSS)：").append(channelLine(c.root)).append('\n');
-        sb.append("通道B(本地 IE)：").append(channelLine(c.localIe)).append('\n');
-        sb.append("目标 BSSID：").append(c.targetBssid.isEmpty() ? "(未知)" : c.targetBssid).append('\n');
-        sb.append("数据完整性：").append(c.conflict ? "冲突"
-                : (c.root != null && c.root.complete) || (c.localIe != null && c.localIe.complete)
-                        ? "至少一条通道完整" : "不完整").append('\n');
+        sb.append(L.s("结论：", "Verdict: ")).append(WpsUiKit.capVerdictText(c.verdict, zh)).append('\n');
+        sb.append(L.s("来源：", "Source: ")).append(WpsUiKit.capSourceText(c.primarySource, zh)).append('\n');
+        sb.append(L.s("通道A(root BSS)：", "Channel A (root BSS): "))
+                .append(channelLine(c.root)).append('\n');
+        sb.append(L.s("通道B(本地 IE)：", "Channel B (local IE): "))
+                .append(channelLine(c.localIe)).append('\n');
+        sb.append(L.s("目标 BSSID：", "Target BSSID: "))
+                .append(c.targetBssid.isEmpty() ? L.s("(未知)", "(unknown)") : c.targetBssid)
+                .append('\n');
+        sb.append(L.s("数据完整性：", "Data completeness: "))
+                .append(c.conflict ? L.s("冲突", "conflicting")
+                        : (c.root != null && c.root.complete)
+                                || (c.localIe != null && c.localIe.complete)
+                                ? L.s("至少一条通道完整", "at least one channel complete")
+                                : L.s("不完整", "incomplete"))
+                .append('\n');
         if (c.atMs > 0 && nowMs > 0) {
             long ageSec = Math.max(0, (nowMs - c.atMs) / 1000);
-            sb.append("采集时间：").append(ageSec).append(" 秒前")
-                    .append(c.stale ? "（已过期）" : "").append('\n');
+            sb.append(L.s("采集时间：", "Collected: ")).append(ageSec)
+                    .append(L.s(" 秒前", "s ago"))
+                    .append(c.stale ? L.s("（已过期）", " (stale)") : "").append('\n');
         }
-        if (!c.issues.isEmpty()) sb.append("问题：").append(c.issueSummary());
+        if (!c.issues.isEmpty()) {
+            sb.append(L.s("问题：", "Issues: ")).append(c.issueSummary());
+        }
         return sb.toString().trim();
     }
 
     private static String channelLine(WpsCapabilityManager.Channel ch) {
-        if (ch == null) return "未使用";
-        if (!ch.available) return "不可用";
+        if (ch == null) return L.s("未使用", "not used");
+        if (!ch.available) return L.s("不可用", "unavailable");
         String v = ch.configMethods == WpsIeParser.UNKNOWN
-                ? "未读到 config_methods"
+                ? L.s("未读到 config_methods", "config_methods unreadable")
                 : ("config_methods=0x" + Integer.toHexString(ch.configMethods));
-        return (ch.complete ? "完整" : "不完整") + " · " + v
+        return (ch.complete ? L.s("完整", "complete") : L.s("不完整", "incomplete"))
+                + " · " + v
                 + (ch.bssid.isEmpty() ? "" : " · " + ch.bssid);
     }
 }

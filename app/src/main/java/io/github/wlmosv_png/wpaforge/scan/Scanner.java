@@ -284,6 +284,13 @@ public final class Scanner {
     /** 读取当前结果并回调。空结果时附带诊断，让界面能说清原因。 */
     public void emit() {
         lastResultsAt = System.currentTimeMillis();
+        /* 2026-12-03：先把「已知阻塞项」写进诊断，空结果时 onNotice 就能
+         * 说清是没硬件 / WiFi 关 / 没权限 / 定位关，而不是笼统「扫描不到」。
+         * 这里只写诊断串，不改变扫描流程本身。 */
+        String blocked = blockReason();
+        if (blocked != null) {
+            lastDiag = blocked;
+        }
         /* 2026-12-03 修复（P2-4）：原来无条件置 true，于是首次 emit 即使
          * 一条网络都没扫到，everHadResults() 也返回 true ——
          * 「从未成功扫描到任何结果」这个状态永远不出现。
@@ -301,6 +308,18 @@ public final class Scanner {
             } else if ("EMPTY_RESULT".equals(d)) {
                 listener.onNotice(L.s("扫描完成但一个网络都没发现（可能周围确实没有）",
                         "Scan finished but found nothing nearby"), false);
+            } else if ("NO_HARDWARE".equals(d)) {
+                listener.onNotice(L.s("这台设备没有 Wi-Fi 硬件，无法扫描网络",
+                        "This device has no Wi-Fi hardware, so scanning is impossible"), true);
+            } else if ("NO_SERVICE".equals(d)) {
+                listener.onNotice(L.s("系统没有提供 Wi-Fi 服务（Wi-Fi 子系统异常）",
+                        "The system exposes no Wi-Fi service (Wi-Fi subsystem error)"), true);
+            } else if ("WIFI_OFF".equals(d)) {
+                listener.onNotice(L.s("Wi-Fi 开关是关闭的，请先打开 Wi-Fi 再扫描",
+                        "Wi-Fi is turned off; turn it on and scan again"), true);
+            } else if ("NO_PERMISSION".equals(d)) {
+                listener.onNotice(L.s("缺少扫描所需权限（定位 / 附近设备）",
+                        "Missing permissions needed to scan (location / nearby devices)"), true);
             } else if ("LOCATION_OFF".equals(d)) {
                 listener.onNotice(L.s("定位开关没打开：Android 10 起定位关着时系统不返回任何扫描结果，权限给了也一样。请下拉通知栏打开「定位」再试。",
                         "Location is off: since Android 10 the system returns no scan results while location is off, even with permissions granted. Turn Location on and retry."), true);

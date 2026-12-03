@@ -416,6 +416,46 @@ public final class WpsFalseHitRegressionTest {
             ok("hitPin 未被覆盖", "12345670".equals(s.hitPin), String.valueOf(s.hitPin));
         }
 
+        // ---------- 15. XML 实体与大小写无关定位（复审修复的回归） ----------
+        info("⑮ WifiConfigStore 解析：XML 实体解码 + 大小写无关定位");
+        {
+            String xml = "<network>\n"
+                    + "  <string name=\"SSID\">\"Home&amp;Guest\"</string>\n"
+                    + "  <string name=\"PreSharedKey\">\"20172527\"</string>\n"
+                    + "</network>\n"
+                    + "<network>\n"
+                    + "  <string name=\"SSID\">\"Other\"</string>\n"
+                    + "  <string name=\"PreSharedKey\">\"11111118\"</string>\n"
+                    + "</network>\n";
+            String psk = WpsHelper.pskOf(xml, "Home&Guest");
+            ok("SSID 含 & 时能匹配（实体已解码）",
+                    "20172527".equals(psk), String.valueOf(psk));
+            ok("不会跨块误匹配",
+                    "11111118".equals(WpsHelper.pskOf(xml, "Other")),
+                    String.valueOf(WpsHelper.pskOf(xml, "Other")));
+            ok("不存在的 SSID 返回 null",
+                    WpsHelper.pskOf(xml, "Nope") == null);
+
+            // 大写标签也应能定位（原实现靠 toLowerCase，有偏移风险）
+            String upper = "<NETWORK>\n"
+                    + "  <string name=\"SSID\">\"A\"</string>\n"
+                    + "  <string name=\"PreSharedKey\">\"00000000\"</string>\n"
+                    + "</NETWORK>\n";
+            ok("大写 NETWORK 标签也能解析",
+                    "00000000".equals(WpsHelper.pskOf(upper, "A")),
+                    String.valueOf(WpsHelper.pskOf(upper, "A")));
+
+            ok("&lt; 解码为 <",
+                    "<".equals(WpsHelper.unescapeXml("&lt;")),
+                    WpsHelper.unescapeXml("&lt;"));
+            ok("&amp;lt; 只解一层（不重复解码）",
+                    "&lt;".equals(WpsHelper.unescapeXml("&amp;lt;")),
+                    WpsHelper.unescapeXml("&amp;lt;"));
+            ok("数字实体 &#65; → A",
+                    "A".equals(WpsHelper.unescapeXml("&#65;")),
+                    WpsHelper.unescapeXml("&#65;"));
+        }
+
         System.out.println();
         System.out.println("WpsFalseHitRegressionTest: " + pass + " 通过 / " + fail + " 失败");
         if (fail > 0) System.exit(1);

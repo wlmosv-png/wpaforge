@@ -359,9 +359,23 @@ public final class DictStore {
                 int b = buf[i] & 0xFF;
                 int need;
                 if (b < 0x80) { i++; continue; }
+                /* 2026-12-03 复审修正：严格 UTF-8 排除过长编码。
+                 * 0xC0/0xC1 是 2 字节过长编码（应直接判非法）；
+                 * 0xF5~0xFF 超出 U+10FFFF。原实现把它们当合法首字节，
+                 * 会让部分 GBK 字节序列被误判成 UTF-8。 */
+                else if (b == 0xC0 || b == 0xC1) {
+                    return new EncodingProbe(false, bom,
+                            L.s("不是 UTF-8（过长编码 0xC0/0xC1）",
+                                    "not UTF-8 (overlong 0xC0/0xC1)"));
+                }
                 else if ((b & 0xE0) == 0xC0) need = 1;
                 else if ((b & 0xF0) == 0xE0) need = 2;
                 else if ((b & 0xF8) == 0xF0) need = 3;
+                else if (b >= 0xF5) {
+                    return new EncodingProbe(false, bom,
+                            L.s("不是 UTF-8（首字节超出 U+10FFFF 范围）",
+                                    "not UTF-8 (lead byte beyond U+10FFFF)"));
+                }
                 else {
                     return new EncodingProbe(false, bom,
                             L.s("不是 UTF-8（遇到非法起始字节）",

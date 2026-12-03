@@ -58,26 +58,106 @@ public final class WpsHelper {
         return false;
     }
 
-    /** 从 WifiConfigStore XML 里取指定 SSID 的 PreSharedKey；找不到返回 null。 */
+    /**
+     * 从 WifiConfigStore XML 里取指定 SSID 的 PreSharedKey；找不到返回 null。
+     *
+     * <p>2026-12-03 修复两处（复审发现）：
+     * <ol>
+     *   <li><b>XML 实体未解码</b>：XML 里 {@code & < > "} 被转义成
+     *       {@code &amp; &lt; &gt; &quot;}，原来拿转义串直接与真实 SSID 比，
+     *       SSID 含 {@code &}（如 {@code Home&Guest}）时永远匹配不到 →
+     *       credentialIs 恒 false → DIRECT 级证据静默丢失。
+     *       现在取值后先做实体反转义再比对。</li>
+     *   <li><b>toLowerCase 偏移错位</b>：原来用小写副本定位、用原串截取，
+     *       若前面出现「小写后长度变化」的字符（如 İ），偏移会错位。
+     *       改为在**原串**上做大小写无关的查找（自己实现 indexOfIgnoreCase）。</li>
+     * </ol>
+     */
     static String pskOf(String xml, String ssid) {
         if (xml == null || ssid == null) return null;
-        String lower = xml.toLowerCase();
         int pos = 0;
         while (true) {
-            int start = lower.indexOf("<network>", pos);
+            int start = indexOfIgnoreCase(xml, "<network>", pos);
             if (start < 0) break;
-            int end = lower.indexOf("</network>", start);
+            int end = indexOfIgnoreCase(xml, "</network>", start);
             if (end < 0) break;
             String block = xml.substring(start, end);
             pos = end + 1;
             String s = tagOf(block, "SSID");
             if (s == null) continue;
-            s = unquote(s);
+            s = unescapeXml(unquote(s));
             if (!ssid.equals(s)) continue;
             String psk = tagOf(block, "PreSharedKey");
-            return psk == null ? null : unquote(psk);
+            return psk == null ? null : unescapeXml(unquote(psk));
         }
         return null;
+    }
+
+    /**
+     * 大小写无关的 indexOf，**不改变原串偏移**。
+     *
+     * <p>为什么不用 {@code xml.toLowerCase().indexOf(needle)}：某些 Unicode 字符
+     * 小写后长度会变（如 U+0130 → 两个码元），导致在小写副本里找到的下标
+     * 与在原串里的位置不一致，substring 就会切错块。
+     */
+    static int indexOfIgnoreCase(String hay, String needle, int from) {
+        if (hay == null || needle == null) return -1;
+        int n = needle.length();
+        int limit = hay.length() - n;
+        for (int i = Math.max(0, from); i <= limit; i++) {
+            boolean hit = true;
+            for (int k = 0; k < n; k++) {
+                if (Character.toLowerCase(hay.charAt(i + k))
+                        != Character.toLowerCase(needle.charAt(k))) {
+                    hit = false;
+                    break;
+                }
+            }
+            if (hit) return i;
+        }
+        return -1;
+    }
+
+    /**
+     * XML 实体反转义（只处理 XML 必须转义的那几个 + 数字实体）。
+     *
+     * <p>顺序很重要：{@code &amp;} 必须**最后**替换，
+     * 否则 {@code &amp;lt;} 会被先解成 {@code &lt;} 再解成 {@code <}，
+     * 与原文 {@code &lt;}（字面量）混淆。
+     */
+    static String unescapeXml(String v) {
+        if (v == null) return null;
+        String t = v.replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'");
+        // 数字实体 &#NN; / &#xNN;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '&' && i + 2 < t.length() && t.charAt(i + 1) == '#') {
+                int semi = t.indexOf(';', i);
+                if (semi > i + 2) {
+                    String num = t.substring(i + 2, semi);
+                    try {
+                        int cp;
+                        if (num.startsWith("x") || num.startsWith("X")) {
+                            cp = Integer.parseInt(num.substring(1), 16);
+                        } else {
+                            cp = Integer.parseInt(num);
+                        }
+                        if (cp > 0 && cp <= 0x10FFFF) {
+                            sb.appendCodePoint(cp);
+                            i = semi;
+                            continue;
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            sb.append(c);
+        }
+        return sb.toString().replace("&amp;", "&");
     }
 
     /** 取 &lt;string name="X"&gt;VALUE&lt;/string&gt; 的 VALUE。 */

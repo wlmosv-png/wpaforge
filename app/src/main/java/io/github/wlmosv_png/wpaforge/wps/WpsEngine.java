@@ -38,6 +38,8 @@ public final class WpsEngine {
         public boolean sawWpsTerminalSuccess;
         /** 已保存口令恰好等于本次 PIN（DIRECT 级证据）。 */
         public boolean credentialMatchesPin;
+        /** 证据行没能与 PIN 行配对（截断/错位）—— 用于统计与日志。 */
+        public boolean evidenceUnpaired;
         public String hitWhy = "";
         public String hitFacts = "";
         public String targetSsid = "";
@@ -93,6 +95,7 @@ public final class WpsEngine {
             this.hitVerdict = r.hitVerdict;
             this.sawWpsTerminalSuccess = r.sawWpsTerminalSuccess;
             this.credentialMatchesPin = r.credentialMatchesPin;
+            this.evidenceUnpaired = r.evidenceUnpaired;
             this.hitWhy = r.hitWhy;
             this.hitFacts = r.hitFacts;
             this.targetSsid = r.targetSsid;
@@ -244,6 +247,9 @@ public final class WpsEngine {
          */
         public int evidenceMissingCount;
 
+        /** 「证据行未能与 PIN 行配对」的次数（截断/行序错位）。 */
+        public int evidenceUnpairedCount;
+
         // ---- 拆半攻击状态 ----
         /** 拆半阶段：0=未启用 1=找前 4 位 2=找后 3 位 */
         public int halfPhase;
@@ -380,6 +386,8 @@ public final class WpsEngine {
                 s.suspectNote = a.hitWhy == null || a.hitWhy.isEmpty()
                         ? "证据不足" : a.hitWhy;
             } else if ("SUCCESS".equals(a.status) && !hasVerdict) {
+                // 证据行缺失/未配对：与 evidenceMissingCount 同一类通道故障
+                if (a.evidenceUnpaired) s.evidenceUnpairedCount++;
                 /* SUCCESS 但判词缺失：这是「证据没送达」，不是「证据成立」。
                  * 单独计数，方便事后从日志/统计看出「有多少次是通道丢了证据行」，
                  * 而不是把它们静默算进成功或静默丢掉。 */

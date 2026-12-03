@@ -9785,10 +9785,17 @@ public class MainActivity extends Activity {
                                     DICT_LOAD_LIMIT), null);
                 }
                 if (rl.size() > 300) {
+                    /* 2026-12-05：这里原来把**条数**当秒数传给 humanTime ——
+                     * 336 条会写成「约 336 分钟跑完（实测约 1 秒/条）」，
+                     * 与全 App 统一的 RateModel（6 秒/条）差 6 倍，
+                     * 而且正好落在用户最相信的「刚加载完」那一刻。
+                     *
+                     * 现在走 RateModel（唯一耗时来源），不再硬编码 1 秒/条。 */
                     dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO, e.name,
-                            L.f("提示: 约 %s 跑完（实测约 1 秒/条）",
-                                    "About %s to finish (~1s per attempt)",
-                                    humanTime(rl.size())), null);
+                            L.f("提示: 约 %s 跑完",
+                                    "About %s to finish",
+                                    io.github.wlmosv_png.wpaforge.audit.RateModel
+                                            .estimateText(rl.size())), null);
                 }
             });
         }).start();
@@ -10578,6 +10585,31 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dlp.topMargin = px(5);
         dictCard.addView(connectDictView, dlp);
+
+        /* 字典状态行（2026-12-05）。
+         *
+         * <h4>为什么要补这一行</h4>
+         * `dictStatus` 字段从声明起就没被赋过 TextView —— `updateDictStatus()`
+         * 第一行就是 `if (dictStatus == null) return;`，于是它的 **20 处调用
+         * 全部空转**，「当前字典: 画像派生 · 120 条（其中 84 条本目标跑过，
+         * 将自动跳过）」这行 UI 从来没有存在过。
+         *
+         * 直接后果：用户看不到「这本字典里有 N 条会被跳过」，
+         * 只能在点「开始」时靠弹窗才知道（MainActivity:13840 附近）。
+         *
+         * 现在把它接上：字典卡里 connectDictView 下面一行小字。
+         * 内容仍然全部来自 `updateDictStatus()`（真实数据），
+         * 不是新造的状态。 */
+        dictStatus = new TextView(this);
+        dictStatus.setTextSize(AmberTheme.FS_LABEL);
+        dictStatus.setTextColor(AmberTheme.TEXT_FAINT);
+        // 这行信息比 connectDictView 长（含「其中 N 条将跳过」），允许两行
+        dictStatus.setMaxLines(2);
+        dictStatus.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = px(3);
+        dictCard.addView(dictStatus, slp);
         pageConnect.addView(dictCard, cardLp(AmberTheme.GAP_CARD));
 
         /* 破解页**不再展示任何 Wi-Fi 开关状态**（2026-11-03）。

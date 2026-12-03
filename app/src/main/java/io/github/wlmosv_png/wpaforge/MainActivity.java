@@ -7290,7 +7290,12 @@ public class MainActivity extends Activity {
         if (r.warnings != null && !r.warnings.isEmpty()) return r.warnings.get(0);
         String w = r.whyNot();
         if (w.isEmpty()) return "";
+        // 2026-12-05：blocker 之间的分隔符现在跟语言走（中文「；」/ 英文 "; "），
+        // 这里必须两种都认，否则英文界面下折叠行会把所有问题挤成一整条。
         int cut = w.indexOf('\uff1b');
+        int cutAscii = w.indexOf("; ");
+        if (cut < 0) cut = cutAscii;
+        else if (cutAscii >= 0 && cutAscii < cut) cut = cutAscii;
         return cut > 0 ? w.substring(0, cut) : w;
     }
 

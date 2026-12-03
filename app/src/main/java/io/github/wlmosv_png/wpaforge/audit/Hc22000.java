@@ -102,7 +102,7 @@ public final class Hc22000 {
 
         /** SSID 的展示文本：非 UTF-8 时明确标注，不假装它是可读文本。 */
         public String ssidLabel() {
-            if (ssidBytes == null || ssidBytes.length == 0) return "(无 SSID)";
+            if (ssidBytes == null || ssidBytes.length == 0) return L.s("(无 SSID)", "(no SSID)");
             if (ssidExact) return ssid;
             return L.s("(非 UTF-8 SSID，" + ssidBytes.length + " 字节)",
                     "(non-UTF-8 SSID, " + ssidBytes.length + " bytes)");
@@ -115,13 +115,19 @@ public final class Hc22000 {
 
         /** 材料是否齐全；空串表示齐全 */
         public String validate() {
-            if (micOrPmkid == null || micOrPmkid.length != 16) return "校验值需 16 字节";
-            if (apMac == null || apMac.length != 6) return "AP MAC 需 6 字节";
-            if (staMac == null || staMac.length != 6) return "STA MAC 需 6 字节";
-            if (ssidBytes == null || ssidBytes.length == 0) return "缺少 SSID";
+            if (micOrPmkid == null || micOrPmkid.length != 16)
+                return L.s("校验值需 16 字节", "checksum value must be 16 bytes");
+            if (apMac == null || apMac.length != 6)
+                return L.s("AP MAC 需 6 字节", "AP MAC must be 6 bytes");
+            if (staMac == null || staMac.length != 6)
+                return L.s("STA MAC 需 6 字节", "STA MAC must be 6 bytes");
+            if (ssidBytes == null || ssidBytes.length == 0)
+                return L.s("缺少 SSID", "SSID missing");
             if (type == TYPE_EAPOL) {
-                if (aNonce == null || aNonce.length != 32) return "ANonce 需 32 字节";
-                if (eapol == null || eapol.length < EAPOL_MIC_OFFSET + 16) return "EAPOL 帧过短";
+                if (aNonce == null || aNonce.length != 32)
+                    return L.s("ANonce 需 32 字节", "ANonce must be 32 bytes");
+                if (eapol == null || eapol.length < EAPOL_MIC_OFFSET + 16)
+                    return L.s("EAPOL 帧过短", "EAPOL frame too short");
             }
             return "";
         }

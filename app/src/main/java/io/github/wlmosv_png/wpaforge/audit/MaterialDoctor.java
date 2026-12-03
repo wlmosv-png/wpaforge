@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 /**
  * 材料完整度诊断 —— 判断一份 22000 材料**能不能真的跑**。
  *
@@ -36,6 +38,12 @@ import java.util.List;
  * </ul>
  * 分类只看 blocker 的性质，与文案无关；界面直接显示 {@link Status#label()}。
  *
+ * <h3>双语（2026-12-05）</h3>
+ * 本类产出的每一个 blocker / warning / fact 都会原样出现在审计页的
+ * 「材料诊断」卡片与日志里，是用户直接阅读的界面文本。
+ * 此前 blockers、warnings、facts 的键与值全部硬编码中文，
+ * 英文界面下会看到一整块中文诊断。现在统一走 {@link L#s}。
+ *
  * <p>纯逻辑，无 Android 依赖。
  */
 public final class MaterialDoctor {
@@ -59,10 +67,10 @@ public final class MaterialDoctor {
         /** 界面用的一句话。 */
         public String label() {
             switch (this) {
-                case RUNNABLE:    return io.github.wlmosv_png.wpaforge.L.s("可执行", "Runnable");
-                case MALFORMED:   return io.github.wlmosv_png.wpaforge.L.s("格式错误", "Malformed");
-                case INCOMPLETE:  return io.github.wlmosv_png.wpaforge.L.s("信息不完整", "Incomplete");
-                default:          return io.github.wlmosv_png.wpaforge.L.s("不支持", "Unsupported");
+                case RUNNABLE:    return L.s("可执行", "Runnable");
+                case MALFORMED:   return L.s("格式错误", "Malformed");
+                case INCOMPLETE:  return L.s("信息不完整", "Incomplete");
+                default:          return L.s("不支持", "Unsupported");
             }
         }
     }
@@ -70,23 +78,19 @@ public final class MaterialDoctor {
     /** 阻断项的性质（决定 {@link Status}）。 */
     private enum Tag { MALFORMED, INCOMPLETE, UNSUPPORTED }
 
-    private MaterialDoctor() {}
-
-    /** 诊断结论。 */
+    /** 诊断结果。 */
     public static final class Report {
-        /** true = 具备执行条件 */
         public final boolean executable;
-        /** 阻断项：不修就不能跑 */
+        /** 阻断项（不可执行的原因），已本地化。 */
         public final List<String> blockers;
-        /** 阻断项的性质，与 {@link #blockers} 下标一一对应 */
         public final List<Tag> blockerTags;
-        /** 警告：能跑，但结果可能不可信 */
+        /** 警告（可执行但可疑），已本地化。 */
         public final List<String> warnings;
-        /** 展示用事实：{字段名, 值} */
+        /** 事实清单，每项 {键, 值}，键与值均已本地化。 */
         public final List<String[]> facts;
 
-        Report(boolean executable, List<String> blockers, List<Tag> blockerTags,
-               List<String> warnings, List<String[]> facts) {
+        public Report(boolean executable, List<String> blockers, List<Tag> blockerTags,
+                      List<String> warnings, List<String[]> facts) {
             this.executable = executable;
             this.blockers = blockers;
             this.blockerTags = blockerTags;
@@ -95,7 +99,7 @@ public final class MaterialDoctor {
         }
 
         /**
-         * 四分状态。
+         * 四种状态之一。
          *
          * <p>优先级：不支持 &gt; 格式错误 &gt; 信息不完整 —— 类型都不在支持范围时，
          * 再谈字段完整性没有意义。
@@ -119,9 +123,8 @@ public final class MaterialDoctor {
             Status s = status();
             if (s == Status.RUNNABLE) {
                 return warnings.isEmpty()
-                        ? io.github.wlmosv_png.wpaforge.L.s("可执行", "Runnable")
-                        : io.github.wlmosv_png.wpaforge.L.s("可执行（有警告）",
-                                "Runnable (with warnings)");
+                        ? L.s("可执行", "Runnable")
+                        : L.s("可执行（有警告）", "Runnable (with warnings)");
             }
             return s.label();
         }
@@ -131,7 +134,7 @@ public final class MaterialDoctor {
             if (executable) return "";
             StringBuilder sb = new StringBuilder();
             for (String b : blockers) {
-                if (sb.length() > 0) sb.append("；");
+                if (sb.length() > 0) sb.append(L.s("；", "; "));
                 sb.append(b);
             }
             return sb.toString();
@@ -141,15 +144,12 @@ public final class MaterialDoctor {
         public String summary() {
             if (executable) {
                 return warnings.isEmpty()
-                        ? io.github.wlmosv_png.wpaforge.L.s("材料完整，可执行",
-                                "Material complete, runnable")
-                        : io.github.wlmosv_png.wpaforge.L.s("材料可执行（有警告）",
-                                "Material runnable (with warnings)");
+                        ? L.s("材料完整，可执行", "Material complete, runnable")
+                        : L.s("材料可执行（有警告）", "Material runnable (with warnings)");
             }
-            return io.github.wlmosv_png.wpaforge.L.s(
-                    "材料不完整，未执行：", "Material incomplete, not executed: ")
+            return L.s("材料不完整，未执行：", "Material incomplete, not executed: ")
                     + (blockers.isEmpty()
-                        ? io.github.wlmosv_png.wpaforge.L.s("未知原因", "unknown reason")
+                        ? L.s("未知原因", "unknown reason")
                         : blockers.get(0));
         }
 
@@ -157,12 +157,12 @@ public final class MaterialDoctor {
         public String allIssues() {
             StringBuilder sb = new StringBuilder();
             for (String b : blockers) {
-                if (sb.length() > 0) sb.append("；");
+                if (sb.length() > 0) sb.append(L.s("；", "; "));
                 sb.append(b);
             }
             for (String w : warnings) {
-                if (sb.length() > 0) sb.append("；");
-                sb.append(io.github.wlmosv_png.wpaforge.L.s("(警告) ", "(warning) ")).append(w);
+                if (sb.length() > 0) sb.append(L.s("；", "; "));
+                sb.append(L.s("(警告) ", "(warning) ")).append(w);
             }
             return sb.toString();
         }
@@ -176,60 +176,67 @@ public final class MaterialDoctor {
         List<String[]> facts = new ArrayList<String[]>();
 
         if (e == null) {
-            blockers.add(io.github.wlmosv_png.wpaforge.L.s("材料为空", "material is null"));
+            blockers.add(L.s("材料为空", "material is null"));
             tags.add(Tag.INCOMPLETE);
             return new Report(false, blockers, tags, warnings, facts);
         }
 
         // ---- 公共字段 ----
         String kind = e.isPmkid() ? "PMKID" : "EAPOL";
-        facts.add(new String[]{"类型", kind});
+        facts.add(new String[]{L.s("类型", "Type"), kind});
         facts.add(new String[]{"SSID", e.ssidLabel()});
         if (!e.ssidExact) {
-            facts.add(new String[]{"SSID 编码",
-                    "不是合法 UTF-8 —— 已按原始 " + (e.ssidBytes == null ? 0 : e.ssidBytes.length)
-                            + " 字节参与计算（如 GBK 中文 SSID）"});
+            facts.add(new String[]{L.s("SSID 编码", "SSID encoding"),
+                    L.s("不是合法 UTF-8 —— 已按原始 ",
+                            "not valid UTF-8 — computed over the raw ")
+                            + (e.ssidBytes == null ? 0 : e.ssidBytes.length)
+                            + L.s(" 字节参与计算（如 GBK 中文 SSID）",
+                            " bytes as-is (e.g. a GBK Chinese SSID)")});
         }
         facts.add(new String[]{"AP MAC", Hc22000.hexMac(e.apMac)});
         facts.add(new String[]{"STA MAC", Hc22000.hexMac(e.staMac)});
 
         if (e.type != Hc22000.TYPE_PMKID && e.type != Hc22000.TYPE_EAPOL) {
-            blockers.add("记录类型不支持（" + e.type + "）");
+            blockers.add(L.s("记录类型不支持（", "record type unsupported (")
+                    + e.type + L.s("）", ")"));
             tags.add(Tag.UNSUPPORTED);
         }
         if (e.micOrPmkid == null || e.micOrPmkid.length != 16) {
-            blockers.add("校验值不是 16 字节");
+            blockers.add(L.s("校验值不是 16 字节", "checksum value is not 16 bytes"));
             tags.add(Tag.MALFORMED);
         } else if (allZero(e.micOrPmkid)) {
-            blockers.add("校验值全零（没抓到有效值）");
+            blockers.add(L.s("校验值全零（没抓到有效值）",
+                    "checksum value is all zero (nothing valid captured)"));
             tags.add(Tag.INCOMPLETE);
         }
         if (e.apMac == null || e.apMac.length != 6) {
-            blockers.add("AP MAC 不是 6 字节");
+            blockers.add(L.s("AP MAC 不是 6 字节", "AP MAC is not 6 bytes"));
             tags.add(Tag.MALFORMED);
         }
         if (e.staMac == null || e.staMac.length != 6) {
-            blockers.add("STA MAC 不是 6 字节");
+            blockers.add(L.s("STA MAC 不是 6 字节", "STA MAC is not 6 bytes"));
             tags.add(Tag.MALFORMED);
         }
         if (e.apMac != null && e.staMac != null && e.apMac.length == 6 && e.staMac.length == 6
                 && sameBytes(e.apMac, e.staMac)) {
-            warnings.add("AP MAC 与 STA MAC 相同，不像真实抓包");
+            warnings.add(L.s("AP MAC 与 STA MAC 相同，不像真实抓包",
+                    "AP MAC equals STA MAC — does not look like a real capture"));
         }
 
         // 必须用**原始字节**判断长度：非 UTF-8 的 SSID 一旦被当 String 转回，
         // 长度会膨胀（每个非法字节变 3 字节），10 字节的 GBK SSID 会变成 30 字节。
         byte[] essid = e.ssidBytes == null ? new byte[0] : e.ssidBytes;
         if (essid.length == 0) {
-            blockers.add("缺少 SSID");
+            blockers.add(L.s("缺少 SSID", "SSID missing"));
             tags.add(Tag.INCOMPLETE);
         } else if (essid.length > SSID_MAX) {
-            blockers.add("SSID 超过 " + SSID_MAX + " 字节（802.11 上限）");
+            blockers.add(L.s("SSID 超过 ", "SSID exceeds ") + SSID_MAX
+                    + L.s(" 字节（802.11 上限）", " bytes (802.11 limit)"));
             tags.add(Tag.INCOMPLETE);
         } else {
             for (byte b : essid) {
                 if (b == 0) {
-                    warnings.add("SSID 含 NUL 字节");
+                    warnings.add(L.s("SSID 含 NUL 字节", "SSID contains a NUL byte"));
                     break;
                 }
             }
@@ -238,7 +245,9 @@ public final class MaterialDoctor {
         // ---- PMKID 专属 ----
         if (e.type == Hc22000.TYPE_PMKID) {
             facts.add(new String[]{"PMKID", hex(e.micOrPmkid)});
-            facts.add(new String[]{"计算量", "PBKDF2 + 1 次 HMAC（比 EAPOL 快约一倍）"});
+            facts.add(new String[]{L.s("计算量", "Work"),
+                    L.s("PBKDF2 + 1 次 HMAC（比 EAPOL 快约一倍）",
+                            "PBKDF2 + 1 HMAC (about twice as fast as EAPOL)")});
         }
 
         // ---- EAPOL 专属 ----
@@ -247,43 +256,53 @@ public final class MaterialDoctor {
             facts.add(new String[]{"MIC", hex(e.micOrPmkid)});
             facts.add(new String[]{"ANonce", hex(e.aNonce)});
             if (frame == null) {
-                blockers.add("缺少 EAPOL 帧");
+                blockers.add(L.s("缺少 EAPOL 帧", "EAPOL frame missing"));
                 tags.add(Tag.INCOMPLETE);
             } else {
-                facts.add(new String[]{"EAPOL 帧长度", frame.length + " 字节"});
+                facts.add(new String[]{L.s("EAPOL 帧长度", "EAPOL frame length"),
+                        frame.length + L.s(" 字节", " bytes")});
                 int keyVer = Hc22000.keyVersionOf(frame);
-                facts.add(new String[]{"Key Version", keyVer <= 0 ? "(读不到)" : String.valueOf(keyVer)});
-                facts.add(new String[]{"MIC 算法", micAlgoName(keyVer)});
+                facts.add(new String[]{"Key Version",
+                        keyVer <= 0 ? L.s("(读不到)", "(unreadable)") : String.valueOf(keyVer)});
+                facts.add(new String[]{L.s("MIC 算法", "MIC algorithm"), micAlgoName(keyVer)});
                 facts.add(new String[]{"Message Pair",
-                        e.messagePair == null || e.messagePair.isEmpty() ? "(空)" : e.messagePair});
+                        e.messagePair == null || e.messagePair.isEmpty()
+                                ? L.s("(空)", "(empty)") : e.messagePair});
 
                 if (frame.length < EAPOL_MIN) {
-                    blockers.add("EAPOL 帧过短（" + frame.length + " < " + EAPOL_MIN + " 字节）");
+                    blockers.add(L.s("EAPOL 帧过短（", "EAPOL frame too short (")
+                            + frame.length + " < " + EAPOL_MIN + L.s(" 字节）", " bytes)"));
                     tags.add(Tag.MALFORMED);
                 } else {
                     // 帧内 nonce：material 实际提供且能可靠提取时才展示
                     byte[] frameNonce = Hc22000.sNonceOf(frame);
-                    facts.add(new String[]{"SNonce(帧内)", hex(frameNonce)});
+                    facts.add(new String[]{L.s("SNonce(帧内)", "SNonce (in frame)"), hex(frameNonce)});
                     if (frameNonce == null || allZero(frameNonce)) {
-                        blockers.add("EAPOL 帧的 key nonce 全零（废帧）");
+                        blockers.add(L.s("EAPOL 帧的 key nonce 全零（废帧）",
+                                "EAPOL frame key nonce is all zero (dead frame)"));
                         tags.add(Tag.MALFORMED);
                     }
                     // MIC 字段必须被抹零
                     byte[] micField = slice(frame, Hc22000.EAPOL_MIC_OFFSET, 16);
                     if (micField != null && !allZero(micField)) {
-                        blockers.add("EAPOL 帧的 MIC 字段未置零（导出时没抹掉，结果必然对不上）");
+                        blockers.add(L.s("EAPOL 帧的 MIC 字段未置零（导出时没抹掉，结果必然对不上）",
+                                "EAPOL frame MIC field is not zeroed (the export did not blank it, "
+                                        + "so the result can never match)"));
                         tags.add(Tag.MALFORMED);
                     }
                     // key version 决定 MIC 算法
                     if (keyVer < 1 || keyVer > 3) {
-                        blockers.add("Key Version 不是 1/2/3，无法确定 MIC 算法");
+                        blockers.add(L.s("Key Version 不是 1/2/3，无法确定 MIC 算法",
+                                "Key Version is not 1/2/3; the MIC algorithm is undetermined"));
                         tags.add(Tag.MALFORMED);
                     } else if (keyVer == 3) {
                         // 引擎只实现 HMAC-MD5 / HMAC-SHA1。这里必须拦下：
                         // 放行的话算出的 MIC 永远不等，最后会被报成「未命中」——
                         // 把「算不了」伪装成「密码错」，是最危险的结论。
-                        blockers.add("Key Version 3（AES-CMAC）暂不支持，"
-                                + "离线比对给不出结论（不要当成密码错误）");
+                        blockers.add(L.s("Key Version 3（AES-CMAC）暂不支持，"
+                                        + "离线比对给不出结论（不要当成密码错误）",
+                                "Key Version 3 (AES-CMAC) is not supported; offline comparison "
+                                        + "cannot reach a conclusion (do not read it as a wrong passphrase)"));
                         tags.add(Tag.UNSUPPORTED);
                     }
                     // 声明的长度与实际长度
@@ -291,17 +310,18 @@ public final class MaterialDoctor {
                     if (declared > 0) {
                         int actual = frame.length - 4;
                         if (Math.abs(actual - declared) > 8) {
-                            warnings.add("帧声明长度 " + declared + " 与实际 " + actual
-                                    + " 差得多，可能被截断");
+                            warnings.add(L.s("帧声明长度 ", "frame declares length ") + declared
+                                    + L.s(" 与实际 ", " but is actually ") + actual
+                                    + L.s(" 差得多，可能被截断", " — far off, possibly truncated"));
                         }
                     }
                 }
             }
             if (e.aNonce == null || e.aNonce.length != 32) {
-                blockers.add("ANonce 不是 32 字节");
+                blockers.add(L.s("ANonce 不是 32 字节", "ANonce is not 32 bytes"));
                 tags.add(Tag.MALFORMED);
             } else if (allZero(e.aNonce)) {
-                blockers.add("ANonce 全零");
+                blockers.add(L.s("ANonce 全零", "ANonce is all zero"));
                 tags.add(Tag.INCOMPLETE);
             }
         }
@@ -316,8 +336,9 @@ public final class MaterialDoctor {
         switch (keyVer) {
             case 1:  return "HMAC-MD5";
             case 2:  return "HMAC-SHA1";
-            case 3:  return "AES-128-CMAC（本应用不支持）";
-            default: return "(未知)";
+            case 3:  return L.s("AES-128-CMAC（本应用不支持）",
+                    "AES-128-CMAC (not supported by this app)");
+            default: return L.s("(未知)", "(unknown)");
         }
     }
 
@@ -351,7 +372,7 @@ public final class MaterialDoctor {
 
     /** 十六进制展示；null/空返回 {@code "(空)"}。 */
     public static String hex(byte[] a) {
-        if (a == null || a.length == 0) return "(空)";
+        if (a == null || a.length == 0) return L.s("(空)", "(empty)");
         StringBuilder sb = new StringBuilder(a.length * 2);
         for (byte b : a) sb.append(String.format("%02x", b));
         return sb.toString();

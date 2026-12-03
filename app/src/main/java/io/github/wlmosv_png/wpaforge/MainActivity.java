@@ -289,10 +289,22 @@ public class MainActivity extends Activity {
     private TextView connectModeView;
     private TextView connectEmptyHint;
     private TextView connectDictView;
-    private TextView smartToggle;
-    private TextView targetDictToggle;
-    private boolean smartSortEnabled = false;
-    private boolean targetDictEnabled = false;
+    /* 2026-12-03（P1-7 死代码治理）：删掉 smartSortEnabled / targetDictEnabled。
+     *
+     * 审计实测：这两个字段声明处就 = false，**全仓再无任何赋值点**；
+     * 对应的两个开关 UI 早在 e639cbc 就被移除（buildConnectPage 里把
+     * smartToggle / targetDictToggle 显式置 null），updateSmartToggle() /
+     * updateTargetDictToggle() 从未被调用。
+     *
+     * 后果：enqueue(..., false, false, ...) 恒成立 →
+     * Task.useTargetDict / useSmartSort 恒 false → CrackService 两个分支永不执行。
+     * 也就是说「智能排序」「执行期目标派生」在生产路径上**从来没生效过**。
+     *
+     * 处置（按任务书要求「不要直接恢复智能排序」）：
+     *   · 删字段 + 删两个死方法 + 删两行永不打印的日志；
+     *   · enqueue 的实参改成字面量 false 并注明原因（比留一个恒 false 的字段诚实）；
+     *   · Task 上的两个字段**保留** —— 老任务的 JSON 里可能写着 true，
+     *     那是它们唯一的执行路径，删掉会让老任务静默改变行为。 */
     private Button startBtn;
     private Button pauseBtn;
     private Button stopBtn;
@@ -10915,9 +10927,10 @@ public class MainActivity extends Activity {
         queueBox.setPadding(0, px(AmberTheme.GAP_CARD), 0, 0);
         pageConnect.addView(queueBox);
 
-        // 开关与高级设置仍收在弹窗里，主界面不再占位置
-        smartToggle = null;
-        targetDictToggle = null;
+        /* 开关与高级设置仍收在弹窗里，主界面不再占位置。
+         * 2026-12-03：原本这里把 smartToggle / targetDictToggle 置 null，
+         * 但那两个字段连同 update*Toggle() 已一并删除（P1-7 死代码治理）——
+         * 它们从来没被赋过非 null 值，置 null 这一步本身也是死的。 */
 
         // 初始化显示（与改版前同一组调用，顺序一致）
         updateTargetLabel();
@@ -12071,38 +12084,6 @@ public class MainActivity extends Activity {
                         + L.s("\n\n右上角「?」看它是怎么破解的",
                                 "\n\nTap “?” at the top right to see how it works"));
             }
-        }
-    }
-
-    /** 智能排序开关外观 */
-    private void updateSmartToggle() {
-        if (smartToggle == null) return;
-        if (smartSortEnabled) {
-            smartToggle.setText("智能排序: 已开启\n"
-                    + L.s("按目标 SSID 与设备特征重排，让最可能的口令排在最前", "Reorder by target SSID and device traits so the likeliest passphrases come first"));
-            smartToggle.setTextColor(OK_GREEN);
-            smartToggle.setBackground(roundBg(AmberTheme.OK_BG, AmberTheme.RADIUS_CARD));
-        } else {
-            smartToggle.setText("智能排序: 已关闭\n"
-                    + L.s("按字典原始顺序依次尝试", "Try in the dictionary's original order"));
-            smartToggle.setTextColor(TEXT_DIM);
-            smartToggle.setBackground(roundBgStroked(SURFACE, AmberTheme.EDGE, AmberTheme.RADIUS_CARD, 0.8f));
-        }
-    }
-
-    /** 目标派生开关外观 */
-    private void updateTargetDictToggle() {
-        if (targetDictToggle == null) return;
-        if (targetDictEnabled) {
-            targetDictToggle.setText("目标派生: 已开启\n"
-                    + L.s("按 SSID 与设备特征现场造候选，排在最前面尝试", "Generate candidates from the SSID and device traits, tried first"));
-            targetDictToggle.setTextColor(OK_GREEN);
-            targetDictToggle.setBackground(roundBg(AmberTheme.OK_BG, AmberTheme.RADIUS_CARD));
-        } else {
-            targetDictToggle.setText("目标派生: 已关闭\n"
-                    + L.s("只用字典里已有的候选", "Use only candidates already in the dictionary"));
-            targetDictToggle.setTextColor(TEXT_DIM);
-            targetDictToggle.setBackground(roundBgStroked(SURFACE, AmberTheme.EDGE, AmberTheme.RADIUS_CARD, 0.8f));
         }
     }
 
@@ -13557,9 +13538,16 @@ public class MainActivity extends Activity {
                     + L.s(" 本 · 从「", " dictionaries · from \"") + planDictName
                     + L.s("」开始自动接力", "\" auto-relaying"));
         } else {
+            /* useTargetDict / useSmartSort 传 false（2026-12-03，P1-7）。
+             *
+             * 这两个参数原来是 targetDictEnabled / smartSortEnabled，而它们
+             * 恒为 false 且已删除。派生候选的实际路径是**预生成落盘**
+             * （deriveFromTarget → saveDictToFile → applyDict），
+             * 不靠执行期注入；排序则只有 TargetDictBuilder 的桶序。
+             * 传字面量比留一个恒 false 的字段诚实：一眼能看出这里就是关的。 */
             final TaskQueue.Task t = TaskQueue.enqueue(this, targetNet,
                     currentDictPath, currentDictName,
-                    targetDictEnabled, smartSortEnabled, Prefs.mode(this),
+                    false, false, Prefs.mode(this),
                     profileForCurrentTarget().seeds.encode());
             // 续命：继承内容身份与历史 offset（若用户选择续命）
             boolean touched = false;
@@ -13584,8 +13572,6 @@ public class MainActivity extends Activity {
             appendStream(L.s("已加入队列: ", "Added to queue: ") + targetNet.displayName()
                     + L.s("   字典 ", "   dictionary ") + currentDictName + "（" + currentDict.size() + L.s(" 条）", " entries)"));
         }
-        if (smartSortEnabled) appendStream(L.s("智能排序: 开", "Smart ranking: on"));
-        if (targetDictEnabled) appendStream(L.s("目标派生: 开", "Target derivation: on"));
         appendStream(L.s("破解在后台进行，可以切走或锁屏。通知栏能看到进度。", "Cracking runs in the background — you can switch away or lock the screen. Progress shows in the notification."));
 
         // 启动前台服务（服务自己会读队列并开跑）

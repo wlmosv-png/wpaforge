@@ -1834,17 +1834,16 @@ public class MainActivity extends Activity {
         resetBtn.setTextSize(FS_TINY);
         resetBtn.setPadding(px(6), px(8), px(6), px(8));
         resetBtn.setOnClickListener(v -> confirmResetWps());
-        sub.addView(resetBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rstLp.rightMargin = px(8);
+        sub.addView(resetBtn, rstLp);
 
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = px(10);
-        opCard.addView(sub, subLp);
-
-        /* 2026-12-03：环境检查原本只在进页时跑一次，没有手动重测入口。
-         * 用户中途开了 Wi-Fi、换了 ROM 环境、或 supplicant 重启后，
-         * 无法让检查重新跑一遍 —— 只能退出重进。
-         * 这里补一个显式入口：清掉 socket 探测缓存后重跑三项检查。 */
-        Button envBtn = btnSecondary(L.s("环境检查", "Check environment"));
+        /* 2026-12-03 真机视觉修正：环境检查原本独占整行，
+         * 与上面三等分的「历史任务/命中证据/重置进度」不协调，
+         * 也让操作卡多出一行高度。改为并入同一行四等分。
+         * 四个键都是次级操作，权重相同才符合「同级同形」的视觉语义。 */
+        Button envBtn = btnSecondary(L.s("环境检查", "Check env"));
         envBtn.setSingleLine(true);
         envBtn.setTextSize(FS_TINY);
         envBtn.setPadding(px(6), px(8), px(6), px(8));
@@ -1856,10 +1855,12 @@ public class MainActivity extends Activity {
             wpsLog(L.s("[环境] 重新检测…", "[env] re-checking..."));
             runWpsEnvCheck();
         });
-        LinearLayout.LayoutParams envLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        envLp.topMargin = px(8);
-        opCard.addView(envBtn, envLp);
+        sub.addView(envBtn, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = px(10);
+        opCard.addView(sub, subLp);
 
         refreshWpsButtons();
         pageWps.addView(opCard, sectionGap());

@@ -136,6 +136,29 @@ public final class WpsHelper {
     }
 
     /**
+     * 判断一段回复是否**真的**来自 wpa_supplicant 的 STATUS（2026-12-03）。
+     *
+     * <p>为什么需要：同一目录下可能有 hostapd / p2p 等其它 unix socket，
+     * 它们对任意输入也可能回非空内容。只判「非空」会把它们误认成
+     * supplicant 控制口，之后所有 WPS 命令都无效，而环境检查却报「可用」。
+     *
+     * <p>判据（任一成立即可，都是 supplicant 特有）：
+     * {@code wpa_state=}、{@code bssid=}、{@code key_mgmt=}、{@code ssid=}、
+     * {@code ip_address=}、{@code p2p_device_address=}。
+     * hostapd 的 STATUS 用的是 {@code state=} 而非 {@code wpa_state=}，
+     * 因此不会误判。
+     */
+    static boolean looksLikeSupplicantStatus(String reply) {
+        if (reply == null || reply.trim().isEmpty()) return false;
+        String r = reply;
+        return r.contains("wpa_state=")
+                || r.contains("key_mgmt=")
+                || r.contains("p2p_device_address=")
+                || (r.contains("bssid=") && r.contains("ssid="))
+                || (r.contains("bssid=") && r.contains("id="));
+    }
+
+    /**
      * 大小写无关的 indexOf，**不改变原串偏移**。
      *
      * <p>为什么不用 {@code xml.toLowerCase().indexOf(needle)}：某些 Unicode 字符
@@ -1802,7 +1825,18 @@ public final class WpsHelper {
             int n = s.getInputStream().read(buf);
             if (n <= 0) return false;
             String reply = new String(buf, 0, n, "UTF-8");
-            return reply != null && !reply.trim().isEmpty();
+            if (reply == null || reply.trim().isEmpty()) return false;
+            /* 2026-12-03（独立复审修复）：**不能只看「有没有回复」**。
+             *
+             * 同目录下可能还有别的 unix socket（hostapd、p2p 等），
+             * 它们对任何输入也可能回一段非空内容。若只判非空，
+             * 就会把「连上了 hostapd」当成「连上了 wpa_supplicant」，
+             * 后续 WPS_PIN 命令全部无效，而环境检查还报「可用」。
+             *
+             * 判据：回复必须是 wpa_supplicant 的 STATUS 形态 ——
+             * 含 {@code key=value} 行，且出现 supplicant 特有的键名之一。
+             * 这与本文件其它地方解析 STATUS 的口径一致。 */
+            return looksLikeSupplicantStatus(reply);
         } catch (Throwable t) {
             return false;
         } finally {

@@ -511,9 +511,25 @@ public final class DictStore {
         try {
             if (f.getParentFile() != null) f.getParentFile().mkdirs();
             tmp = new File(f.getAbsolutePath() + ".tmp");
-            try (OutputStreamWriter w = new OutputStreamWriter(
-                    new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
+            /* 2026-12-03（独立复审修复）：写完必须 fsync 再 rename。
+             *
+             * 只用 try-with-resources 关闭流，数据可能仍在页缓存里；
+             * 此时若掉电，rename 可能已经生效而 tmp 内容为空 ——
+             * 结果就是「原子替换了一个空文件」，用户字典被清空。
+             * 必须先 FileOutputStream.flush() + getFD().sync()。 */
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp);
+            try {
+                OutputStreamWriter w = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
                 for (String l : lines) w.write(l + "\n");
+                w.flush();
+                fos.flush();
+                try {
+                    fos.getFD().sync();
+                } catch (Throwable ignored) {
+                    // 部分文件系统不支持 sync；不影响功能，只降低断电保护强度
+                }
+            } finally {
+                try { fos.close(); } catch (Throwable ignored) { }
             }
             if (!AtomicFileOp.moveAtomic(tmp, f)) return false;
             tmp = null;

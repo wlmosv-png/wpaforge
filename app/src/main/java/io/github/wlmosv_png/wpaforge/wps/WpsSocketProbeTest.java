@@ -139,6 +139,30 @@ public final class WpsSocketProbeTest {
             ok("诊断串非空", d != null && !d.isEmpty(), String.valueOf(d));
         }
 
+        // ---------- 9. STATUS 回复必须是 supplicant 形态 ----------
+        info("⑨ 不能只看「有回复」—— 必须像 wpa_supplicant 的 STATUS");
+        {
+            ok("空串不算",
+                    !WpsHelper.looksLikeSupplicantStatus(""), "");
+            ok("空白不算",
+                    !WpsHelper.looksLikeSupplicantStatus("   \n  "), "");
+            ok("真实 supplicant STATUS 算",
+                    WpsHelper.looksLikeSupplicantStatus(
+                            "bssid=a4:2b:b0:11:22:33\nfreq=2412\nssid=TARGET\n"
+                                    + "id=2\nwpa_state=COMPLETED\nkey_mgmt=WPA2-PSK\n"
+                                    + "ip_address=192.168.1.5\n"));
+            ok("只有 wpa_state 也算",
+                    WpsHelper.looksLikeSupplicantStatus("wpa_state=DISCONNECTED"));
+            ok("hostapd 的 state= 不算（防误认）",
+                    !WpsHelper.looksLikeSupplicantStatus(
+                            "state=ENABLED\nbssid[0]=aa:bb:cc:dd:ee:ff\nfreq=2412"));
+            ok("无关文本不算",
+                    !WpsHelper.looksLikeSupplicantStatus("OK"), "");
+            ok("P2P 设备地址也算 supplicant",
+                    WpsHelper.looksLikeSupplicantStatus(
+                            "p2p_device_address=02:00:00:00:00:01"));
+        }
+
         System.out.println();
         System.out.println("WpsSocketProbeTest: " + pass + " 通过 / " + fail + " 失败");
         if (fail > 0) System.exit(1);

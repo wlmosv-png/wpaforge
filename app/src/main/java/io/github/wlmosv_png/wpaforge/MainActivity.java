@@ -1204,11 +1204,25 @@ public class MainActivity extends Activity {
      * 只留一层极淡的暗底，当前项用实心琥珀 + 深色字。
      * 点按回调与页签索引完全不变。
      */
+    /**
+     * 顶部页签。
+     *
+     * <h4>2026-12-05：英文页签必须单行（真机虚拟屏实测）</h4>
+     * 5 个页签 weight=1，每格 60dp。中文「观测/审计/破解/WPS/设置」
+     * 都是 2 字（约 30dp），刚好；英文 Observe / Settings 是 7~8 字符
+     * （约 55~60dp），加上 letterSpacing 就超了 —— 真机截图里
+     * 「Observe」被拆成两行、「Settings」被拆成「Settin / gs」。
+     *
+     * <p>现在强制单行 + END 省略。宁可显示「Settin…」也不要拆成两行 ——
+     * 拆行会让 5 个页签高度不齐（真机截图里 Observe/Settings 明显比另三个高）。
+     */
     private TextView makeTab(String label, int index) {
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(AmberTheme.FS_ACTION);
         t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(0, px(9), 0, px(9));
         t.setTextColor(AmberTheme.TEXT_FAINT);
         t.setLetterSpacing(0.02f);
@@ -4485,22 +4499,40 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, px(10), 0, 0);
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
+        /* 图例行（2026-12-05，真机虚拟屏实测修正）。
+         *
+         * 旧实现是一条 HORIZONTAL 行：「由内到外：」+ 5 个 chip，
+         * 每个 chip 都是 WRAP_CONTENT。中文下勉强放下；英文
+         * 「Inner to outer: ≥-50 -60 -70 -80 ≤-90」总宽 319dp > 可用 296dp，
+         * 于是最右侧的 chip 被压到只剩一个字宽 —— 真机截图里
+         * 「≤-90」是竖排的 4 个字符，「Very weak 3」被挤成竖条。
+         *
+         * 现在拆成两行：第一行说明，第二行放 5 个 chip 各自 weight=1 等分。
+         * 这样任何语言下都不会挤成竖条。 */
         String[] labels = RadarSweep.ringLabels();
         int[] colors = RadarSweep.ringColors();
+
         TextView cap = new TextView(this);
         cap.setText(L.s("由内到外：", "Inner to outer: "));
         cap.setTextSize(AmberTheme.FS_LABEL);
         cap.setTextColor(AmberTheme.TEXT_FAINT);
-        row.addView(cap);
+        box.addView(cap);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rowLp.topMargin = px(3);
         // ringLabels() 是按「由外到内」排的（下标 0 = 最外环 = 最弱），
         // 这里**倒着显示**，读序才和「由内到外」的说明对得上
         for (int i = labels.length - 1; i >= 0; i--) {
-            row.addView(legendChip(labels[i], colors[i]));
+            LinearLayout chip = legendChip(labels[i], colors[i]);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(chip, clp);
         }
-        box.addView(row);
+        box.addView(row, rowLp);
 
         TextView band = new TextView(this);
         band.setText(L.s("● 实心 = 2.4G    ○ 空心 = 5G    圆心 = 信号最强",
@@ -4513,7 +4545,8 @@ public class MainActivity extends Activity {
     }
 
     /** 图例里的一格：小圆点 + dBm 文字 */
-    private View legendChip(String label, int color) {
+    /** 图例 chip：小圆点 + 标签。返回 LinearLayout 以便调用方设 weight。 */
+    private LinearLayout legendChip(String label, int color) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
@@ -4533,8 +4566,11 @@ public class MainActivity extends Activity {
         t.setText(label);
         t.setTextSize(AmberTheme.FS_LABEL);
         t.setTextColor(AmberTheme.TEXT_DIM);
+        // 单行 + 省略：英文 "Very weak 3" 在小格子里不能被挤成竖条
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = px(4);
         box.addView(t, tlp);
         return box;
@@ -4623,6 +4659,12 @@ public class MainActivity extends Activity {
         l.setTextSize(AmberTheme.FS_MICRO);
         l.setTextColor(AmberTheme.TEXT_FAINT);
         l.setGravity(Gravity.CENTER_HORIZONTAL);
+        /* 标签也要单行 + 省略（2026-12-05，真机虚拟屏实测）。
+         * 英文 "Busiest" / "Open" 比中文「最挤」「未加密」宽得多，
+         * 不设 singleLine 时会被挤成两行甚至竖排（截图里
+         * "Very weak 3" 就是这样变成竖条的）。 */
+        l.setSingleLine(true);
+        l.setEllipsize(android.text.TextUtils.TruncateAt.END);
         TextView v = new TextView(this);
         v.setText(value);
         v.setTextSize(AmberTheme.FS_MONO);
@@ -5662,6 +5704,15 @@ public class MainActivity extends Activity {
         }
         String[] names = {L.s("很弱", "Very weak"), L.s("偏弱", "Weak"), L.s("一般", "Fair"),
                 L.s("良好", "Good"), L.s("极强", "Excellent")};
+        /* 信号分布 5 个 chip（2026-12-05，真机虚拟屏实测修正）。
+         *
+         * 旧实现 5 个都是 WRAP_CONTENT 横排。中文「很弱 3 / 偏弱 3 / …」总宽 267dp
+         * 刚好放下；英文「Very weak 3 / Weak 3 / Fair 3 / Good 3 / Excellent 3」
+         * 总宽 319dp > 可用 296dp —— 真机截图里最右侧的「Very weak 3」
+         * 被压成一个字宽、竖排显示。
+         *
+         * 改成每个 chip weight=1 等分 + 单行 + 省略：
+         * 任何语言下 5 格都均匀，过长时出现「…」而不是竖条。 */
         LinearLayout bandRow = new LinearLayout(this);
         bandRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int lv = 4; lv >= 0; lv--) {
@@ -5669,11 +5720,14 @@ public class MainActivity extends Activity {
             chip.setText(names[lv] + " " + bands[lv]);
             chip.setTextSize(AmberTheme.FS_LABEL);
             chip.setTextColor(AmberTheme.signalColor(lv));
-            chip.setPadding(px(9), px(4), px(9), px(4));
+            chip.setPadding(px(4), px(4), px(4), px(4));
             chip.setBackground(roundBg(AmberTheme.SUNKEN, AmberTheme.RADIUS_CHIP));
+            chip.setGravity(Gravity.CENTER);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = px(6);
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.rightMargin = px(4);
             bandRow.addView(chip, lp);
         }
         signalBoard.addView(bandRow);

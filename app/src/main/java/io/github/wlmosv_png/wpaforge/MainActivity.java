@@ -8729,6 +8729,13 @@ public class MainActivity extends Activity {
         final android.widget.EditText bday = d.addField(
                 L.s("生日 19900101 / 900101 / 0101", "Birthday 19900101 / 900101 / 0101"),
                 cur.birthday);
+        /* 生日格式必须写清（P0-4）。
+         *
+         * 旧实现把 6 位当 YYMMDD 补 "19"，于是填 '199001'（想表达 1990 年 1 月）
+         * 会得到 '19199001'；9 位、13 月、2 月 30 日也一律放行。
+         * 现在派生层做严格校验（非法即一条都不产出），这里提前把规则说出来，
+         * 让用户在保存前就知道什么格式会被接受。 */
+        d.addHint(io.github.wlmosv_png.wpaforge.audit.SeedModel.birthdayHint());
         final android.widget.EditText house = d.addField(
                 L.s("门牌 / 楼层 / 房间号", "House / floor / room no."),
                 cur.houseNo);
@@ -8770,6 +8777,19 @@ public class MainActivity extends Activity {
             updateDictStatus();
         });
         d.setPositive(L.s("保存", "Save"), dd -> {
+            /* 生日先校验：非法格式**不静默修正、也不静默丢弃**（P0-4）。
+             *
+             * 旧实现把任何数字串截断/前补后当成日期，产出一条看起来合法但错的候选。
+             * 现在非法输入直接拒绝保存，并说明为什么不接受 —— 用户能改对，
+             * 而不是带着一条错候选去跑几十分钟。 */
+            String bdayRaw = bday.getText().toString().trim();
+            if (!io.github.wlmosv_png.wpaforge.audit.SeedModel.birthdayAcceptable(bdayRaw)) {
+                appendStream(L.s("生日未接受：", "Birthday not accepted: ")
+                        + io.github.wlmosv_png.wpaforge.audit.SeedModel.birthdayHint());
+                appendStream(L.s("线索未保存。请修正生日后重试（或留空）。",
+                        "Hints not saved. Fix the birthday, or leave it empty."));
+                return;
+            }
             io.github.wlmosv_png.wpaforge.audit.SeedModel m =
                     readSeedForm(phone, names, bday, house, landline, oldPw, custom, ssidOn[0]);
             final String k = key == null || key.isEmpty() ? currentTargetKey() : key;

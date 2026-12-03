@@ -250,27 +250,122 @@ public final class SeedModel {
     // ---------------------------------------------------------------- 工具
 
     /**
-     * 生日归一。返回 {8 位完整, 6 位YYMMDD, MMDD}，缺的给空串。
-     * 接受 19900101 / 900101 / 0101 / 1990-01-01 这几种写法。
-     * 放在这里而不是派生器里：它解析的是本类字段，跟"怎么用"无关。
+     * 生日归一。<b>2026-12-03 重写：加严格校验，歧义一律拒绝。</b>
+     *
+     * <h3>旧实现错在哪（审计 P0-4）</h3>
+     * <pre>
+     *   输入 '199001'   → full = "19" + "199001" = "19199001"   ❌ 用户想说的是 1990 年 1 月
+     *   输入 '199001011'→ full = "99001011"                     ❌ 多打一位就整体错位
+     *   输入 '19900230' → full = "19900230"                     ❌ 2 月没有 30 日
+     *   输入 '19901301' → full = "19901301"                     ❌ 13 月
+     *   输入 '99999999' → full = "99999999"                     ❌
+     * </pre>
+     * 后果不是"少给一条"，而是<b>给出一条看起来合法但错的候选</b>，
+     * 还占着 VALUE 层前排位置，用户从界面上看不出任何异常。
+     *
+     * <h3>现在的规则（按位数分流，不再猜）</h3>
+     * <pre>
+     *   8 位  YYYYMMDD  必须是真实存在的日期（月 1-12、日按月份与闰年）
+     *   6 位  YYMMDD    → 完整形式补 "19"（1900-1999）。**这是唯一允许的补全**
+     *                    因为 6 位只可能是 YYMMDD，不存在第二种解释
+     *   4 位  MMDD      必须是合法月日（月 1-12、日按月份；2 月按 29 算）
+     *   其他长度          全部拒绝（返回全空），包括 5 / 7 / 9 / 10 位
+     * </pre>
+     *
+     * <p><b>为什么 6 位不再"猜"</b>：旧代码把 6 位当成 YYMMDD 补 "19"，
+     * 但 199001 这种「YYYYMM」写法同样 6 位 —— 两者无法从字符串本身区分。
+     * 现在的处置是：6 位按 YYMMDD 解释（补 19），且<b>校验月日必须合法</b>；
+     * 若用户想表达 YYYYMM，应当填 8 位完整日期。界面提示会说明这一点。
+     *
+     * <p><b>为什么不抛异常</b>：本方法是派生链上的纯函数，签名被
+     * {@link SeedDeriver} 与排序器依赖。改为"非法即返回全空"，
+     * 调用方拿到的仍是长度 3 的数组，但全为空串 —— 派生层因此一条都不产出。
+     *
+     * @return {@code {YYYYMMDD, YYMMDD, MMDD}}，非法/无法解释的部分为空串
      */
     public static String[] birthdayForms(String raw) {
         String d = digits(raw);
         String full = "", yy = "", mmdd = "";
-        if (d.length() >= 8) {
-            full = d.substring(d.length() - 8);
-            yy = full.substring(2);
-            mmdd = full.substring(4);
+        if (d.length() == 8) {
+            if (!isValidDate(d.substring(0, 4), d.substring(4, 6), d.substring(6, 8))) {
+                return new String[]{"", "", ""};      // 无效完整日期：整条拒绝
+            }
+            full = d;
+            yy = d.substring(2);
+            mmdd = d.substring(4);
         } else if (d.length() == 6) {
+            String y2 = d.substring(0, 2), mo = d.substring(2, 4), da = d.substring(4, 6);
+            if (!isValidDate("19" + y2, mo, da)) {
+                return new String[]{"", "", ""};      // 6 位但月日不合法：拒绝，不猜
+            }
             yy = d;
             full = "19" + d;
             mmdd = d.substring(2);
         } else if (d.length() == 4) {
+            String mo = d.substring(0, 2), da = d.substring(2, 4);
+            // 2 月按 29 算：用户可能只是想给"月日"，年份未定
+            if (!isValidDate("2000", mo, da)) {
+                return new String[]{"", "", ""};
+            }
             mmdd = d;
-        } else if (d.length() == 5) {
-            mmdd = d.substring(1);
         }
+        // 5 / 7 / 9 / 10+ 位：无法唯一解释，全部拒绝（旧实现会截断或前补，都是猜）
         return new String[]{full, yy, mmdd};
+    }
+
+    /**
+     * 日期是否真实存在。
+     *
+     * @param y 四位年（可为 "2000" 这种占位年，用于只校验月日的场景）
+     * @param m 两位月
+     * @param d 两位日
+     */
+    public static boolean isValidDate(String y, String m, String d) {
+        try {
+            int yy = Integer.parseInt(y);
+            int mm = Integer.parseInt(m);
+            int dd = Integer.parseInt(d);
+            if (mm < 1 || mm > 12) return false;
+            if (dd < 1 || dd > daysInMonth(yy, mm)) return false;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 某年某月的天数（含闰年规则：能被 4 整除且不是 100 的倍数，或能被 400 整除）。 */
+    public static int daysInMonth(int year, int month) {
+        switch (month) {
+            case 1: case 3: case 5: case 7: case 8: case 10: case 12:
+                return 31;
+            case 4: case 6: case 9: case 11:
+                return 30;
+            case 2:
+                boolean leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+                return leap ? 29 : 28;
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * 生日输入是否**可被解释**（界面校验用）。
+     *
+     * <p>与 {@link #birthdayForms} 同源，避免"界面说可以、派生却不产出"。
+     */
+    public static boolean birthdayAcceptable(String raw) {
+        String d = digits(raw);
+        if (d.isEmpty()) return true;                 // 留空合法（不填）
+        String[] f = birthdayForms(raw);
+        return !f[0].isEmpty() || !f[2].isEmpty();
+    }
+
+    /** 生日输入的可读格式说明（界面提示用）。 */
+    public static String birthdayHint() {
+        return L.s("8 位 YYYYMMDD（如 19900101）或 6 位 YYMMDD（如 900101）或 4 位 MMDD（如 0101）；"
+                        + "必须是真实存在的日期，其他长度不接受",
+                "8-digit YYYYMMDD (19900101), 6-digit YYMMDD (900101), or 4-digit MMDD (0101); "
+                        + "must be a real calendar date, other lengths are rejected");
     }
 
     private static void addIf(List<String> out, String v) {

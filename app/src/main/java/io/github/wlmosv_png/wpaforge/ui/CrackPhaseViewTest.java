@@ -181,6 +181,41 @@ public final class CrackPhaseViewTest {
             ok("IDLE 是 NEUTRAL（灰）",
                     CrackPhaseView.Phase.IDLE.tone == CrackPhaseView.Tone.NEUTRAL);
 
+            // ------------------------------------------------ 8. label 双语
+            //
+            // 2026-12-05：此前 label(false) 直接返回机器键（idle / proven-wrong /
+            // env-error），英文界面会看到连字符小写串。现在必须返回真英文。
+            System.out.println();
+            System.out.println("-- 8. label 在英文下是真英文，不是机器键 --");
+            boolean labelZhOk = true;
+            boolean labelEnOk = true;
+            for (CrackPhaseView.Phase p : CrackPhaseView.Phase.values()) {
+                String zh = p.label(true);
+                String en = p.label(false);
+                if (zh == null || zh.trim().isEmpty() || !zh.equals(p.zh)) {
+                    labelZhOk = false; info("中文 label 不对: " + p + " -> " + zh);
+                }
+                // 机器键的特征：全小写、含连字符或空格、首字母不是大写
+                boolean looksLikeKey = en == null || en.trim().isEmpty()
+                        || en.equals(p.key)
+                        || !Character.isUpperCase(en.charAt(0))
+                        || en.indexOf('-') >= 0;
+                if (looksLikeKey) {
+                    labelEnOk = false;
+                    info("英文 label 像机器键: " + p + " -> " + en);
+                }
+            }
+            ok("★ 中文 label 全部等于 zh 字段", labelZhOk);
+            ok("★ 英文 label 全部是真英文（首字母大写、无连字符、不等于机器键）", labelEnOk);
+
+            // 机器键仍然保留（日志/埋点需要稳定标识），且不得与英文文案相同
+            boolean keyDistinct = true;
+            for (CrackPhaseView.Phase p : CrackPhaseView.Phase.values()) {
+                if (p.key == null || p.key.trim().isEmpty()) { keyDistinct = false; info("缺 key: " + p); }
+                else if (p.key.equals(p.en)) { keyDistinct = false; info("key 与 en 相同: " + p); }
+            }
+            ok("机器键保留且与英文文案不同", keyDistinct);
+
         } catch (Throwable t) {
             fail++;
             System.out.println("  FAIL 未预期异常: " + t);

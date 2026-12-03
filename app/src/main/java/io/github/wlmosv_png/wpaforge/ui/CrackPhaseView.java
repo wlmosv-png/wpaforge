@@ -43,52 +43,63 @@ public final class CrackPhaseView {
     /** 界面状态。 */
     public enum Phase {
         /** 没有任务、也没有上轮结论。 */
-        IDLE("未开始", "idle", Tone.NEUTRAL, StatusIcons.Kind.CIRCLE),
+        IDLE("未开始", "Idle", "idle", Tone.NEUTRAL, StatusIcons.Kind.CIRCLE),
         /** 队列里有 PENDING 任务。 */
-        PREPARING("准备中", "preparing", Tone.NEUTRAL, StatusIcons.Kind.DOTS),
+        PREPARING("准备中", "Preparing", "preparing", Tone.NEUTRAL, StatusIcons.Kind.DOTS),
         /** 队列里有 RUNNING 任务。 */
-        RUNNING("正在运行", "running", Tone.ACCENT, StatusIcons.Kind.PLAY),
+        RUNNING("正在运行", "Running", "running", Tone.ACCENT, StatusIcons.Kind.PLAY),
         /** RUNNING 且服务在收尾。 */
-        FINISHING("收尾中", "finishing", Tone.ACCENT, StatusIcons.Kind.DOTS),
+        FINISHING("收尾中", "Finishing up", "finishing", Tone.ACCENT, StatusIcons.Kind.DOTS),
         /** 队列里有 PAUSED 任务。 */
-        PAUSED("已暂停", "paused", Tone.WARN, StatusIcons.Kind.PAUSE),
+        PAUSED("已暂停", "Paused", "paused", Tone.WARN, StatusIcons.Kind.PAUSE),
         /** 最近一条结论是 SUCCESS。 */
-        VERIFIED("破解成功", "verified", Tone.OK, StatusIcons.Kind.CHECK),
+        VERIFIED("破解成功", "Cracked", "verified", Tone.OK, StatusIcons.Kind.CHECK),
         /** 最近一条结论是 AUTH_FAIL + DIRECT（候选级证伪）。 */
-        PROVEN_WRONG("已证实密码错误", "proven-wrong", Tone.DANGER, StatusIcons.Kind.CROSS),
+        PROVEN_WRONG("已证实密码错误", "Proven wrong", "proven-wrong", Tone.DANGER, StatusIcons.Kind.CROSS),
         /**
          * 最近一条是网络级认证失败（不可归因到候选）。
          *
          * <p>1.9.67：主界面口径改为**中性「未命中」** —— 逐条尝试失败是正常过程，
          * 不是软件故障。真实原因仍完整保留在详情行与审计页。
          */
-        NETWORK_FAIL("未命中", "no match", Tone.NEUTRAL, StatusIcons.Kind.DOT),
+        NETWORK_FAIL("未命中", "No match", "no match", Tone.NEUTRAL, StatusIcons.Kind.DOT),
         /**
          * 最近一条没有可归因证据（UNKNOWN / TIMEOUT / INCOMPLETE / TERMINATED_UNKNOWN）。
          *
          * <p>1.9.67：同样改为中性「未命中」。底层 Verdict/Grade/reason 一个字未改。
          */
-        UNCERTAIN("未命中", "no match", Tone.NEUTRAL, StatusIcons.Kind.DOT),
+        UNCERTAIN("未命中", "No match", "no match", Tone.NEUTRAL, StatusIcons.Kind.DOT),
         /** 最近一条是通道/环境问题 —— 这是**真正需要用户处理**的异常。 */
-        ENV_ERROR("环境异常", "env-error", Tone.DANGER, StatusIcons.Kind.WARN),
+        ENV_ERROR("环境异常", "Environment error", "env-error", Tone.DANGER, StatusIcons.Kind.WARN),
         /** 最近一条被用户中断。 */
-        ABORTED("已停止", "stopped", Tone.NEUTRAL, StatusIcons.Kind.STOP);
+        ABORTED("已停止", "Stopped", "stopped", Tone.NEUTRAL, StatusIcons.Kind.STOP);
 
         public final String zh;
+        /** 英文界面文案（**真英文**，不是机器键）。 */
+        public final String en;
+        /**
+         * 机器键（{@code idle} / {@code no match} …）。
+         *
+         * <p>2026-12-05 前 {@link #label(boolean)} 在英文下直接返回它 ——
+         * 于是英文界面会看到 {@code proven-wrong}、{@code env-error} 这种
+         * 连字符小写串。现在 {@link #label} 走 {@link #en}，
+         * 本字段只留给日志/埋点这类需要稳定标识的地方。
+         */
         public final String key;
         public final Tone tone;
         /** 状态图标（Canvas 自绘，跨 ROM 一致；与文字同色）。 */
         public final StatusIcons.Kind icon;
 
-        Phase(String zh, String key, Tone tone, StatusIcons.Kind icon) {
+        Phase(String zh, String en, String key, Tone tone, StatusIcons.Kind icon) {
             this.zh = zh;
+            this.en = en;
             this.key = key;
             this.tone = tone;
             this.icon = icon;
         }
 
         public String label(boolean isZh) {
-            return isZh ? this.zh : this.key;
+            return isZh ? this.zh : this.en;
         }
     }
 

@@ -35,6 +35,14 @@ public class SourceRankTest {
                 + tested + "," + (tested * 6000L) + "," + (hit ? "1" : "0") + ",#abc,len=8,v1:xx";
     }
 
+    /** 按名字查状态（含停用项）——停用项 find() 仍返回，但 active() 为 false。 */
+    private static BuiltinDicts.Status statusOf(String name) {
+        for (BuiltinDicts.Item it : BuiltinDicts.items()) {
+            if (it.matches(name)) return it.status;
+        }
+        return null;
+    }
+
     public static void main(String[] a) {
         System.out.println("== 汇总与代价公式 ==");
         List<String> lines = new ArrayList<>();
@@ -127,7 +135,7 @@ public class SourceRankTest {
         ok("转义还原为原始名字", esc.containsKey("a,b"), esc.keySet().toString());
 
         System.out.println("== 内置清单自洽 ==");
-        ok("核心档条目 >= 5", BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_CORE).size() >= 5,
+        ok("核心档可发布 4 本", BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_CORE).size() == 4,
                 "" + BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_CORE).size());
         ok("核心档条数 = 各项之和", BuiltinDicts.coreEntries() > 0, "" + BuiltinDicts.coreEntries());
         ok("find() 认得中文名",
@@ -136,17 +144,26 @@ public class SourceRankTest {
                 "");
         ok("find() 认得英文名", BuiltinDicts.find("01 Built-in common weak.txt") != null, "");
         ok("find() 不认得无关名字", BuiltinDicts.find("用户自己的表.txt") == null, "");
-        ok("扩展档只有字母数字混合", BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_EXT).size() == 1, "");
-        ok("穷举档是五条规则（3 条数字/日期区间 + 2 条手机号段，2026-11-14 加）",
+        ok("扩展档可发布 0 本（03 已隔离）",
+                BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_EXT).isEmpty(), "");
+        ok("穷举档五条规则仍在",
                 BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_BRUTE).size() == 5, "");
         ok("每项都有理由", BuiltinDicts.items().stream()
                 .allMatch(i -> i.reasonZh != null && i.reasonZh.length() > 5), "");
         ok("已删的旧内置不在清单里",
                 BuiltinDicts.find("04 内置英文单词.txt") == null
                         && BuiltinDicts.find("05 内置号码变形.txt") == null, "");
-        ok("SecLists 两份已进清单",
-                BuiltinDicts.find("10 WPA 起步 TOP 62.txt") != null
-                        && BuiltinDicts.find("06 WPA 专用 TOP 4800.txt") != null, "");
+        ok("06 已改名为「通用密码数据集」",
+                BuiltinDicts.find("06 通用密码数据集.txt") != null, "");
+        ok("02/09/10 标记为 ARCHIVED",
+                statusOf("02 内置纯数字弱口令.txt") == BuiltinDicts.Status.ARCHIVED
+                        && statusOf("09 中文高频口令.txt") == BuiltinDicts.Status.ARCHIVED
+                        && statusOf("10 WPA 起步 TOP 62.txt") == BuiltinDicts.Status.ARCHIVED, "");
+        ok("03 标记为 QUARANTINED",
+                statusOf("03 内置字母数字混合.txt") == BuiltinDicts.Status.QUARANTINED, "");
+        ok("停用项不计入可发布集合",
+                BuiltinDicts.activeItems().size() == 9,
+                "" + BuiltinDicts.activeItems().size());
 
         System.out.println();
         System.out.println("=== 来源排行测试: " + pass + " 通过, " + fail + " 失败 ===");

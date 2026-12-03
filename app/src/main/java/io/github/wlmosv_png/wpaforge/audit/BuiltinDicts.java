@@ -41,12 +41,49 @@ import java.util.List;
  */
 public final class BuiltinDicts {
 
-    /** 档位：核心（默认跑这套） */
+    /**
+     * 档位：核心（默认跑这套）
+     */
     public static final int TIER_CORE = 1;
-    /** 档位：扩展（可选，表更大、本机命中位次更深） */
+    /**
+     * 档位：扩展（可选，表更大、本机命中位次更深）
+     */
     public static final int TIER_EXT = 2;
-    /** 档位：穷举（规则生成，按区间展开，先看时间预估再决定） */
+    /**
+     * 档位：穷举（规则生成，按区间展开，先看时间预估再决定）
+     */
     public static final int TIER_BRUTE = 3;
+
+    /**
+     * **内容可信状态**（2026-12-05 字典体系整改）。
+     *
+     * <h3>为什么档位之外还要一个状态</h3>
+     * `tier` 回答「这本该不该默认跑」，但它答不了「这本内容还可不可信」。
+     * 审计发现三本字典名实不符（02 纯数字 99% 不是数字、03 字母数字混合 78% 是英文词典、
+     * 10 起步 TOP 62 与 06/07 完全重复），这些不能靠调档位表达 ——
+     * 把 02 从 core 挪到 ext，它仍然是「名叫纯数字、内容不是数字」的错误资产。
+     *
+     * <p>所以状态与档位正交：
+     * <ul>
+     *   <li>{@link #ACTIVE} —— 内容与名称一致、来源可述，正常展示与执行；</li>
+     *   <li>{@link #QUARANTINED} —— 内容与名称不符，**不再发布、不再展示为核心**，
+     *       但资产保留在原处供审计与后续整改（03 用这个）；</li>
+     *   <li>{@link #ARCHIVED} —— 已停用并归档，释放时移入回收站，UI 只说明停用原因
+     *       （02、10、09 用这个）。</li>
+     * </ul>
+     *
+     * <p>三个状态**都不删除历史资产**：ARCHIVED 走 {@link DictTrash} 回收站，
+     * QUARANTINED 原地不动。回滚只需改这一个枚举值。
+     */
+    public enum Status {
+        /** 正常：内容与名称一致，可展示可执行 */
+        ACTIVE,
+        /** 隔离：内容与名称不符，不发布不展示为核心，资产原地保留供审计 */
+        QUARANTINED,
+        /** 归档：已停用，释放时移入回收站 */
+        ARCHIVED
+    }
+
 
     /** 一个内置字典 */
     public static final class Item {
@@ -61,9 +98,21 @@ public final class BuiltinDicts {
         public final String reasonEn;
         /** 实测条数 */
         public final int entries;
+        /** 内容可信状态（见 {@link Status}）。老构造器默认 ACTIVE，行为一字不变。 */
+        public final Status status;
+        /** 停用 / 隔离的可读原因（ACTIVE 时为空串）。界面直接显示，不含糊。 */
+        public final String statusNoteZh;
+        public final String statusNoteEn;
 
         Item(String asset, String zh, String en, int tier,
              String reasonZh, String reasonEn, int entries) {
+            this(asset, zh, en, tier, reasonZh, reasonEn, entries,
+                    Status.ACTIVE, "", "");
+        }
+
+        Item(String asset, String zh, String en, int tier,
+             String reasonZh, String reasonEn, int entries,
+             Status status, String statusNoteZh, String statusNoteEn) {
             this.asset = asset;
             this.nameZh = zh;
             this.nameEn = en;
@@ -71,7 +120,21 @@ public final class BuiltinDicts {
             this.reasonZh = reasonZh;
             this.reasonEn = reasonEn;
             this.entries = entries;
+            this.status = status == null ? Status.ACTIVE : status;
+            this.statusNoteZh = statusNoteZh == null ? "" : statusNoteZh;
+            this.statusNoteEn = statusNoteEn == null ? "" : statusNoteEn;
         }
+
+        /** 是否可展示 / 可执行（ACTIVE 之外一律不进生产列表）。 */
+        public boolean active() {
+            return status == Status.ACTIVE;
+        }
+
+        /** 当前语言下的停用原因；ACTIVE 返回空串。 */
+        public String statusNote() {
+            return L.s(statusNoteZh, statusNoteEn);
+        }
+
 
         /** 当前语言下的**显示名**（只用于界面） */
         public String name() {
@@ -125,7 +188,12 @@ public final class BuiltinDicts {
         ITEMS.add(new Item("wpa_top62.txt", "10 WPA 起步 TOP 62.txt", "10 WPA starter top 62.txt",
                 TIER_CORE,
                 "SecLists（MIT）为 WPA 握手统计的高频口令，不到一分钟跑完 —— 先踩一脚",
-                "SecLists (MIT) WPA top 62; finishes in under a minute", 62));
+                "SecLists (MIT) WPA top 62; finishes in under a minute", 62,
+                Status.ARCHIVED,
+                "停用：62 条全部已被「06 通用密码数据集」与「07 通用口令榜 TOP 3336」覆盖，"
+                        + "没有独立增量价值。原文件与哈希保留，可随时恢复。",
+                "Archived: all 62 entries are already contained in \"06\" and \"07\"; "
+                        + "no independent value. File and hash kept; recoverable."));
 
         ITEMS.add(new Item("weak.txt", "01 内置弱口令常用.txt", "01 Built-in common weak.txt",
                 TIER_CORE,
@@ -135,7 +203,16 @@ public final class BuiltinDicts {
         ITEMS.add(new Item("digits.txt", "02 内置纯数字弱口令.txt", "02 Built-in digits weak.txt",
                 TIER_CORE,
                 "纯数字是最大的单一族（公开统计里占家用 WiFi 密码 21.7%），本机命中 10 次",
-                "Pure digits are the largest single family (21.7% of home WiFi passwords)", 2147));
+                "Pure digits are the largest single family (21.7% of home WiFi passwords)", 2147,
+                Status.ARCHIVED,
+                "停用：名为「纯数字」，实际 2147 条里只有 20 条是纯数字（0.9%），"
+                        + "1358 条是英文词典词；且存在 41 组「半截词与完整词同存」"
+                        + "（alexande / alexander），证明内容来自词典截断而非口令统计。"
+                        + "来源不可述。原文件与哈希保留，可随时恢复。",
+                "Archived: named \"digits\" but only 20 of 2147 entries (0.9%) are pure digits; "
+                        + "1358 are English dictionary words, with 41 truncated/full word pairs "
+                        + "(alexande/alexander) proving dictionary truncation rather than password "
+                        + "statistics. Provenance unknown. File and hash kept; recoverable."));
 
         ITEMS.add(new Item("top2025.txt", "08 年度高频口令 TOP 146.txt", "08 Yearly top 146.txt",
                 TIER_CORE, "近年泄露库里排在最前列的口令，很短", "Top of recent breach lists, very short", 146));
@@ -143,22 +220,43 @@ public final class BuiltinDicts {
         ITEMS.add(new Item("cn_top.txt", "09 中文高频口令.txt", "09 Chinese common.txt",
                 TIER_CORE,
                 "谐音数字 / 姓名拼音 + 数字 / 姓氏 + 数字 —— 英文数据集完全覆盖不到的那一块",
-                "Number homophones, pinyin names + digits — missing from English datasets", 561));
+                "Number homophones, pinyin names + digits — missing from English datasets", 561,
+                Status.ARCHIVED,
+                "停用：派生时该桶 cap=30 只取头部，而头部 30 条全是纯数字与谐音数字，"
+                        + "与「通用弱口令」桶高度重复；真正的拼音 / 姓氏段在第 62 条之后，"
+                        + "永远进不了桶。当前没有独立增量价值。原文件与哈希保留，可随时恢复。",
+                "Archived: the derivation bucket caps at 30 and its first 30 entries are all "
+                        + "pure/homophone digits, overlapping the generic weak bucket; the actual "
+                        + "pinyin/surname segment starts after entry 62 and never enters the bucket. "
+                        + "No independent value. File and hash kept; recoverable."));
 
         ITEMS.add(new Item("xato_top.txt", "07 通用口令榜 TOP 3336.txt", "07 Common passwords top 3336.txt",
                 TIER_CORE, "公开口令榜前列，本机 14 次使用全中、中位第 11 条",
                 "Top of a public password list: 14/14 local hits, median position 11", 3336));
 
-        ITEMS.add(new Item("wpa_top4800.txt", "06 WPA 专用 TOP 4800.txt", "06 WPA-specific top 4800.txt",
+        ITEMS.add(new Item("wpa_top4800.txt", "06 通用密码数据集.txt", "06 Common password dataset.txt",
                 TIER_CORE,
-                "SecLists（MIT）的 WPA 主表，比 447 那本更全，命中位次中位 61 条",
-                "SecLists (MIT) WPA main list; median hit position 61", 4800));
+                "SecLists（MIT）的通用密码榜。原名「WPA 专用」不成立 —— "
+                        + "其内容是通用密码而非 WPA 专属统计，故改名。",
+                "SecLists (MIT) common password list. The old name \"WPA-specific\" was wrong: "
+                        + "the content is general passwords, not WPA-only statistics.", 4800));
 
         // ── 扩展：更大、命中位次更深，用户按需勾选 ────────────────────
         ITEMS.add(new Item("alnum.txt", "03 内置字母数字混合.txt", "03 Built-in alphanumeric.txt",
                 TIER_EXT,
                 "13,255 条字母数字混合（实测中位命中位次 102 条 —— 想深挖再跑）",
-                "13,255 alphanumeric entries; median hit position 102 — for deeper sweeps", 13255));
+                "13,255 alphanumeric entries; median hit position 102 — for deeper sweeps", 13255,
+                Status.QUARANTINED,
+                "隔离：13255 条里 10440 条（78.8%）是纯小写英文词典词，且 289 组"
+                        + "「半截词与完整词同存」，另有 153 条 aaaaa11111 类机械矩阵。"
+                        + "名称「字母数字混合」不成立。暂不发布、不作为核心展示；"
+                        + "资产原地保留供逐项审计，保留条件见整改报告。",
+                "Quarantined: 10440 of 13255 entries (78.8%) are lowercase English dictionary "
+                        + "words, with 289 truncated/full word pairs and 153 mechanical matrix "
+                        + "entries (aaaaa11111). The name \"alphanumeric\" does not hold. "
+                        + "Not published, not shown as core; asset kept in place for item-by-item "
+                        + "audit — retention criteria in the remediation report."));
+
 
         // ── 穷举：规则区间，点开先看时间预估 ─────────────────────────
         ITEMS.add(new Item("rule_8digit.txt", "90 规则-8位数字.txt", "90 Rule-8digit.txt",
@@ -213,6 +311,8 @@ public final class BuiltinDicts {
             {"05 内置号码变形.txt", "05 Built-in number variants.txt"},
             {"06 WPA 高频真实口令 Top 447.txt", "06 Real-world WPA top 447.txt"},
             {"06 WPA 高频真实口令 TOP 447.txt", "06 Real-world WPA top 447.txt"},
+            // 2026-12-05 字典体系整改：06 改名，旧名进回收站（只删我们放的、未改过的）
+            {"06 WPA 专用 TOP 4800.txt", "06 WPA-specific top 4800.txt"},
     };
 
     /**
@@ -223,7 +323,7 @@ public final class BuiltinDicts {
      * 7 = 清单改成 v2 格式（「来源不可证」记 {@code ?}，永不覆盖用户改动）——
      *     加一才能让 v6 那份**含有毒记录**的旧清单被丢弃重建。
      */
-    private static final int RELEASE_VERSION = 7;
+    private static final int RELEASE_VERSION = 8;
     private static final String MARK = ".builtin_v";
     /** 发行清单：记录**我们上次释放时**写下的内容哈希，用来区分「我们放的」与「用户改的」。 */
     private static final String MANIFEST = ".builtin_manifest";
@@ -262,7 +362,8 @@ public final class BuiltinDicts {
     private static final String[][] PROVENANCE = {
             {"wpa_top62.txt", "SecLists (danielmiessler/SecLists) 的 WPA 高频口令统计",
                     "MIT (c) 2018 Daniel Miessler"},
-            {"wpa_top4800.txt", "SecLists (danielmiessler/SecLists) 的 WPA 主表",
+            {"wpa_top4800.txt", "SecLists (danielmiessler/SecLists) 的通用密码榜"
+                    + "（具体上游文件与版本尚未逐字节核实，见整改报告）",
                     "MIT (c) 2018 Daniel Miessler"},
             {"weak.txt", "搬运自某第三方 WiFi 工具的内置表（原工具未声明来源）", "未声明"},
             {"digits.txt", "搬运自某第三方 WiFi 工具的内置表（原工具未声明来源）", "未声明"},
@@ -302,10 +403,30 @@ public final class BuiltinDicts {
         return new ArrayList<>(ITEMS);
     }
 
-    /** 某一档的全部项 */
+    /**
+     * **可发布**的内置项（{@link Status#ACTIVE}）。
+     *
+     * <p>释放、列表展示、核心档统计一律走这一条 —— 隔离与归档的资产
+     * 不进入用户可选的生产字典集合。这是「停用」的唯一执行点：
+     * 改一个 {@code status} 枚举值，发布集合随之变化，**不删任何文件**。
+     */
+    public static List<Item> activeItems() {
+        List<Item> out = new ArrayList<>();
+        for (Item it : ITEMS) if (it.active()) out.add(it);
+        return out;
+    }
+
+    /** 被隔离 / 归档的项（界面「已停用」区、审计报告用）。 */
+    public static List<Item> inactiveItems() {
+        List<Item> out = new ArrayList<>();
+        for (Item it : ITEMS) if (!it.active()) out.add(it);
+        return out;
+    }
+
+    /** 某一档的全部**可发布**项 */
     public static List<Item> itemsOfTier(int tier) {
         List<Item> out = new ArrayList<>();
-        for (Item it : ITEMS) if (it.tier == tier) out.add(it);
+        for (Item it : ITEMS) if (it.active() && it.tier == tier) out.add(it);
         return out;
     }
 
@@ -380,7 +501,15 @@ public final class BuiltinDicts {
         int written = 0, same = 0, keptEdited = 0;
         StringBuilder fail = new StringBuilder();
 
-        for (Item item : ITEMS) {
+        /* 只释放 **ACTIVE** 的项（2026-12-05 字典体系整改）。
+         *
+         * 隔离（QUARANTINED）与归档（ARCHIVED）的资产不进入用户可选集合：
+         *   · ARCHIVED：不释放；若盘上已有（老用户），下面按名字进回收站；
+         *   · QUARANTINED：不释放；若盘上已有，**原地保留**不动（供审计）。
+         *
+         * 这是「停用」的唯一执行点 —— 改 Item.status 一个枚举值即可，
+         * 不删任何 asset、不删任何盘上文件。 */
+        for (Item item : activeItems()) {
             String fn = item.fileName();
             File out = new File(dir, fn);
             String assetHash = assetSha256(ctx, "builtin/" + item.asset);
@@ -438,6 +567,31 @@ public final class BuiltinDicts {
                 }
             }
         }
+
+        /* 归档项（ARCHIVED）的盘上文件移入回收站（2026-12-05 字典体系整改）。
+         *
+         * 与 OBSOLETE_NAMES 同一套安全判据：只有「能证明是我们放的、且用户没改过」
+         * 才移走；用户改过的一律原地保留。
+         *
+         * 隔离项（QUARANTINED）**不在此列** —— 它们原地保留，供逐项审计。 */
+        int archivedTrashed = 0;
+        for (Item item : inactiveItems()) {
+            if (item.status != Status.ARCHIVED) continue;
+            String n = item.fileName();
+            File f = new File(dir, n);
+            if (!f.isFile() || f.length() <= 0) continue;
+            String h = sha256(f);
+            String last = mani.get(n);
+            if (last == null || UNKNOWN.equals(last) || last.equals(h)) {
+                if (DictTrash.trash(dir, f) != null) {
+                    archivedTrashed++;
+                    mani.remove(n);
+                }
+            } else {
+                keptUnknown++;
+            }
+        }
+        trashed += archivedTrashed;
 
         mani.save(dir);
         cleanOldMarks(dir);
@@ -594,8 +748,92 @@ public final class BuiltinDicts {
         }
     }
 
+    /**
+     * 迁移历史**英文名**内置字典到现行中文名（2026-12-05 文件身份整改）。
+     *
+     * <h3>为什么需要</h3>
+     * 早期版本用 {@code nameEn} 当文件名释放（如 {@code 01 Built-in common weak.txt}），
+     * 后来改成固定中文名。老用户目录里可能同时躺着中英两份，
+     * 列表里出现「两本一样的字典」。
+     *
+     * <h3>安全判据（三条，缺一不可）</h3>
+     * <ol>
+     *   <li><b>目标中文名不存在</b> —— 存在就不动，绝不覆盖；</li>
+     *   <li><b>英文名文件内容与出厂一致</b> —— 用户改过的不动；</li>
+     *   <li><b>重命名失败就放弃</b> —— 宁可留两份，也不删任何一份。</li>
+     * </ol>
+     *
+     * <p>迁移前先把英文名文件**复制**一份到回收站（备份），再 rename ——
+     * 这样即使 rename 跨文件系统失败，备份仍在。
+     *
+     * @return 成功迁移的本数
+     */
+    public static int migrateLegacyNames(Context ctx) {
+        File dir = DictStore.defaultDir(ctx);
+        if (dir == null || !dir.isDirectory()) return 0;
+        int moved = 0;
+        for (Item item : activeItems()) {
+            String zh = item.fileName();
+            String en = item.nameEn;
+            if (zh == null || en == null || zh.equals(en)) continue;
+            File zhFile = new File(dir, zh);
+            File enFile = new File(dir, en);
+            if (zhFile.exists()) continue;                 // 判据 1
+            if (!enFile.isFile() || enFile.length() <= 0) continue;
+
+            String assetHash = assetSha256(ctx, "builtin/" + item.asset);
+            String diskHash = sha256(enFile);
+            if (assetHash == null || diskHash == null) continue;
+            if (!assetHash.equals(diskHash)) continue;      // 判据 2：用户改过，不动
+
+            // 先备份到回收站（复制而非移动，保证原文件在迁移失败时仍在）
+            try {
+                File trashDir = DictTrash.trashDir(dir);
+                if (!trashDir.exists()) trashDir.mkdirs();
+                File backup = new File(trashDir, en + ".premigrate");
+                copyFile(enFile, backup);
+            } catch (Throwable ignored) {
+                // 备份失败不阻断迁移，但下面 rename 失败就不动
+            }
+
+            if (enFile.renameTo(zhFile)) {                  // 判据 3
+                moved++;
+            }
+        }
+        return moved;
+    }
+
+    /** 简单文件复制（迁移备份用，失败返回 false 不抛）。 */
+    private static boolean copyFile(File src, File dst) {
+        try (InputStream in = new FileInputStream(src);
+             OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** 内置字典总数（供界面展示） */
     public static int count() {
         return ITEMS.size();
+    }
+
+    /** 可发布的内置字典数（ACTIVE） */
+    public static int activeCount() {
+        return activeItems().size();
+    }
+
+    /**
+     * 被停用 / 隔离的清单，供界面「已停用」区展示。
+     *
+     * <p>为什么必须能看：用户升级后发现某本字典不见了，如果没有任何说明，
+     * 他只会认为「东西丢了」。这里给出**名字 + 状态 + 原因**三件套，
+     * 让他知道是「我们主动停用」而不是「数据损坏」。
+     */
+    public static List<Item> retiredItems() {
+        return inactiveItems();
     }
 }

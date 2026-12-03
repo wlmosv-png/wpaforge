@@ -390,7 +390,8 @@ public final class SeedModel {
         return s.length() <= MAX_FIELD ? s : s.substring(0, MAX_FIELD);
     }
 
-    static String digits(String s) {
+    /** 只保留数字字符（供表单校验判断「是否重复」用，2026-12-05 改 public）。 */
+    public static String digits(String s) {
         StringBuilder sb = new StringBuilder();
         for (char c : t(s).toCharArray()) if (Character.isDigit(c)) sb.append(c);
         return sb.toString();

@@ -294,12 +294,19 @@ public class CrackPageLayoutTest {
         ok("长网络名可截断（单行 + END 省略）",
                 build.contains("connectTargetView.setSingleLine(true);")
                         && build.contains("connectTargetView.setEllipsize(TextUtils.TruncateAt.END);"));
+        /* 2026-12-05 字典体系整改：updateTargetLabel 改为读 TargetState（P0-D1 根治），
+         * 不再直接用 targetNet 字段 —— 因为 targetNet 在进程重启后恒为 null，
+         * 而 Prefs 里有历史目标，两个源必然漂移。
+         * 断言同步收紧：必须读 targetState，且必须仍走 ts.net 的字段。 */
         ok("安全类型是独立胶囊（不再与长名挤一行）",
                 build.contains("netSecChip = new TextView(this);")
-                        && target.contains("netSecChip.setText(securityLabel(targetNet.security));"));
+                        && target.contains("netSecChip.setText(securityLabel(tn.security));"));
         ok("信号/信道/频段独立成第二层",
                 build.contains("netMetaView = new TextView(this);")
-                        && target.contains("targetNet.rssi + \" dBm\""));
+                        && target.contains("tn.rssi + \" dBm\""));
+        ok("目标状态读 TargetState 而非 targetNet 字段（P0-D1 根治）",
+                target.contains("io.github.wlmosv_png.wpaforge.audit.TargetState ts = targetState;")
+                        && !target.contains("connectTargetView.setText(targetNet.displayName())"));
         ok("日志区无内容时收起（不留大块空白）",
                 streamHeight.contains("boolean empty = streamBuffer.length() == 0;")
                         && streamHeight.contains("streamParams.height = 0;")

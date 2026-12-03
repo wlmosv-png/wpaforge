@@ -152,8 +152,17 @@ public class DictActivity extends Activity {
             }
             if (BuiltinDicts.needsRelease(this)) {
                 BuiltinDicts.Result r = BuiltinDicts.release(this);
+                // 释放后立刻迁移历史英文名（2026-12-05 文件身份整改）。
+                // 迁移只做「英文名 → 中文名」且目标不存在、内容未被改过的情况，
+                // 失败不删任何文件。
+                final int renamedLegacy = BuiltinDicts.migrateLegacyNames(this);
                 ui.post(() -> {
-                    Toast.makeText(this, L.s("已释放内置字典：", "Built-in dictionaries restored: ") + r.message,
+                    String msg = r.message;
+                    if (renamedLegacy > 0) {
+                        msg += L.s("，另有 " + renamedLegacy + " 本按旧英文名释放的已改为中文名",
+                                ", " + renamedLegacy + " legacy English-named file(s) renamed");
+                    }
+                    Toast.makeText(this, L.s("已释放内置字典：", "Built-in dictionaries restored: ") + msg,
                             Toast.LENGTH_LONG).show();
                     refresh();
                 });
@@ -773,6 +782,8 @@ public class DictActivity extends Activity {
                 dd -> pickFile());
         d.addItem(L.s("插入内置字典", "Restore built-in dictionaries"),
                 dd -> releaseBuiltin());
+        d.addItem(L.s("已停用的内置字典（查看原因）", "Retired built-ins (why)"),
+                dd -> showRetiredBuiltins());
         d.addItem(L.s("在线字典来源", "Online dictionary sources"),
                 dd -> showOnlineSources());
 
@@ -1081,6 +1092,41 @@ public class DictActivity extends Activity {
                 refresh();
             });
         }).start();
+    }
+
+    /**
+     * 「已停用的内置字典」说明页（2026-12-05 字典体系整改）。
+     *
+     * <p>用户升级后发现某本内置字典不见了，这里给名字 + 状态 + 原因三件套。
+     * 目的不是解释技术细节，而是回答「我的东西是不是丢了」——
+     * 答案是不会：文件仍在，归档的在回收站，隔离的原处未动。
+     */
+    private void showRetiredBuiltins() {
+        java.util.List<BuiltinDicts.Item> retired = BuiltinDicts.retiredItems();
+        if (retired.isEmpty()) {
+            NetDialog.info(this, L.s("已停用的内置字典", "Retired built-ins"),
+                    L.s("目前没有被停用的内置字典。", "Nothing is retired right now."));
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(L.s("以下内置字典已被停用或隔离，文件都没有删除。\n\n",
+                "The following built-ins are retired or quarantined. No file was deleted.\n\n"));
+        for (BuiltinDicts.Item it : retired) {
+            boolean archived = it.status == BuiltinDicts.Status.ARCHIVED;
+            sb.append("· ").append(it.name())
+                    .append(archived ? L.s("（已归档）", " (archived)")
+                            : L.s("（已隔离）", " (quarantined)"))
+                    .append('\n');
+            String note = it.statusNote();
+            if (!note.isEmpty()) sb.append("  ").append(note).append('\n');
+            sb.append("  ").append(archived
+                            ? L.s("位置：字典目录的回收站，可恢复",
+                                    "Where: the trash under the dictionary folder; recoverable")
+                            : L.s("位置：仍在字典目录中，仅不发布",
+                                    "Where: still in the dictionary folder, just not published"))
+                    .append('\n');
+        }
+        NetDialog.info(this, L.s("已停用的内置字典", "Retired built-ins"), sb.toString());
     }
 
     /**
@@ -1677,11 +1723,23 @@ public class DictActivity extends Activity {
         }, "wpaforge-dict-progress").start();
     }
 
-    /** 先用缓存填上条数，只把没数过的交给后台（这一列直接决定"要跑多久"） */
+    /**
+     * 后台补算「可执行条数」（2026-12-05 计数口径统一）。
+     *
+     * <h3>为什么规则字典不再跳过</h3>
+     * 旧实现 {@code if (e.isRule) continue;} —— 规则字典永远不数，
+     * 副行只显示「区间规则」，用户看不到「这本到底能跑多少」。
+     * 而审计实测同一本 `90 规则-8位数字` 在三个界面显示 4 / 1亿 / 20万。
+     *
+     * <p>现在规则字典也走 {@link DictStore#countDetail}，
+     * 拿到的是**实际可执行条数**（受 EXPAND_LIMIT 约束），与 load() 一致。
+     *
+     * <p>代价：规则字典要展开一遍（20 万条约几十毫秒）。只在首次扫描时算，
+     * 结果缓存在 {@link DictStore.Entry#count} 上。
+     */
     private void loadMissingLineCounts(final List<DictStore.Entry> entries) {
         final List<DictStore.Entry> todo = new ArrayList<>();
         for (DictStore.Entry e : entries) {
-            if (e.isRule) continue;
             Integer c = lineCountCache.get(cacheKey(e));
             if (c != null) {
                 e.lineCount = c;
@@ -1693,10 +1751,18 @@ public class DictActivity extends Activity {
         new Thread(() -> {
             boolean changed = false;
             for (DictStore.Entry e : todo) {
-                int n = DictStore.countLines(e.file);
+                // 走统一计数模型，规则字典得到 validCount 而非配置行数
+                io.github.wlmosv_png.wpaforge.audit.DictCount dc = e.count();
+                int n = dc.validCount;
                 if (n > 0) {
                     lineCountCache.put(cacheKey(e), n);
                     e.lineCount = n;
+                    changed = true;
+                } else if (dc.recordCount > 0) {
+                    // 有记录但可执行为 0（如 94 模板）—— 记 0 并触发刷新，
+                    // 让副行能显示「0 条」而不是空白
+                    lineCountCache.put(cacheKey(e), 0);
+                    e.lineCount = 0;
                     changed = true;
                 }
             }
@@ -1716,24 +1782,52 @@ public class DictActivity extends Activity {
     /** 副行：大小 · 条数 · 上次使用（文件名不重复写，标题就是它） */
     private String metaLine(DictStore.Entry e) {
         StringBuilder sb = new StringBuilder(e.sizeLabel());
-        if (e.isRule) {
-            sb.append(L.s(" · 区间规则", " \u00b7 range rule"));
-        } else if (e.lineCount > 0) {
+        /* 条数一律是「可执行条数」（2026-12-05 计数口径统一）。
+         *
+         * 规则字典以前只写「区间规则」不写数字 —— 因为数字有三个版本
+         * （配置行 4 / 区间 1 亿 / 展开 20 万），写哪个都是错的。
+         * 现在只有 validCount 一个数字，规则字典也能如实显示。 */
+        if (e.lineCount > 0) {
             sb.append(" · ").append(e.lineCount >= 10000
                             ? fmtCount(e.lineCount) + L.s(" 条", " entries")
                             : e.lineCount + L.s(" 条", " entries"));
+        } else if (e.isRule) {
+            sb.append(L.s(" · 区间规则（暂无可用条目）",
+                    " \u00b7 range rule (no usable entries)"));
         }
-        // 内置档位：让用户知道这本是「精选核心」还是「扩展 / 穷举」，而不是一视同仁
+        if (e.isRule && e.lineCount > 0) {
+            sb.append(L.s(" · 区间规则", " \u00b7 range rule"));
+        }
+        /* 内置档位 / 状态（2026-12-05 字典体系整改）。
+         *
+         * <h3>为什么状态必须**前置**到副行最前</h3>
+         * 副行是单行 + END 省略。真机英文界面实测：
+         *   "134 KB · 13k entries · quarantined (not published) · Hit 1/2 · 1 per ~202"
+         * 被截成 "134 KB · 13k entries · quarantined (not pu…" ——
+         * **最关键的「已隔离」被切断，看起来像一本正常字典**。
+         *
+         * 现在状态放在最前面（紧跟文件名），保证任何语言、任何长度下
+         * 用户第一眼看到的就是「这本能不能用」。 */
         io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
                 io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
-        if (bi != null) {
-            sb.append(" · ").append(tierLabel(bi.tier));
+        if (bi != null
+                && bi.status != io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ACTIVE) {
+            String badge = bi.status
+                    == io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ARCHIVED
+                    ? L.s("已停用", "ARCHIVED")
+                    : L.s("已隔离", "QUARANTINED");
+            sb.insert(0, badge + " · ");
         }
+
         // 历史战绩：这是本工具跟别的字典工具最大的差别 —— 它会告诉你
         // 「这本表在你自己的网络里表现如何」，而不是只报一个体积
         io.github.wlmosv_png.wpaforge.audit.SourceRank.Stat st = rankStats.get(e.name);
         if (st != null && st.hasHistory()) {
             sb.append(" · ").append(st.label());
+        }
+        if (bi != null
+                && bi.status == io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ACTIVE) {
+            sb.append(" · ").append(tierLabel(bi.tier));
         }
         Long when = lastUsed.get(e.file.getAbsolutePath());
         if (when != null && when > 0) {
@@ -2806,7 +2900,10 @@ public class DictActivity extends Activity {
 
     private void showStats(DictStore.Entry e) {
         new Thread(() -> {
-            long n = DictStore.count(e.file);
+            /* 五个数字全部来自 DictCount（2026-12-05 计数口径统一）。
+             * 以前这里用 DictStore.count() 报「条数」，规则字典会显示 1 亿，
+             * 与「抽样 2000 条」放在一起用户无法理解。 */
+            io.github.wlmosv_png.wpaforge.audit.DictCount dc = e.count();
             // 只抽样，不读全量。
             //
             // 原来这里是 100000：对 48 万行的号码变形表会一次
@@ -2828,8 +2925,8 @@ public class DictActivity extends Activity {
             }
             final String body = L.s("文件: ", "File: ") + e.file.getName() + "\n"
                     + L.s("大小: ", "Size: ") + e.sizeLabel() + "\n"
-                    + L.s("条数: ", "Entries: ") + n + "\n"
-                    + L.s("类型: ", "Type: ") + (e.isRule ? L.s("规则字典", "Rule dictionary") : L.s("普通字典", "Plain dictionary")) + "\n\n"
+                    + L.s("类型: ", "Type: ") + (e.isRule ? L.s("规则字典", "Rule dictionary") : L.s("普通字典", "Plain dictionary")) + "\n"
+                    + "\n" + dc.detail()
                     + L.s("抽样 ", "Sampled ") + sample.size() + L.s(" 条:\n", " entries:\n")
                     + L.s("  纯数字: ", "  digits only: ") + digits + "\n"
                     + L.s("  纯字母: ", "  letters only: ") + letters + "\n"

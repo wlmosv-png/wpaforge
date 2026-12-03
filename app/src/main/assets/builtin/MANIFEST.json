@@ -1,0 +1,214 @@
+{
+  "formatVersion": 1,
+  "generatedFor": "1.9.79",
+  "versionCode": "175",
+  "note": "本清单由 tools/gen-dict-manifest.py 生成；shapes 是按形态的粗分类，不等于「弱口令质量」。",
+  "dicts": [
+    {
+      "asset": "wpa_top62.txt",
+      "nameZh": "wpa_top62.txt",
+      "sha256": "c5088caa6798a77ca6d37f407a89da7fa843bdc8a54f6c585ce853b3deba6baf",
+      "sizeBytes": 573,
+      "recordLines": 62,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ARCHIVED",
+      "shapes": {
+        "DICTIONARY_WORD": 44,
+        "DIGITS_ONLY": 6,
+        "ALNUM_INTERLEAVED": 4,
+        "WORD_SUFFIX": 8
+      }
+    },
+    {
+      "asset": "weak.txt",
+      "nameZh": "weak.txt",
+      "sha256": "19e39d6190174f231cb3e3d1402845a2e77d04109e8fd6f93b6ea87c3b401d84",
+      "sizeBytes": 24654,
+      "recordLines": 2493,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ACTIVE",
+      "shapes": {
+        "DIGITS_ONLY": 883,
+        "DICTIONARY_WORD": 713,
+        "WORD_SUFFIX": 713,
+        "HAS_SYMBOL": 60,
+        "ALNUM_INTERLEAVED": 100,
+        "WORD_OTHER_CASE": 24
+      }
+    },
+    {
+      "asset": "digits.txt",
+      "nameZh": "digits.txt",
+      "sha256": "56b227b4b6995b643a69c5969a834fd6eb75184558f02c300ec64def744eb1c0",
+      "sizeBytes": 23095,
+      "recordLines": 2147,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ARCHIVED",
+      "shapes": {
+        "DIGITS_ONLY": 20,
+        "WORD_SUFFIX": 6,
+        "ALNUM_INTERLEAVED": 1,
+        "DICTIONARY_WORD": 1358,
+        "HAS_SYMBOL": 29,
+        "WORD_OTHER_CASE": 733
+      }
+    },
+    {
+      "asset": "top2025.txt",
+      "nameZh": "top2025.txt",
+      "sha256": "5ef237036a856f57251e5ca63044568f0bd7b72261400c8f51933ed61442d7ed",
+      "sizeBytes": 1465,
+      "recordLines": 146,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ACTIVE",
+      "shapes": {
+        "DIGITS_ONLY": 29,
+        "DICTIONARY_WORD": 14,
+        "WORD_SUFFIX": 62,
+        "HAS_SYMBOL": 31,
+        "WORD_OTHER_CASE": 1,
+        "ALNUM_INTERLEAVED": 9
+      }
+    },
+    {
+      "asset": "cn_top.txt",
+      "nameZh": "cn_top.txt",
+      "sha256": "76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3",
+      "sizeBytes": 6634,
+      "recordLines": 561,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ARCHIVED",
+      "shapes": {
+        "DIGITS_ONLY": 66,
+        "WORD_SUFFIX": 479,
+        "ALNUM_INTERLEAVED": 9,
+        "DICTIONARY_WORD": 4,
+        "HAS_SYMBOL": 3
+      }
+    },
+    {
+      "asset": "xato_top.txt",
+      "nameZh": "xato_top.txt",
+      "sha256": "bc154fca7169d97633a146a5a61a4fd3edc748bc80464fe5e6ba903c818cfddb",
+      "sizeBytes": 30618,
+      "recordLines": 3336,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ACTIVE",
+      "shapes": {
+        "DICTIONARY_WORD": 1566,
+        "DIGITS_ONLY": 1406,
+        "ALNUM_INTERLEAVED": 57,
+        "WORD_SUFFIX": 284,
+        "WORD_OTHER_CASE": 19,
+        "HAS_SYMBOL": 4
+      }
+    },
+    {
+      "asset": "wpa_top4800.txt",
+      "nameZh": "wpa_top4800.txt",
+      "sha256": "5dc33214cad9a11eb926de00f5ded20b1a5fc12ba3332319e054713265a35c51",
+      "sizeBytes": 45276,
+      "recordLines": 4800,
+      "declaredEntries": 0,
+      "tier": "TIER_CORE",
+      "status": "ACTIVE",
+      "shapes": {
+        "DICTIONARY_WORD": 3992,
+        "DIGITS_ONLY": 149,
+        "ALNUM_INTERLEAVED": 53,
+        "WORD_SUFFIX": 580,
+        "WORD_OTHER_CASE": 23,
+        "HAS_SYMBOL": 3
+      }
+    },
+    {
+      "asset": "alnum.txt",
+      "nameZh": "alnum.txt",
+      "sha256": "48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4",
+      "sizeBytes": 138099,
+      "recordLines": 13255,
+      "declaredEntries": 0,
+      "tier": "TIER_EXT",
+      "status": "QUARANTINED",
+      "shapes": {
+        "WORD_SUFFIX": 199,
+        "ALNUM_INTERLEAVED": 22,
+        "DIGITS_ONLY": 741,
+        "HAS_SYMBOL": 84,
+        "DICTIONARY_WORD": 10440,
+        "WORD_OTHER_CASE": 1769
+      }
+    },
+    {
+      "asset": "rule_8digit.txt",
+      "nameZh": "rule_8digit.txt",
+      "sha256": "ddffb82d8cdc264edbc1eb01205be4385c8d8a2f19ae7ddc855d801df3036f50",
+      "sizeBytes": 48,
+      "recordLines": 4,
+      "declaredEntries": 0,
+      "tier": "TIER_BRUTE",
+      "status": "ACTIVE",
+      "shapes": {
+        "HAS_SYMBOL": 4
+      }
+    },
+    {
+      "asset": "rule_10digit.txt",
+      "nameZh": "rule_10digit.txt",
+      "sha256": "9db226d5752f4a65ac9afa625af93a813a47be08a99a7b8bd45e0ef5ab28460b",
+      "sizeBytes": 52,
+      "recordLines": 4,
+      "declaredEntries": 0,
+      "tier": "TIER_BRUTE",
+      "status": "ACTIVE",
+      "shapes": {
+        "HAS_SYMBOL": 4
+      }
+    },
+    {
+      "asset": "rule_date.txt",
+      "nameZh": "rule_date.txt",
+      "sha256": "91091e37b1ee6cf0aabd055e8f0989e5fc4cd47a3a7eff7bf16189806d2b5f00",
+      "sizeBytes": 48,
+      "recordLines": 4,
+      "declaredEntries": 0,
+      "tier": "TIER_BRUTE",
+      "status": "ACTIVE",
+      "shapes": {
+        "HAS_SYMBOL": 4
+      }
+    },
+    {
+      "asset": "rule_phone_cn.txt",
+      "nameZh": "rule_phone_cn.txt",
+      "sha256": "7ae2d1b149275ba1b89191e657730e1f6b135f9a80b6c6d977aa133f7be6ae55",
+      "sizeBytes": 263,
+      "recordLines": 4,
+      "declaredEntries": 0,
+      "tier": "TIER_BRUTE",
+      "status": "ACTIVE",
+      "shapes": {
+        "HAS_SYMBOL": 4
+      }
+    },
+    {
+      "asset": "rule_phone_local.txt",
+      "nameZh": "rule_phone_local.txt",
+      "sha256": "3e0c4367ad986da71ad9e5e5524b52a689cd759f489631af93a5351531f19a23",
+      "sizeBytes": 460,
+      "recordLines": 4,
+      "declaredEntries": 0,
+      "tier": "TIER_BRUTE",
+      "status": "ACTIVE",
+      "shapes": {
+        "HAS_SYMBOL": 4
+      }
+    }
+  ]
+}

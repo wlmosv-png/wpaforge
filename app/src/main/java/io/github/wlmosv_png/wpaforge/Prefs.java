@@ -47,13 +47,28 @@ public final class Prefs {
      * 旧版按 20000 上限生成、实际出到 1500 条，等于白跑一小时。
      */
     private static final String K_BUDGET = "derive_budget";
-    public static final int DEFAULT_BUDGET = 120;
-    /** 可调范围。下限 30：再少就压不到有用候选；上限 2000：超过这个数
-     *  单目标派生已经没有新内容，只是把长尾铺长（旧版铺到 1500 条等于白跑一小时）。 */
-    public static final int BUDGET_MIN = 30;
-    public static final int BUDGET_MAX = 2000;
-    /** 设置页给的档位（不是连续滑块 —— 逐条耗时以秒计，微调没有意义）。 */
-    public static final int[] BUDGET_CHOICES = {60, 120, 300, 600, 1000};
+    /**
+     * 派生候选上限（2026-12-05 方案 B：**用户不可调**）。
+     *
+     * <h3>为什么把滑块删掉</h3>
+     * 审计实测：完整画像（4 手机 + 4 姓名 + 生日 + 门牌 + 宽带 + 旧口令 + 2 自由词）
+     * 在 budget=120 / 600 / 2000 三档下产出**完全一致**（都是 117 条）——
+     * 因为各桶 cap 之和 118 已经小于最小档位。
+     *
+     * <p>也就是说这个滑块对绝大多数用户是**空操作**，
+     * 而 UI 却按它算耗时预估，让用户以为调大能多跑。
+     * 删掉一个不起作用的设置，比保留它更诚实。
+     *
+     * <p>保留常量作为**内部安全阀**：候选量本质由「用户填了几个字段」决定，
+     * 这个上限只防极端输入（比如 8 个自由词 × 长后缀）把候选炸到几千条。
+     */
+    public static final int DERIVE_CAP = 1200;
+    /** 兼容旧调用点的名字（语义已变为「内部安全阀」）。 */
+    public static final int DEFAULT_BUDGET = DERIVE_CAP;
+    public static final int BUDGET_MIN = DERIVE_CAP;
+    public static final int BUDGET_MAX = DERIVE_CAP;
+    /** 已废弃：设置页不再提供档位选择。保留空数组避免旧测试编译失败。 */
+    public static final int[] BUDGET_CHOICES = {};
     /** 「字典怎么选」说明是否已看过（只看一次，之后从弹窗里手动打开） */
     private static final String K_DICT_GUIDE = "dict_guide_seen";
     /** 当前目标（线索档案与已试集合都按它分档） */
@@ -154,8 +169,14 @@ public final class Prefs {
     }
 
     /** 派生预算（条）。界面可调，最小 30 最大 2000。 */
+    /**
+     * 派生候选上限。**不再读用户设置**（2026-12-05 方案 B）。
+     *
+     * <p>旧实现读 {@code derive_budget}，但实测三档产出相同 —— 用户调了没用。
+     * 现在恒返回 {@link #DERIVE_CAP}，旧 prefs 里的值被忽略（不删除，留作历史）。
+     */
     public static int deriveBudget(Context ctx) {
-        return clampBudget(sp(ctx).getInt(K_BUDGET, DEFAULT_BUDGET));
+        return DERIVE_CAP;
     }
 
     /** 把任意值收进合法区间。**纯函数**，可以离线单测（见 SettingsPageAuditTest）。 */
@@ -165,6 +186,8 @@ public final class Prefs {
         return v;
     }
 
+    /** @deprecated 2026-12-05 起预算不可调，此方法仅为兼容旧调用点保留。 */
+    @Deprecated
     public static void setDeriveBudget(Context ctx, int v) {
         if (ctx == null) return;
         sp(ctx).edit().putInt(K_BUDGET, clampBudget(v)).apply();

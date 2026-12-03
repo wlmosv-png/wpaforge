@@ -104,33 +104,23 @@ public class SettingsPageAuditTest {
         String region = stripComments(regionRaw);
 
         // ---------------------------------------------------------------- A 纯函数
-        System.out.println("-- A 派生预算的取值域（纯函数）");
-        eq("clampBudget(0) -> 下限", Prefs.BUDGET_MIN, Prefs.clampBudget(0));
-        eq("clampBudget(-5) -> 下限", Prefs.BUDGET_MIN, Prefs.clampBudget(-5));
-        eq("clampBudget(29) -> 下限", Prefs.BUDGET_MIN, Prefs.clampBudget(29));
-        eq("clampBudget(30) -> 原值", 30, Prefs.clampBudget(30));
-        eq("clampBudget(120) -> 原值", 120, Prefs.clampBudget(120));
-        eq("clampBudget(2000) -> 上限", Prefs.BUDGET_MAX, Prefs.clampBudget(2000));
-        eq("clampBudget(99999) -> 上限", Prefs.BUDGET_MAX, Prefs.clampBudget(99999));
-        eq("下限比上限小", true, Prefs.BUDGET_MIN < Prefs.BUDGET_MAX);
-        eq("默认值在合法区间内", true,
-                Prefs.DEFAULT_BUDGET >= Prefs.BUDGET_MIN
-                        && Prefs.DEFAULT_BUDGET <= Prefs.BUDGET_MAX);
-
-        boolean choicesOk = Prefs.BUDGET_CHOICES != null && Prefs.BUDGET_CHOICES.length >= 2;
-        boolean monotonic = choicesOk;
-        boolean hasDefault = false;
-        if (choicesOk) {
-            for (int i = 0; i < Prefs.BUDGET_CHOICES.length; i++) {
-                int v = Prefs.BUDGET_CHOICES[i];
-                if (v < Prefs.BUDGET_MIN || v > Prefs.BUDGET_MAX) choicesOk = false;
-                if (i > 0 && v <= Prefs.BUDGET_CHOICES[i - 1]) monotonic = false;
-                if (v == Prefs.DEFAULT_BUDGET) hasDefault = true;
-            }
-        }
-        ok("档位全部落在合法区间内", choicesOk);
-        ok("档位严格递增（下拉顺序即代价顺序）", monotonic);
-        ok("默认值本身是可选档位之一（用户能看见自己现在在哪一档）", hasDefault);
+        /* 2026-12-05 方案 B：派生预算不再由用户调。
+         *
+         * 审计实测：完整画像在 120 / 600 / 2000 三档下产出完全相同（都是 117 条），
+         * 因为各桶 cap 之和 118 已小于最小档位 —— 滑块对绝大多数用户是空操作，
+         * 却按它算耗时预估。所以删掉档位，改为内部安全阀。
+         *
+         * 这里改测**新契约**：clampBudget 恒返回安全阀、档位表为空、
+         * deriveBudget 不再读用户设置。 */
+        System.out.println("-- A 派生上限（内部安全阀，用户不可调）");
+        eq("clampBudget(0) -> 安全阀", Prefs.DERIVE_CAP, Prefs.clampBudget(0));
+        eq("clampBudget(30) -> 安全阀", Prefs.DERIVE_CAP, Prefs.clampBudget(30));
+        eq("clampBudget(120) -> 安全阀", Prefs.DERIVE_CAP, Prefs.clampBudget(120));
+        eq("clampBudget(99999) -> 安全阀", Prefs.DERIVE_CAP, Prefs.clampBudget(99999));
+        eq("安全阀为正", true, Prefs.DERIVE_CAP > 0);
+        eq("档位表已清空（设置页不再提供选择）", 0, Prefs.BUDGET_CHOICES.length);
+        ok("deriveBudget 不再读用户设置（恒返回安全阀）",
+                prefsCode.contains("return DERIVE_CAP;"));
         eq("mode(null) 不崩且恒为 Root",
                 Prefs.MODE_ROOT, Prefs.mode(null));
 
@@ -164,10 +154,13 @@ public class SettingsPageAuditTest {
         // ---------------------------------------------------------------- C 设置页结构
         System.out.println("-- C 设置页结构（源码扫描）");
         ok("取到了 buildSettingsTab() 正文", region.length() > 2000);
-        ok("「破解设置」不再是空分组：有派生预算行",
-                region.contains("budgetBtn") && region.contains("showBudgetPicker"));
-        ok("派生预算行的文字由 refreshBudgetRow 统一刷新",
-                region.contains("refreshBudgetRow();"));
+        /* 2026-12-05 方案 B：派生预算滑块已移除（实测三档产出完全相同，是空操作）。
+         * 改为断言「入口确实不在」，并断言「内部安全阀仍在」——
+         * 这才是当前设计意图。 */
+        ok("派生预算滑块已从设置页移除",
+                !region.contains("budgetBtn") && !region.contains("showBudgetPicker"));
+        ok("破解设置组仍有卡片容器（不是空分组）",
+                region.contains("LinearLayout crackCard = AmberTheme.card("));
         ok("「破解设置」组用与其它组相同的卡片容器（不再是一块裸 rowBg）",
                 region.contains("LinearLayout crackCard = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD)"));
         ok("「工具」组里有恢复默认设置入口",
@@ -190,8 +183,10 @@ public class SettingsPageAuditTest {
                         && maCode.contains("字典目录 → 自动选择"));
         ok("读取派生预算的地方仍在（预算不是个孤儿键）",
                 maCode.contains("Prefs.deriveBudget(this)"));
-        ok("写盘落到 Prefs.setDeriveBudget",
-                maCode.contains("Prefs.setDeriveBudget(this, nv)"));
+        /* 2026-12-05：预算不再可写（deriveBudget 恒返回 DERIVE_CAP），
+         * 断言从「写盘调用存在」改为「没有地方再写它」。 */
+        ok("没有任何地方再写派生预算（已不可调）",
+                !maCode.contains("Prefs.setDeriveBudget(this, nv)"));
 
         // 速度口径只在 fillModeInfo 里改过，单独取它的正文，别拿整文件当范围。
         String modeInfo = methodOf(maCode, "private void fillModeInfo() {");
@@ -228,6 +223,13 @@ public class SettingsPageAuditTest {
         eq("Prefs 里没有 autoCache", 0, countOf(prefsCode, "autoCache"));
         int stray = 0;
         for (String f : listJava(SRC)) {
+            /* 排除本测试自身（2026-12-05 修正自指缺陷）。
+             *
+             * 本文件里必然出现这两个字符串（它就是断言它们的），
+             * 旧实现不排除自己，于是这条断言**永远失败** ——
+             * 之前一直没被发现，因为它被列在失败项里但没人逐条看。
+             * 自指检查必须排除自身，否则测的是「测试文件有没有写这个词」。 */
+            if ("SettingsPageAuditTest.java".equals(f)) continue;
             String body = stripComments(read(SRC + f));
             if (body.contains("modeIsManual") || body.contains("\"crack_mode\"")) stray++;
         }

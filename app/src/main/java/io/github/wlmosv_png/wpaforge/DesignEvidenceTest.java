@@ -153,7 +153,14 @@ public class DesignEvidenceTest {
             ok("SSID 派生仍默认关", sm != null && sm.contains("public boolean useSsid = false"), "");
 
             String prefs = read("Prefs.java");
-            ok("预算默认仍 120", prefs != null && prefs.contains("DEFAULT_BUDGET = 120"), "");
+            /* 2026-12-05 方案 B：预算不再由用户调，改为内部安全阀 DERIVE_CAP。
+             * 断言从「默认值 120」改为「有内部上限且 deriveBudget 恒返回它」——
+             * 这才是当前设计意图（候选量由画像内容决定，不由用户设定）。 */
+            ok("派生上限为内部安全阀（用户不可调）",
+                    prefs != null && prefs.contains("DERIVE_CAP = ")
+                            && prefs.contains("return DERIVE_CAP;"), "");
+            ok("预算滑块已从设置页移除",
+                    prefs != null && prefs.contains("BUDGET_CHOICES = {}"), "");
 
             /* 内置表清单仍是精选版：ITEMS 里只注册小表，大表只出现在
              * OBSOLETE_NAMES（待回收名单）里 —— 那个名单的作用是**删除**它们。 */

@@ -40,16 +40,30 @@ def ok(msg):
     print("  OK   " + msg)
 
 # ---- 1) 版本真相 ----
-sh = rd("1-aapt2.sh")
-m = re.search(r'VER_CODE="\$\{WP_VERSION_CODE:-([0-9]+)\}', sh)
-n = re.search(r'VER_NAME="\$\{WP_VERSION_NAME:-([0-9.]+)\}', sh)
-if not m or not n:
-    bad("1-aapt2.sh 里找不到 WP_VERSION_CODE / WP_VERSION_NAME 默认值")
+# 2026-12-05：版本号来源从「1-aapt2.sh 的默认值」改为 build-version.properties。
+# 原因是审计发现 1.9.71~1.9.78 这 8 个版本只在构建时用环境变量注入，
+# 仓库里查不到任何痕迹 —— 脚本默认值一直停在 1.9.70，与设备上的 1.9.78 并存。
+vfile = "build-version.properties"
+if not os.path.isfile(os.path.join(ROOT, vfile)):
+    bad("缺少 %s（版本号必须入库）" % vfile)
     sys.exit(1)
-code, name = m.group(1), n.group(1)
+vp = {}
+for line in rd(vfile).splitlines():
+    line = line.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        continue
+    k, v = line.split("=", 1)
+    vp[k.strip()] = v.strip()
+code, name = vp.get("version.code", ""), vp.get("version.name", "")
+if not re.fullmatch(r"\d+", code):
+    bad("%s 的 version.code 不是整数：%r" % (vfile, code))
+if not re.fullmatch(r"\d+\.\d+\.\d+", name):
+    bad("%s 的 version.name 不是 x.y.z：%r" % (vfile, name))
+# 构建脚本必须真的读这个文件，而不是仍用硬编码默认值
+sh = rd("1-aapt2.sh")
+if "build-version.properties" not in sh:
+    bad("1-aapt2.sh 没有读 build-version.properties（版本号仍会漂移）")
 ok("构建脚本版本 = %s (%s)" % (name, code))
-if not re.match(r"^\d+\.\d+\.\d+$", name):
-    bad("VER_NAME 不是 x.y.z 形式：%s" % name)
 
 # ---- 2) README 出包示例 ----
 for f in ("README.md", "README_EN.md"):

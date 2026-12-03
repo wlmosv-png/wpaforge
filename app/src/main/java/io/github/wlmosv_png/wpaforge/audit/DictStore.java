@@ -26,6 +26,18 @@ import java.util.List;
  */
 public final class DictStore {
 
+    /**
+     * 单次加载的候选上限（2026-12-05 提取为常量）。
+     *
+     * <p>原本是 {@code load()} 里的字面量 {@code 200_000}，而
+     * {@link DictCount} 需要用它判断「规则字典展开是否被截断」，
+     * 两处各写一遍必然漂移。现在只有一个定义。
+     *
+     * <p>为什么是 20 万：按 3.6 秒/条算约 200 小时，远超单次任务的实际时长；
+     * 再大的字典本来就该导出到 PC 跑，手机上加载更多只会 OOM。
+     */
+    public static final int EXPAND_LIMIT = 200_000;
+
     /** 一个字典条目 */
     public static final class Entry {
         public final File file;
@@ -33,12 +45,36 @@ public final class DictStore {
         public final long sizeBytes;
         public final boolean isRule;
         public int lineCount;      // 懒加载
+        /**
+         * 完整计数（懒加载，2026-12-05 字典体系整改）。
+         *
+         * <p>这是**唯一**的计数来源。以前 `lineCount` 只数行、`DictStore.count()`
+         * 算区间、`load()` 再算一遍展开，三个数字互不相干。
+         * 现在统一由 {@link DictCount} 一次算出五个数字，
+         * 列表 / 计划 / 统计 / 进度条都从这里取，不再各算一套。
+         */
+        public DictCount count;
 
         Entry(File f, boolean rule) {
             this.file = f;
             this.name = f.getName().replaceAll("\\.(txt|lst|dic)$", "");
             this.sizeBytes = f.length();
             this.isRule = rule;
+        }
+
+        /**
+         * 取计数，没有就算一次并缓存。
+         *
+         * <p>缓存条件是「文件大小 + 修改时间」都没变 —— 用户改了文件就会重算。
+         */
+        public DictCount count() {
+            if (count == null) count = DictCount.of(file, isRule);
+            return count;
+        }
+
+        /** 界面显示「N 条」的唯一入口。 */
+        public String countLabel() {
+            return count().countLabel();
         }
 
         public String sizeLabel() {
@@ -344,6 +380,22 @@ public final class DictStore {
     }
 
     /** 判断是不是规则字典：文件前 512 字节含"起始:"或"start:" */
+    /**
+     * 判断是不是规则字典：文件前 20 行含「起始/末尾」或 {@code start:/end:}。
+     *
+     * <h3>2026-12-05 修复：语言切换导致识别失效</h3>
+     * 旧实现用 {@code L.s("起始", "Start")} 做关键字 —— 这是**跟随界面语言**的：
+     * <ul>
+     *   <li>中文界面：找「起始」→ 中文规则文件匹配 ✓</li>
+     *   <li>英文界面：找「Start」→ 中文规则文件**匹配不上** ✗</li>
+     * </ul>
+     * 真机实测：英文界面下「90 规则-8位数字」被当成普通字典，
+     * 于是按行读只有 4 条配置行，副行显示「48 B · brute」没有条数。
+     *
+     * <p>规则文件的**内容**是数据，不随界面语言变 —— 所以识别也必须用
+     * 固定字面量，中英两套都认。与 {@link BuiltinDicts.Item#fileName()}
+     * 「磁盘标识不随语言变」是同一条原则。
+     */
     private static boolean detectRule(File f) {
         if (f.length() > 4096) return false;   // 规则文件都很小
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
@@ -351,8 +403,16 @@ public final class DictStore {
             String line;
             int n = 0;
             while ((line = r.readLine()) != null && n++ < 20) {
-                if (line.contains(L.s("起始", "Start")) || line.contains(L.s("末尾", "End"))
-                        || line.startsWith("start:") || line.startsWith("end:")) {
+                String t = line.trim();
+                if (t.startsWith("#")) continue;          // 注释不算
+                // 中文键（固定字面量，不随语言变）
+                if (t.startsWith("起始:") || t.startsWith("末尾:")
+                        || t.startsWith("前缀:") || t.startsWith("后缀:")) {
+                    return true;
+                }
+                // 英文键（同样固定）
+                if (t.startsWith("start:") || t.startsWith("end:")
+                        || t.startsWith("prefix:") || t.startsWith("suffix:")) {
                     return true;
                 }
             }
@@ -366,19 +426,19 @@ public final class DictStore {
      * 给字典列表显示"多少条"用：105 万条的字典要是用 readLines 数，
      * 一次性建 105 万个 String，手机上直接 OOM。
      */
+    /**
+     * 记录行数（跳过空行与 # 注释）——**只用于「文件有多大」**。
+     *
+     * <p>2026-12-05：本方法语义已收窄。它不再被用来当「N 条」显示 ——
+     * 界面上的「N 条」一律走 {@link #countDetail} 的 {@code validCount}。
+     * 保留它是因为「这个文件有多少行」本身是个合法的问题
+     * （统计弹窗的「记录行数」那一行用它）。
+     */
     public static int countLines(File f) {
         if (f == null || !f.isFile()) return 0;
-        int n = 0;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new FileInputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
-            String line;
-            while ((line = r.readLine()) != null) {
-                String t = line.replace("\uFEFF", "").trim();
-                if (!t.isEmpty() && !t.startsWith("#")) n++;
-            }
-        } catch (Exception ignored) {}
-        return n;
+        return countDetail(f).recordCount;
     }
+
 
     /** 编码检测结论。 */
     public static final class EncodingProbe {
@@ -526,7 +586,7 @@ public final class DictStore {
             lastLoadNote = f == null ? "null" : f.getName();
             return out;
         }
-        int limit = max <= 0 ? 200_000 : max;
+        int limit = max <= 0 ? EXPAND_LIMIT : max;
 
         /* 编码闸门（2026-12-05，P0）。
          *
@@ -655,23 +715,36 @@ public final class DictStore {
         return true;
     }
 
-    /** 统计行数（普通字典）或估算条数（规则字典） */
+    /**
+     * 可执行条数（2026-12-05 字典体系整改：口径统一）。
+     *
+     * <h3>语义变更（重要）</h3>
+     * <p>旧实现：规则字典返回**区间理论值**（`rule_8digit` → 100,000,000）。
+     * 那个数字被写进计划 {@code dictSize}，导致进度条永远停在 0.2%。
+     *
+     * <p>现在：一律返回 {@link DictCount#validCount} —— **实际能跑的条数**。
+     * 规则字典受 {@link #EXPAND_LIMIT} 约束，所以 `rule_8digit` 返回 200,000，
+     * 与 {@link #load} 真实产出条数完全一致。进度条因此能走到 100%。
+     *
+     * <p>需要「区间理论值」的调用方请用 {@link #countDetail}，
+     * 并**必须带标签说明**它是理论值。
+     */
     public static long count(File f) {
         if (f == null || !f.isFile()) return 0;
-        if (detectRule(f)) {
-            List<String> lines = readLines(f);
-            StringBuilder sb = new StringBuilder();
-            for (String l : lines) sb.append(l).append('\n');
-            DictRule r = DictRule.parse(sb.toString());
-            return r.estimateCount();
-        }
-        long n = 0;
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                new FileInputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
-            while (r.readLine() != null) n++;
-        } catch (Exception ignored) {}
-        return n;
+        return countDetail(f).validCount;
     }
+
+    /**
+     * 完整计数（五个数字，见 {@link DictCount}）。
+     *
+     * <p>这是所有计数的**唯一入口**：列表、计划、统计、进度条都从这里取，
+     * 不再各自数行 / 估区间 / 展开一遍。
+     */
+    public static DictCount countDetail(File f) {
+        if (f == null || !f.isFile()) return DictCount.empty(false);
+        return DictCount.of(f, detectRule(f));
+    }
+
 
     /**
      * 原子写一个文本文件：先写同目录 tmp，成功后 moveAtomic 替换。

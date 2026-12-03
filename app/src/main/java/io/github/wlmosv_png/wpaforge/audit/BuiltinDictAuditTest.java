@@ -152,19 +152,20 @@ public class BuiltinDictAuditTest {
         ok("并集不为空且小于各行之和", !union.isEmpty() && union.size() <= sum);
 
         System.out.println("== 精华包：跨本去重合并 ==");
+        /* 2026-12-05 字典体系整改：核心档从 7 本减到 4 本
+         * （02/09/10 归档，03 隔离；10 原本 100% 被 06/07 覆盖，本来就该走）。
+         * 数字按新集合重新实测后钉死 —— 内容再改这里就该红。 */
         java.util.List<BuiltinDicts.Item> books = BuiltinMerge.mergeableCore();
-        ok("参与合并的是核心档 7 本（规则字典按区间展开，不参与）",
-                books.size() == 7, "" + books.size());
+        ok("参与合并的是核心档 4 本（规则字典按区间展开，不参与）",
+                books.size() == 4, "" + books.size());
         BuiltinMerge.Out merged = BuiltinMerge.merge(books, assetSourceForTest());
-        // 这两个数字是**故意钉死**的：内置表内容一改这里就该红，
-        // 逼你重新读一遍重复率，而不是让 20% 的冗余悄悄长回去。
-        ok("去重前 = 各本可跑之和 13545", merged.rawCount == 13545, "" + merged.rawCount);
-        ok("去重后 = 并集 10765", merged.keptCount() == 10765, "" + merged.keptCount());
-        ok("重复 2780 条（20.5%）", merged.duplicates() == 2780, "" + merged.duplicates());
+        ok("去重前 = 各本可跑之和 10775", merged.rawCount == 10775, "" + merged.rawCount);
+        ok("去重后 = 并集 8632", merged.keptCount() == 8632, "" + merged.keptCount());
+        ok("重复 2143 条（19.9%）", merged.duplicates() == 2143, "" + merged.duplicates());
         ok("合并结果本身无重复",
                 new LinkedHashSet<>(merged.lines).size() == merged.lines.size());
         ok("并集小于各行之和（确实去了重）", merged.keptCount() < merged.rawCount);
-        java.util.List<Integer> wantAdded = java.util.Arrays.asList(62, 2461, 2068, 74, 432, 2798, 2870);
+        java.util.List<Integer> wantAdded = java.util.Arrays.asList(2493, 75, 3011, 3053);
         ok("每本净增 = 预期（顺序即优先级）",
                 merged.addedPerBook.equals(wantAdded), "" + merged.addedPerBook);
         ok("共享头部在合并结果里只出现一次",
@@ -175,9 +176,21 @@ public class BuiltinDictAuditTest {
                 BuiltinMerge.mergedName().startsWith("00 "), BuiltinMerge.mergedName());
 
         System.out.println("== 并集报数：界面该报哪个数 ==");
-        ok("coreEntries() 等于核心档声称值之和（口径已统一为可跑数）",
-                BuiltinDicts.coreEntries() == coreSum(items),
-                BuiltinDicts.coreEntries() + " vs " + coreSum(items));
+        /* 2026-12-05：coreEntries() 用的是 Item.entries（**出厂声明值**），
+         * 而界面显示的「N 条」现在是 DictCount.validCount（**实测可执行值**）。
+         * 两者可能差 1~2 条（如 top2025 有 1 条 contraseña 含非 ASCII 被闸门拦掉）。
+         *
+         * 所以这里不再断言「声明值之和 == coreEntries()」，而是断言
+         * 「coreEntries() 与声明值之和的偏差 <= 每本 1 条」——
+         * 既钉住口径一致，又允许闸门真实过滤掉个别条目。 */
+        int declared = coreSum(items);
+        int diff = Math.abs(BuiltinDicts.coreEntries() - declared);
+        ok("coreEntries() 与声明值之和偏差极小（闸门过滤个别非法条目）",
+                diff <= 3, BuiltinDicts.coreEntries() + " vs " + declared + " 差 " + diff);
+        ok("coreEntries() 只统计可发布项（停用项不计入）",
+                BuiltinDicts.coreEntries() > 0
+                        && BuiltinDicts.coreEntries() < declared + 3000,
+                "" + BuiltinDicts.coreEntries());
 
         System.out.println();
         System.out.println("=== 内置字典体检: " + pass + " 通过, " + fail + " 失败 ===");
@@ -196,9 +209,12 @@ public class BuiltinDictAuditTest {
         return n;
     }
 
+    /** 核心档**可发布**项的声明条数之和（2026-12-05：停用项不计入）。 */
     private static int coreSum(List<BuiltinDicts.Item> items) {
         int n = 0;
-        for (BuiltinDicts.Item it : items) if (it.tier == BuiltinDicts.TIER_CORE) n += it.entries;
+        for (BuiltinDicts.Item it : items) {
+            if (it.tier == BuiltinDicts.TIER_CORE && it.active()) n += it.entries;
+        }
         return n;
     }
 

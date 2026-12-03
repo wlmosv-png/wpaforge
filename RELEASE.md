@@ -1,29 +1,70 @@
-<!-- GitHub Release 正文。标题填：WPAForge 1.9.70 · 标题条间距修正 -->
-<!-- tag: v1.9.70   target: main -->
+<!-- GitHub Release 正文。标题填：WPAForge 1.9.79 · 字典体系整改 -->
+<!-- tag: v1.9.79   target: fix/dict-quality-delivery-20261205 -->
 
-# WPAForge 1.9.70 (166)
+# WPAForge 1.9.79 (175)
 
-> 上一版为 **v1.9.69 (165)**。本版只修正一处显示问题。
+> 本次不是增加字典数量，而是纠正错误的产品定义。
+> 审计发现三类问题同时存在：**内容层**（三本字典 63~83% 是英文词典却叫「弱口令」）、
+> **计数层**（同一本字典有 4 / 1 亿 / 20 万 三个数字）、
+> **状态层**（破解页说「未选择目标」而字典面板说「本目标: B210」）。
 
-## 修正内容
+## 一、字典产品决策
 
-- 顶部标题与状态栏之间的间距偏大，已调整为按标题字形顶部对齐。
-- 不同机型、不同字体大小下，该间距保持一致。
+**停用归档**（文件保留，移入回收站，可恢复）
 
-功能与判定逻辑未作改动。
+- `02 内置纯数字弱口令`：名为「纯数字」，实际 2147 条里只有 20 条是纯数字（0.9%），
+  1358 条是英文词典词；且存在 41 组「半截词与完整词同存」（`alexande` / `alexander`），
+  证明内容来自词典截断而非口令统计。
+- `10 WPA 起步 TOP 62`：62 条全部已被 `06` 与 `07` 覆盖，没有独立增量价值。
+- `09 中文高频口令`：派生桶 cap=30 只取头部，头部 30 条全是纯数字与谐音数字，
+  与「通用弱口令」桶高度重复。
 
----
+**隔离**（不发布、不作为核心展示，资产原地保留供审计）
 
-# English
+- `03 内置字母数字混合`：13255 条里 10440 条（78.8%）是纯小写英文词典词，
+  289 组截断词对，153 条 `aaaaa11111` 类机械矩阵。名称不成立。
 
-# WPAForge 1.9.70 (166)
+**改名保留**
 
-> Previous release was **v1.9.69 (165)**. This build fixes a single display issue.
+- `06 WPA 专用 TOP 4800` → `06 通用密码数据集`。来源 SecLists（MIT）可证，
+  但「WPA 专用」不成立 —— 其内容是通用密码，不是 WPA 专属统计。
 
-## Fix
+## 二、计数口径统一
 
-- The gap between the header title and the status bar was larger than intended;
-  the title is now aligned by its glyph top.
-- The spacing stays consistent across devices and font sizes.
+新增 `DictCount`，把一本字典的数字拆成五个明确定义：
+`recordCount` / `expandedCount` / `validCount` / `invalidCount` / `duplicateCount`。
 
-No functional or verdict logic changes.
+**界面显示「N 条」一律是 `validCount`。** 规则字典不再显示「4 条」或「1 亿条」，
+而是「约 20 万条」—— 与真实产出完全一致，进度条因此能走到 100%。
+
+## 三、目标状态单一来源
+
+新增 `TargetState`，区分 `NONE` / `REMEMBERED`（上次记忆，不代表当前有效）/
+`SELECTED` / `BOUND`（任务绑定）。启动时无条件恢复，标为 `REMEMBERED`，
+界面显示「上次: X（未确认）」—— 不再把历史值当成当前有效目标。
+
+## 四、文件身份与语言解耦
+
+派生文件名前缀改为**硬编码中文**，不再跟随界面语言。
+`groupKey()` 增加前缀归一化：中英新旧四种写法映射到同一个组，滚动清理因此能认出对方。
+新增 `migrateLegacyNames()`：历史英文名迁移到中文名，三条安全判据，迁移前先备份。
+
+## 五、定向派生
+
+- **预览与执行同源**：不再硬编码 `vendorName=null`（修复面板 70 条 vs 实际 82 条）。
+- **输入不再静默丢弃**：新增 `SeedFormResult`，列出每一项被拒的字段、原文与原因。
+- **删除派生预算滑块**：实测 120 / 600 / 2000 三档产出完全相同，滑块是空操作。
+
+## 六、版本与资产追溯
+
+- 新增 `build-version.properties`（版本号入库）。
+- 新增 `tools/gen-dict-manifest.py` → `assets/builtin/MANIFEST.json`。
+- 新增 `tools/check-changelog.py`：版本号与 CHANGELOG 段必须对应。
+
+## 回滚
+
+```sh
+git checkout v1.9.79   # 或退回上一个 tag
+```
+
+字典资产不随版本回滚删除：停用项在回收站，隔离项原地未动。

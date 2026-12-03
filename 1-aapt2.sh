@@ -17,8 +17,23 @@ P="$(cd "$(dirname "$0")" && pwd)"
 AR="${WP_AAPT2_DIR:-/data/local/tmp/eta/aapt2run}"
 AJ="${WP_ANDROID_JAR:-/storage/emulated/0/Download/TGAutoSign-build/tools/libs/android.jar}"
 
-VER_CODE="${WP_VERSION_CODE:-166}"
-VER_NAME="${WP_VERSION_NAME:-1.9.70}"
+# 版本号来源（2026-12-05）：优先环境变量（临时构建），
+# 其次 build-version.properties（入库的唯一真相），最后才用兜底值。
+# 兜底值**故意写得刺眼**：如果两个来源都读不到，构建出来的版本号一眼就能看出不对。
+VFILE="$P/build-version.properties"
+if [ -z "${WP_VERSION_CODE:-}" ] && [ -f "$VFILE" ]; then
+  WP_VERSION_CODE=$(sed -n 's/^version\.code=//p' "$VFILE" | head -1 | tr -d ' \r')
+fi
+if [ -z "${WP_VERSION_NAME:-}" ] && [ -f "$VFILE" ]; then
+  WP_VERSION_NAME=$(sed -n 's/^version\.name=//p' "$VFILE" | head -1 | tr -d ' \r')
+fi
+VER_CODE="${WP_VERSION_CODE:-0}"
+VER_NAME="${WP_VERSION_NAME:-0.0.0-UNKNOWN}"
+
+if [ "$VER_CODE" = "0" ] || [ "$VER_NAME" = "0.0.0-UNKNOWN" ]; then
+  echo "错误: 读不到版本号（$VFILE 缺失或格式不对，环境变量也没给）" >&2
+  exit 1
+fi
 
 OUT="$P/build/out"
 

@@ -37,6 +37,26 @@ public final class DerivedDicts {
             "内置生成器", "00 内置生成器",
     };
 
+    /** 定向派生文件名的**固定中文前缀** —— 磁盘标识，不随语言变。 */
+    private static final String PREFIX_DERIVED_ZH = "定向派生 · ";
+
+    /**
+     * 前缀别名表：把**所有历史 / 双语写法**映射到同一个归一化组名。
+     *
+     * <p>键是小写后的前缀（英文前缀本身大小写敏感，但历史文件可能大小写不一），
+     * 值是归一化标记。{@link #groupKey} 用它对同目标的文件归组，
+     * 这样中文名与英文名的同一份内容**会被认成同一组**，
+     * {@link #sameGroup} 才能把它们互相识别为「旧产物」并清理。
+     */
+    private static final String[][] PREFIX_ALIASES = {
+            // 定向派生：中文现行名 + 英文旧名 + 更早的 SSID 派生名
+            {"定向派生 · ", "DERIVED"},
+            {"targeted · ", "DERIVED"},
+            {"ssid 派生 · ", "DERIVED"},
+            {"ssid-derived ", "DERIVED"},
+            {"ssid 派生", "DERIVED"},
+    };
+
     /** 英文名前缀 */
     private static final String[] PREFIX_EN = {
             "SSID-derived ", "Targeted · ",
@@ -56,9 +76,26 @@ public final class DerivedDicts {
         return L.s("内置生成器", "Built-in generator");
     }
 
-    /** 定向派生的文件名：目标 [+ 线索指纹] */
+    /**
+     * 定向派生的文件名：目标 [+ 线索指纹]。
+     *
+     * <h3>为什么前缀**硬编码中文**（2026-12-05 文件身份整改）</h3>
+     * 旧实现用 {@code L.s("定向派生 · ", "Targeted · ")} —— 文件名随界面语言变。
+     * 于是用户在中文环境派生一次、切英文再派生一次，目录里就多一份：
+     * <pre>
+     *   定向派生 · B214 · d710dbcf.txt
+     *   Targeted · B214 · d710dbcf.txt      ← 内容逐字节相同
+     * </pre>
+     * 而 {@link #groupKey} 只按「 · 」切指纹、前缀原样保留，
+     * 两份的 groupKey 不同 → {@link #sameGroup} 认不出对方 → 两份都留着。
+     * 真机实测已留下这对文件，回收站里一个都没有（清理从未触发）。
+     *
+     * <p><b>磁盘上的文件名是数据标识，不该随界面语言变</b> ——
+     * 这条原则 {@link BuiltinDicts.Item#fileName()} 早就守住了，
+     * 这里漏了。现在补上：文件名恒用中文，显示名才跟随语言。
+     */
     public static String targetedName(String ssid, String fingerprint) {
-        String base = L.s("定向派生 · ", "Targeted · ") + ssid;
+        String base = PREFIX_DERIVED_ZH + ssid;
         return (fingerprint == null || fingerprint.isEmpty()
                 || "none".equals(fingerprint)) ? base : base + " · " + fingerprint;
     }
@@ -97,12 +134,31 @@ public final class DerivedDicts {
     public static String groupKey(String name) {
         String s = stripExt(name).trim();
         if (isGeneratorName(s)) return GROUP_GENERATOR;
+
+        /* 先把前缀归一化（2026-12-05 文件身份整改）。
+         *
+         * 旧实现直接返回「去掉指纹后的原串」，于是：
+         *   groupKey("定向派生 · B214 · d710dbcf") = "定向派生 · B214"
+         *   groupKey("Targeted · B214 · d710dbcf") = "Targeted · B214"
+         * 两者不等 → sameGroup() 认不出对方 → 中英两份并存（真机已复现）。
+         *
+         * 现在前缀先映射到 DERIVED 标记，再拼目标名：
+         *   两者都得到 "DERIVED|B214"
+         */
+        String body = s;
         int at = s.lastIndexOf(" · ");
         if (at > 0) {
             String tail = s.substring(at + 3).trim();
-            if (tail.matches(FINGERPRINT)) return s.substring(0, at);
+            if (tail.matches(FINGERPRINT)) body = s.substring(0, at);
         }
-        return s;
+        String low = body.toLowerCase(java.util.Locale.ROOT);
+        for (String[] row : PREFIX_ALIASES) {
+            if (low.startsWith(row[0])) {
+                String rest = body.substring(row[0].length()).trim();
+                return row[1] + "|" + rest;
+            }
+        }
+        return body;
     }
 
     /** 姓名取值器：让本类不绑定 DictStore.Entry 的具体类型，方便单测 */

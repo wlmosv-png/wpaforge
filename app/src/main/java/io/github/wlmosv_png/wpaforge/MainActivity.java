@@ -291,7 +291,6 @@ public class MainActivity extends Activity {
 /** 明文备份清理行（只在备份存在时创建）。 */
     private Button plainBakBtn;
     /** 设置页「破解设置」组里的派生预算行（文字随当前值刷新） */
-    private Button budgetBtn;
     private Button languageBtn;
     private ScrollView mainScroll;
     private TextView connectModeView;
@@ -545,6 +544,18 @@ public class MainActivity extends Activity {
     private RootProber rootProber;
     private volatile boolean rootProberRunning = false;
     private NetRecord targetNet;
+    /**
+     * 目标状态（2026-12-05 破解页整改）—— **唯一来源**。
+     *
+     * <p>{@link #targetNet} 保留为「当前选择的目标」缓存，但它不再是权威：
+     * 任何需要「当前目标是什么」的地方都必须读 {@link #targetState}，
+     * 因为只有它区分「上次记忆」「本次选择」「任务绑定」三种语义。
+     *
+     * <p>这是审计 P0-D1 的根治：以前破解页读 {@code targetNet}（null），
+     * 字典面板读 {@code Prefs.targetLabel}（B210），同屏两个答案。
+     */
+    private io.github.wlmosv_png.wpaforge.audit.TargetState targetState =
+            io.github.wlmosv_png.wpaforge.audit.TargetState.none();
     /** 设置页两个连接开关（状态直接写在按钮文案上） */
     private Button connPinBtn, connRotBtn;
     private Button wpsPauseBtn, wpsPauseSecBtn;
@@ -8580,8 +8591,19 @@ public class MainActivity extends Activity {
                     : new io.github.wlmosv_png.wpaforge.core.NetRecord("sample",
                             "00:00:00:00:00:00", -60, 2432,
                             io.github.wlmosv_png.wpaforge.core.NetRecord.Security.WPA2, false, "");
+            /* 预览必须与执行**同源**（2026-12-05，P0-A1）。
+             *
+             * 旧实现硬编码 vendorName=null，而真实派生传 OuiLookup.vendor() ——
+             * 实测面板显示 70 条、实际派生 82 条（少算 12 条厂商词元）。
+             * 现在传真实厂商，两处调同一个 build()、同一组参数。
+             *
+             * t 也可能是占位目标（未选目标时）—— 那时 vendor 为 null 是正确的，
+             * 因为占位 BSSID 00:00:00:00:00:00 本来查不到厂商。 */
+            final String vendor = targetNet != null
+                    ? io.github.wlmosv_png.wpaforge.scan.OuiLookup.vendor(this, targetNet.bssid)
+                    : null;
             seedCount = io.github.wlmosv_png.wpaforge.audit.TargetDictBuilder.build(
-                    t, budget, null, cur,
+                    t, budget, vendor, cur,
                     io.github.wlmosv_png.wpaforge.audit.CnHot.load(this)).candidates.size();
         } catch (Throwable ignored) {}
         final int generic = genericDictSize();
@@ -8594,8 +8616,7 @@ public class MainActivity extends Activity {
         d.addHint(L.s("当前: ", "Now: ") + sourceLabel(currentDictSource)
                 + (dictCount() > 0 ? " · " + dictCount() + L.s(" 条", " entries") : "")
                 + "\n" + L.s("本目标: ", "This target: ")
-                + (Prefs.targetLabel(this).isEmpty() ? L.s("未选择网络", "no network picked")
-                        : Prefs.targetLabel(this))
+                + targetDisplayForPanel()
                 + (tried.size() > 0
                         ? L.s(" · 已试过 " + tried.size() + " 条（会自动跳过）",
                               " \u00b7 " + tried.size() + " already tried (auto-skipped)")
@@ -8614,11 +8635,15 @@ public class MainActivity extends Activity {
 
         d.addIconItem(DictIcons.Kind.TARGET,
                 L.s("按目标派生（推荐）", "Derive from target (recommended)"),
-                (cur.isEmpty()
-                        ? L.s("还没填线索，只会出通用词表", "No hints \u2014 generic list only")
-                        : L.s("线索 + 通用弱口令现场生成", "Hints + common weak lists, built on the fly"))
-                        + " · " + seedCount + L.s(" 条 · 约 ", " entries \u00b7 ~")
-                        + Prefs.estimate(this, seedCount),
+                (targetNet == null
+                        ? L.s("先选一个目标网络", "Pick a target network first")
+                        : (cur.isEmpty()
+                                ? L.s("还没填线索，只会出通用词表",
+                                        "No hints \u2014 generic list only")
+                                : L.s("线索 + 通用弱口令现场生成",
+                                        "Hints + common weak lists, built on the fly"))
+                                + " · " + seedCount + L.s(" 条 · 约 ", " entries \u00b7 ~")
+                                + Prefs.estimate(this, seedCount)),
                 SRC_PROFILE.equals(currentDictSource),
                 dd -> deriveFromTarget());
 
@@ -8897,8 +8922,8 @@ public class MainActivity extends Activity {
 
         // 在编辑哪个网写在**底部**小字里：它是必要信息（否则不知道改的是谁的档案），
         // 但不该抢顶部的位置 —— 用户明确说过不希望在标题那行看到 wifi 名字。
-        if (!Prefs.targetLabel(this).isEmpty()) {
-            d.addHint(L.s("正在编辑: ", "Editing: ") + Prefs.targetLabel(this));
+        if (!targetDisplayForPanel().isEmpty()) {
+            d.addHint(L.s("正在编辑: ", "Editing: ") + targetDisplayForPanel());
         }
 
         d.setNegative(L.s("清空本目标", "Clear this target"), dd -> {
@@ -8932,8 +8957,24 @@ public class MainActivity extends Activity {
                         "Hints not saved. Fix the birthday, or leave it empty."));
                 return;
             }
-            io.github.wlmosv_png.wpaforge.audit.SeedModel m =
+            final io.github.wlmosv_png.wpaforge.audit.SeedFormResult form =
                     readSeedForm(phone, names, bday, house, landline, oldPw, custom, ssidOn[0]);
+            final io.github.wlmosv_png.wpaforge.audit.SeedModel m = form.model;
+            /* 拒绝项必须让用户看见（2026-12-05 定向派生整改）。
+             *
+             * 旧实现忽略 addPhone/addName/addCustom 的返回值 ——
+             * 4 个手机号里 3 个格式不对时，界面毫无提示，
+             * 用户会以为系统已按 4 个号派生。
+             *
+             * 现在**先报拒绝**再继续保存：他有权知道哪些没被采纳。 */
+            if (form.hasRejected()) {
+                appendStream(L.s("有 " + form.rejectedCount() + " 项输入无法识别，已忽略：",
+                        form.rejectedCount() + " input(s) could not be parsed and were ignored:"));
+                for (io.github.wlmosv_png.wpaforge.audit.SeedFormResult.Rejected r
+                        : form.rejected) {
+                    appendStream("  · " + r.line());
+                }
+            }
             final String k = key == null || key.isEmpty() ? currentTargetKey() : key;
             /* 保存结果必须如实上报（P0-1）。
              *
@@ -9055,29 +9096,67 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 把表单读成一个 SeedModel（保存与"设为模板"共用一份读法，避免两处不一致） */
-    private static io.github.wlmosv_png.wpaforge.audit.SeedModel readSeedForm(
+    /**
+     * 把表单读成 {@link io.github.wlmosv_png.wpaforge.audit.SeedFormResult}
+     * （2026-12-05 定向派生整改：**收集拒绝项，不再静默丢弃**）。
+     *
+     * <p>旧实现逐个调 {@code addPhone/addName/addCustom} 却忽略返回值 ——
+     * 用户填 4 个手机号其中 3 个格式不对时，界面毫无提示，
+     * 他会以为系统已经按 4 个号派生了。
+     *
+     * <p>现在每一项被拒都带上「字段 + 原文 + 原因」，由调用方弹窗列出。
+     */
+    private static io.github.wlmosv_png.wpaforge.audit.SeedFormResult readSeedForm(
             android.widget.EditText phone, android.widget.EditText names,
             android.widget.EditText bday, android.widget.EditText house,
             android.widget.EditText landline, android.widget.EditText oldPw,
             android.widget.EditText custom, boolean useSsid) {
         io.github.wlmosv_png.wpaforge.audit.SeedModel m =
                 new io.github.wlmosv_png.wpaforge.audit.SeedModel();
+        java.util.List<io.github.wlmosv_png.wpaforge.audit.SeedFormResult.Rejected> rej =
+                new java.util.ArrayList<>();
+
         for (String p : splitComma(phone.getText().toString())) {
-            io.github.wlmosv_png.wpaforge.audit.SeedModel.addPhone(m, p);
+            if (!io.github.wlmosv_png.wpaforge.audit.SeedModel.addPhone(m, p)) {
+                /* 区分「重复」与「格式不对」—— 两者都是拒绝，但原因不同，
+                 * 用户看到「已填过」和「格式不对」的反应完全不一样。 */
+                String digits = io.github.wlmosv_png.wpaforge.audit.SeedModel
+                        .digits(p);
+                boolean dup = m.phones.contains(digits);
+                rej.add(new io.github.wlmosv_png.wpaforge.audit.SeedFormResult.Rejected(
+                        "手机号", "Phone", p,
+                        dup ? "与已填的重复，已忽略" : "需 11 位大陆手机号（纯数字、以 1 开头）",
+                        dup ? "duplicate of an entry already added" :
+                                "needs an 11-digit mainland number (digits only, starting with 1)"));
+            }
         }
         for (String n : splitComma(names.getText().toString())) {
-            io.github.wlmosv_png.wpaforge.audit.SeedModel.addName(m, n);
+            if (!io.github.wlmosv_png.wpaforge.audit.SeedModel.addName(m, n)) {
+                boolean dup = m.names.contains(n.toLowerCase(java.util.Locale.ROOT)
+                        .replaceAll("[^a-z]", ""));
+                rej.add(new io.github.wlmosv_png.wpaforge.audit.SeedFormResult.Rejected(
+                        "姓名拼音", "Pinyin name", n,
+                        dup ? "与已填的重复，已忽略" : "只接受拼音字母（不支持中文，2~24 位）",
+                        dup ? "duplicate of an entry already added" :
+                                "letters only (Chinese not supported, 2-24 chars)"));
+            }
         }
         m.birthday = bday.getText().toString().trim();
         m.houseNo = house.getText().toString().trim();
         m.landline = landline.getText().toString().trim();
         m.oldPassword = oldPw.getText().toString().trim();
         for (String c : splitComma(custom.getText().toString())) {
-            io.github.wlmosv_png.wpaforge.audit.SeedModel.addCustom(m, c);
+            if (!io.github.wlmosv_png.wpaforge.audit.SeedModel.addCustom(m, c)) {
+                boolean dup = m.customs.contains(c.trim());
+                rej.add(new io.github.wlmosv_png.wpaforge.audit.SeedFormResult.Rejected(
+                        "自由词", "Free word", c,
+                        dup ? "与已填的重复，已忽略" : "最多 8 条，每条不超过 32 字符",
+                        dup ? "duplicate of an entry already added" :
+                                "max 8 entries, each at most 32 characters"));
+            }
         }
         m.useSsid = useSsid;
-        return m;
+        return new io.github.wlmosv_png.wpaforge.audit.SeedFormResult(m, rej);
     }
 
     private static String ssidToggleLabel(boolean on) {
@@ -9685,7 +9764,8 @@ public class MainActivity extends Activity {
             // 服务端 loadPlanForRun 的目标一致性检查都自然对齐，不靠用户手动再选。
             if (plan.targetBssid != null && !plan.targetBssid.isEmpty()) {
                 targetNet = plan.toNetRecord();
-                Prefs.setTarget(this, targetNet.bssid, targetNet.ssid);
+                targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                        .bindTask(this, targetNet);
                 updateTargetLabel();
                 refreshSkippedForCurrentDict();
             }
@@ -10028,7 +10108,8 @@ public class MainActivity extends Activity {
                 .setTitle(L.s("选择要派生的目标", "Pick a target to derive from"))
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     targetNet = arr[which];
-                    Prefs.setTarget(this, targetNet.bssid, targetNet.ssid);
+                    targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                            .select(this, targetNet);
                     updateTargetLabel();
                     refreshSkippedForCurrentDict();
                     deriveFromTarget(toAudit);
@@ -12412,13 +12493,35 @@ public class MainActivity extends Activity {
      * 本方法是幂等的，可以在绑定服务、队列变化、回前台、切回本页时重复调用。
      */
     private void restoreSelectionFromAuthority() {
+        /* ⓪ 先从持久化恢复「上次记忆的目标」（2026-12-05，P0-D1）。
+         *
+         * 这一步**不依赖任何活动任务** —— 旧实现只在 activeTaskForDisplay()
+         * 非空时才恢复，于是「用户上次选过目标、但当前没在跑」的常见场景下
+         * targetNet 恒为 null，破解页显示「未选择目标」，
+         * 而字典面板读 Prefs 显示「本目标: B210」，同屏两个答案。
+         *
+         * 现在无条件恢复，但恢复出来的状态是 REMEMBERED（不是 SELECTED），
+         * 界面会显示「上次: X（未确认）」—— 诚实标注它只是历史。 */
+        if (targetState == null || targetState.validity
+                == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.NONE) {
+            io.github.wlmosv_png.wpaforge.audit.TargetState remembered =
+                    io.github.wlmosv_png.wpaforge.audit.TargetState.load(this);
+            if (remembered.validity
+                    != io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.NONE) {
+                targetState = remembered;
+                if (targetNet == null && remembered.net != null) targetNet = remembered.net;
+                updateTargetLabel();
+            }
+        }
+
         // ① 目标
         if (targetNet == null || targetNet.ssid == null || targetNet.ssid.isEmpty()) {
             TaskQueue.Task t = activeTaskForDisplay();
             if (t != null && t.ssid != null && !t.ssid.isEmpty()) {
                 try {
                     targetNet = t.toNetRecord();
-                    Prefs.setTarget(this, targetNet.bssid, targetNet.ssid);
+                    targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                            .bindTask(this, targetNet);
                     updateTargetLabel();
                     refreshSkippedForCurrentDict();
                 } catch (Throwable ignored) {}
@@ -13695,9 +13798,49 @@ public class MainActivity extends Activity {
      * <p>数据来源与改版前**完全相同**（{@code targetNet} 的既有字段），
      * 只是分别写进两个 View。
      */
+    /**
+     * 字典面板 / 线索面板显示「本目标」的唯一来源（2026-12-05，P0-D1）。
+     *
+     * <p>与破解页的 {@link #updateTargetLabel()} 读**同一个** {@link #targetState}。
+     * 以前这里读 {@code Prefs.targetLabel}，破解页读 {@code targetNet}，
+     * 两个源必然漂移 —— 真机实测出现过「未选择目标」与「本目标: B210」同屏。
+     *
+     * <p>返回空串表示「没有目标」；调用方据此显示「未选择网络」。
+     */
+    private String targetDisplayForPanel() {
+        final io.github.wlmosv_png.wpaforge.audit.TargetState ts = targetState;
+        if (ts == null || ts.validity
+                == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.NONE) {
+            return "";
+        }
+        /* 面板前面已经写了「本目标: 」，这里只给名字部分。
+         * 不能直接返回 displayName() —— REMEMBERED 时它会带「上次: 」前缀，
+         * 拼出来是「本目标: 上次: B210」，读着别扭。 */
+        if (ts.validity
+                == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.REMEMBERED) {
+            return ts.label.isEmpty()
+                    ? L.s("上次的目标（未确认）", "last target (unconfirmed)")
+                    : L.s(ts.label + "（上次用过，未确认）",
+                            ts.label + " (last used, unconfirmed)");
+        }
+        return ts.displayName();
+    }
+
     private void updateTargetLabel() {
         if (connectTargetView == null) return;
-        if (targetNet == null) {
+        /* 读 targetState，不读 targetNet（2026-12-05，P0-D1 根治）。
+         *
+         * 三种语义必须分开显示，不能一律「未选择目标」：
+         *   NONE       → 未选择
+         *   REMEMBERED → 上次: X（未确认）   ← 历史，不是当前有效目标
+         *   SELECTED/BOUND → 真实显示名
+         *
+         * 以前这里只看 targetNet（进程重启后恒 null），
+         * 于是「上次用过 B210」被显示成「未选择目标」，
+         * 而字典面板读 Prefs 显示 B210 —— 同屏两个答案。 */
+        final io.github.wlmosv_png.wpaforge.audit.TargetState ts = targetState;
+        if (ts == null || ts.validity == io.github.wlmosv_png.wpaforge.audit
+                .TargetState.Validity.NONE) {
             connectTargetView.setText(L.s("未选择目标 —— 点这里选择",
                     "No target — tap to select"));
             connectTargetView.setTextColor(TEXT_DIM);
@@ -13705,17 +13848,33 @@ public class MainActivity extends Activity {
             if (netMetaView != null) {
                 netMetaView.setText(L.s("信号 · 信道 · 频段", "signal · channel · band"));
             }
+        } else if (ts.net == null) {
+            /* REMEMBERED 但拿不到完整 NetRecord（老版本只存了 key+label）。
+             * 只能显示「上次是 X（未确认）」，**不能**当目标用 ——
+             * 所以安全类型胶囊隐藏、信号行留空提示。 */
+            connectTargetView.setText(ts.displayName());
+            connectTargetView.setTextColor(TEXT_DIM);
+            if (netSecChip != null) netSecChip.setVisibility(View.GONE);
+            if (netMetaView != null) {
+                netMetaView.setText(L.s("点这里重新选择目标",
+                        "Tap to pick the target again"));
+            }
         } else {
-            connectTargetView.setText(targetNet.displayName());
-            connectTargetView.setTextColor(TEXT);
+            final NetRecord tn = ts.net;
+            connectTargetView.setText(ts.validity == io.github.wlmosv_png.wpaforge.audit
+                    .TargetState.Validity.REMEMBERED
+                    ? ts.displayName() : tn.displayName());
+            connectTargetView.setTextColor(
+                    ts.validity == io.github.wlmosv_png.wpaforge.audit
+                            .TargetState.Validity.REMEMBERED ? TEXT_DIM : TEXT);
             if (netSecChip != null) {
-                netSecChip.setText(securityLabel(targetNet.security));
+                netSecChip.setText(securityLabel(tn.security));
                 netSecChip.setVisibility(View.VISIBLE);
             }
             if (netMetaView != null) {
-                netMetaView.setText(targetNet.rssi + " dBm"
-                        + "   ·   ch" + targetNet.channel
-                        + "   ·   " + (targetNet.is5Ghz ? "5 GHz" : "2.4 GHz"));
+                netMetaView.setText(tn.rssi + " dBm"
+                        + "   ·   ch" + tn.channel
+                        + "   ·   " + (tn.is5Ghz ? "5 GHz" : "2.4 GHz"));
             }
         }
         updateEmptyHint();
@@ -13749,7 +13908,8 @@ public class MainActivity extends Activity {
             final int idx = i;
             td.addItem(labels.get(i), dd -> {
                 targetNet = arr[idx];
-                Prefs.setTarget(this, targetNet.bssid, targetNet.ssid);
+                targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                        .select(this, targetNet);
                 updateTargetLabel();
                 refreshSkippedForCurrentDict();
             });
@@ -15426,12 +15586,14 @@ public class MainActivity extends Activity {
         pageSettings.addView(sectionLabel(L.s("破解设置", "Crack settings")));
         LinearLayout crackCard = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD);
 
-        // 派生预算：此前 Prefs 里这个键有默认值、有落盘、有生产取用点，
-        // javadoc 还写着「界面可调」—— 但**全工程没有任何地方写它**，
-        // 用户改不了，只能靠改代码。2026-11-10 专项审计发现，这里把入口接上。
-        budgetBtn = rowActionPlain("");
-        budgetBtn.setOnClickListener(v -> showBudgetPicker());
-        crackCard.addView(arrowRow(budgetBtn));
+        /* 派生预算入口已于 2026-12-05 移除（方案 B）。
+         *
+         * 审计实测：完整画像在 120 / 600 / 2000 三档下产出完全相同（都是 117 条），
+         * 因为各桶 cap 之和 118 已小于最小档位。滑块对绝大多数用户是空操作，
+         * 却按它算耗时预估 —— 让用户以为调大能多跑。
+         *
+         * 现在候选量由「用户填了几个字段」决定，内部只有安全阀
+         * Prefs.DERIVE_CAP，不再暴露给用户。 */
 
         TextView crackHint = new TextView(this);
         crackHint.setText(L.s(
@@ -15453,7 +15615,6 @@ public class MainActivity extends Activity {
         crackCard.addView(groupDivider(8));
         crackCard.addView(crackHint, topGap(8));
         pageSettings.addView(crackCard);
-        refreshBudgetRow();
 
         // ---------------- 工具 ----------------
         pageSettings.addView(sectionLabel(L.s("工具", "Tools")));
@@ -15778,56 +15939,6 @@ public class MainActivity extends Activity {
         d.show();
     }
 
-    /** 派生预算行的文字（打开设置页、改完值都走这里）。 */
-    private void refreshBudgetRow() {
-        if (budgetBtn == null) return;
-        final int b = Prefs.deriveBudget(this);
-        budgetBtn.setText(L.f("派生预算 · %d 条（约 %s）",
-                "Derivation budget · %d entries (~%s)", b, Prefs.estimate(this, b)));
-    }
-
-    /**
-     * 派生预算选择器。
-     *
-     * <p>为什么值得给一行：预算**同时**决定「派生能出多少候选」和「这一轮要跑多久」，
-     * 而它在此前只能靠改代码。给档位而不是连续滑块 —— 单条成本以秒计，
-     * 微调没有意义；用户需要的是**看见代价**，所以每个档位都带本机实测估时。
-     */
-    private void showBudgetPicker() {
-        final int cur = Prefs.deriveBudget(this);
-        NetDialog d = new NetDialog(this, L.s("派生预算", "Derivation budget"),
-                L.s("决定「按目标派生」最多生成多少条候选。\n"
-                        + "调大 = 更全，但这一轮耗时同比变长（下面的估时按本机实测速度算）。\n\n"
-                        + "默认 120 条：本机真实命中绝大多数落在前 50 条，120 已是两倍余量。",
-                        "Caps how many candidates target derivation may produce.\n"
-                                + "Bigger = more thorough, but the run takes proportionally longer "
-                                + "(estimates use your own measured speed).\n\n"
-                                + "Default 120: nearly all real hits landed in the first 50."));
-        for (final int v : Prefs.BUDGET_CHOICES) {
-            String label = (v == cur ? "\u2713 " : "")
-                    + L.f("%d 条 · 约 %s", "%d entries · ~%s", v, Prefs.estimate(this, v));
-            d.addItem(label, dd -> applyBudget(v));
-        }
-        if (cur != Prefs.DEFAULT_BUDGET) {
-            d.addItem(L.f("恢复默认（%d 条 · 约 %s）", "Reset to default (%d · ~%s)",
-                            Prefs.DEFAULT_BUDGET, Prefs.estimate(this, Prefs.DEFAULT_BUDGET)),
-                    dd -> applyBudget(Prefs.DEFAULT_BUDGET));
-        }
-        d.setNegative(L.s("关闭", "Close"), null);
-        d.show();
-    }
-
-    /** 落盘派生预算并给出回执。生效时机写在提示里，不静默改变正在跑的任务。 */
-    private void applyBudget(int v) {
-        final int nv = Prefs.clampBudget(v);
-        Prefs.setDeriveBudget(this, nv);
-        refreshBudgetRow();
-        Toast.makeText(this,
-                L.f("派生预算已设为 %d 条（下一个任务生效）",
-                        "Derivation budget set to %d (next task)", nv),
-                Toast.LENGTH_SHORT).show();
-    }
-
     /**
      * 恢复默认设置。
      *
@@ -15871,7 +15982,6 @@ public class MainActivity extends Activity {
             try { io.github.wlmosv_png.wpaforge.audit.DictStore.clearDir(this); }
             catch (Throwable ignored) {}
             refreshConnOptions();
-            refreshBudgetRow();
             refreshLanguageRow();
             /* 2026-12-05：语言可能已被重置（resetToAuto），必须整页重建。
              *

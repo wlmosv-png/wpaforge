@@ -191,6 +191,14 @@ public class MainActivity extends Activity {
      * ui.post）。没有它，最终生效的字典取决于线程完成顺序，而不是用户最后一次操作。
      */
     private long dictEpoch = 0;
+    /**
+     * 派生进行中标志（2026-12-04）。
+     *
+     * <p>旧实现没有这个守卫：连点两次「按目标派生」会起两条线程，
+     * 各自 purgeSameGroup + 截断写同一路径 → 落盘文件可能比界面显示的条数短，
+     * 且后完成的旧请求会覆盖新请求（"最后完成者胜"而非"最后点击者胜"）。
+     */
+    private boolean deriving = false;
     /** 上次的结果记录在盘上但解不开（要和"没跑过"分开说）。 */
     private boolean verdictLoadFailed = false;
     /** 运行中痕迹提示块（③ 卡内）。 */
@@ -8981,7 +8989,21 @@ public class MainActivity extends Activity {
                 seeds.isEmpty() ? null
                         : L.f("线索: %d 项（%s）", "Hints: %d item(s) (%s)",
                               seeds.count(), seeds.masked()));
+        /* 并发守卫（2026-12-04）：连点两次会并发写同一个文件。
+         * 旧实现每次点击都新起线程，两条线程各自 purgeSameGroup + 截断写同一路径，
+         * 落盘文件可能比 currentDict.size() 短，界面显示 N 条、实际只跑到 <N 条。 */
+        if (deriving) {
+            Toast.makeText(this, L.s("正在派生，请稍候", "Already deriving, please wait"),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        deriving = true;
+        final long epochAtStart = dictEpoch;
         new Thread(() -> {
+          /* 线程必须自己兜异常（2026-12-04）：
+           * 旧实现整段 lambda 无 try/catch，任何 Throwable（OOM / 文件名过长 /
+           * 磁盘异常）会让线程静默死亡，UI 停在"正在生成"，用户反复点击。 */
+          try {
             final io.github.wlmosv_png.wpaforge.audit.TargetDictBuilder.Result r =
                     io.github.wlmosv_png.wpaforge.audit.TargetDictBuilder.build(targetNet,
                             Prefs.deriveBudget(this),
@@ -9003,9 +9025,75 @@ public class MainActivity extends Activity {
             // 名字规则一旦两处各写一遍，滚动清理就会认不出旧文件
             final String nm = io.github.wlmosv_png.wpaforge.audit.DerivedDicts
                     .targetedName(ssid, seeds.isEmpty() ? "" : seeds.fingerprint());
+
+            /* 空结果**不得替换当前字典**（2026-12-04，P0）。
+             *
+             * 旧实现：fresh 为空也照常 applyDict(fresh, nm, "", SRC_PROFILE)，
+             * 而 applyDict 对空列表走 clearDictionary() + DictSnapshotStore.clear()
+             * —— 用户点一次「按目标派生」，界面报 OK，同时把原来那本可用字典
+             * 连同持久化快照一起抹掉，紧接着「开始」被「字典为空」拦住。
+             *
+             * 真实触发场景：同一目标第二次点派生（候选指纹不变 → 全在 triedSet
+             * 里 → 跳过 N 条 → fresh=0）。
+             *
+             * 同文件的 deriveForSsid（材料 SSID 派生）早就有这个守卫，
+             * 两个派生入口行为相反 —— 现在统一。 */
+            if (fresh.isEmpty()) {
+                final int rawN = r.candidates.size();
+                final int skipN0 = skipped;
+                final String exp0 = r.explanation;
+                ui.post(() -> {
+                    deriving = false;
+                    dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN,
+                            L.s("派生结果为空，当前字典保持不变",
+                                    "Derivation produced nothing; dictionary unchanged"),
+                            L.f("预算 %d · 原始 %d 条 · 其中 %d 条本目标已试过",
+                                    "budget %d \u00b7 %d raw \u00b7 %d already tried",
+                                    Prefs.deriveBudget(this), rawN, skipN0)
+                                    + (exp0.isEmpty() ? "" : "\n" + exp0));
+                    Toast.makeText(this, L.s("派生结果为空，字典保持不变",
+                            "Nothing derived; dictionary unchanged"),
+                            Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+
             final String path = saveDictToFile(fresh, nm);
             final int skipN = skipped;
+
+            /* 落盘失败**不得**进入「有字典」状态（2026-12-04，P0）。
+             *
+             * saveDictToFile 有 4 条 return ""：空列表 / dir==null /
+             * mkdirs 失败 / 写异常。旧实现调用方一个都不检查，
+             * 于是得到「界面有字典、磁盘无文件」的合法状态；
+             * 随后 startConnect 的 persistGeneratedDict 会拿
+             * 「内置生成器.txt」这个固定名把派生候选写盘（名字全错），
+             * 再下一次点内置生成器直接覆盖它。 */
+            if (path == null || path.isEmpty()) {
+                ui.post(() -> {
+                    deriving = false;
+                    dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.FAIL,
+                            L.s("派生结果无法写入字典目录，当前字典保持不变",
+                                    "Derived candidates could not be written; dictionary unchanged"),
+                            L.s("请检查字典目录是否可写、剩余空间是否足够。",
+                                    "Check that the dictionary directory is writable "
+                                            + "and has free space."));
+                    Toast.makeText(this, L.s("写入失败，字典保持不变",
+                            "Write failed; dictionary unchanged"), Toast.LENGTH_LONG).show();
+                });
+                return;
+            }
+
             ui.post(() -> {
+                deriving = false;
+                // 期间用户可能已经换了字典/目标：代际不一致就丢弃这次结果
+                if (epochAtStart != dictEpoch) {
+                    dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN,
+                            L.s("派生完成但期间已切换字典，本次结果未应用",
+                                    "Derivation finished after the dictionary changed; "
+                                            + "result not applied"), "");
+                    return;
+                }
                 applyDict(fresh, nm, path, SRC_PROFILE);
                 dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.OK,
                         L.f("定向载荷就绪: %d 发", "Derived %d candidates", fresh.size()),
@@ -9015,6 +9103,14 @@ public class MainActivity extends Activity {
                                 : "")
                                 + (r.explanation.isEmpty() ? "" : "\n" + r.explanation));
             });
+          } catch (Throwable t) {
+            ui.post(() -> {
+                deriving = false;
+                dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.FAIL,
+                        L.s("派生失败，当前字典保持不变", "Derivation failed; dictionary unchanged"),
+                        String.valueOf(t.getClass().getSimpleName()));
+            });
+          }
         }).start();
     }
 
@@ -9032,8 +9128,29 @@ public class MainActivity extends Activity {
                     io.github.wlmosv_png.wpaforge.audit.DictGenerator.quick(200000);
             final java.util.List<Candidate> list = g.build();
             final String nm = io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName();
-            final String path = saveDictToFile(list, nm);
             final String stats = renderStats(g.stats());
+            /* 空列表 / 落盘失败都不得替换当前字典（2026-12-04，与派生同一纪律）。
+             * 旧实现无条件 applyDict —— 空列表会清空当前字典，
+             * 落盘失败会进入"界面有字典、磁盘无文件"的状态。 */
+            if (list.isEmpty()) {
+                ui.post(() -> dictReport(toAudit,
+                        io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN,
+                        L.s("内置生成器产出为空，当前字典保持不变",
+                                "Built-in generator produced nothing; dictionary unchanged"),
+                        stats));
+                return;
+            }
+            final String path = saveDictToFile(list, nm);
+            if (path == null || path.isEmpty()) {
+                ui.post(() -> dictReport(toAudit,
+                        io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.FAIL,
+                        L.s("内置字典无法写入，当前字典保持不变",
+                                "Built-in dictionary could not be written; dictionary unchanged"),
+                        L.s("请检查字典目录是否可写、剩余空间是否足够。",
+                                "Check that the dictionary directory is writable "
+                                        + "and has free space.")));
+                return;
+            }
             ui.post(() -> {
                 applyDict(list, nm, path, SRC_GENERIC);
                 dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.OK,
@@ -9069,24 +9186,60 @@ public class MainActivity extends Activity {
      * 把候选写进 DictStore 目录，返回绝对路径。
      * 目录不可用或写入失败返回空串。
      */
+    /**
+     * 把候选列表写成字典文件。
+     *
+     * <h3>2026-12-04 三处修正（P0）</h3>
+     *
+     * <ol>
+     *   <li><b>先写后删</b>：旧实现先 {@code purgeSameGroup} 删掉同组旧文件，
+     *       再 {@code new FileOutputStream(out)} —— 写失败时旧文件已经没了、
+     *       新文件是半截，磁盘上既没有旧内容也没有完整新内容。
+     *       现在改成：先原子写成功，再清理旧产物。</li>
+     *   <li><b>原子写</b>：旧实现用裸 {@code FileOutputStream}，写一半被杀
+     *       会留下半本字典，{@code scan()} 仍把它当可用文件列出来。
+     *       现在走 {@link io.github.wlmosv_png.wpaforge.audit.AtomicFileOp}
+     *       （tmp + fsync + ATOMIC_MOVE + 非空校验）。</li>
+     *   <li><b>失败可区分</b>：返回值仍是路径或空串（调用方契约不变），
+     *       但空串的三种成因会写进日志，不再笼统吞掉。</li>
+     * </ol>
+     *
+     * @return 落盘后的绝对路径；失败返回空串（调用方**必须**检查）
+     */
     private String saveDictToFile(java.util.List<Candidate> list, String baseName) {
         if (list == null || list.isEmpty()) return "";
         File dir = io.github.wlmosv_png.wpaforge.audit.DictStore.defaultDir(this);
-        if (dir == null) return "";
-        if (!dir.exists() && !dir.mkdirs()) return "";
-        String safe = baseName.replaceAll(FNAME_BAD, "_");
-        purgeSameGroup(dir, safe + ".txt");
-        File out = new File(dir, safe + ".txt");
-        try (java.io.BufferedWriter w = new java.io.BufferedWriter(
-                new java.io.OutputStreamWriter(new java.io.FileOutputStream(out), "UTF-8"))) {
-            for (Candidate c : list) {
-                w.write(c.password);
-                w.write("\n");
-            }
-        } catch (Exception e) {
-            android.util.Log.w("WPAForge", "saveDictToFile 失败: " + e);
+        if (dir == null) {
+            android.util.Log.w("WPAForge", "saveDictToFile: 字典目录不可用");
             return "";
         }
+        if (!dir.exists() && !dir.mkdirs()) {
+            android.util.Log.w("WPAForge", "saveDictToFile: 目录创建失败");
+            return "";
+        }
+        String safe = baseName.replaceAll(FNAME_BAD, "_");
+        File out = new File(dir, safe + ".txt");
+
+        // ① 先原子写（失败时目标文件保持原样，不留半截）
+        io.github.wlmosv_png.wpaforge.audit.AtomicFileOp.Result r =
+                io.github.wlmosv_png.wpaforge.audit.AtomicFileOp.writeAtomic(out,
+                        stream -> {
+                            java.io.BufferedWriter w = new java.io.BufferedWriter(
+                                    new java.io.OutputStreamWriter(stream, "UTF-8"));
+                            for (Candidate c : list) {
+                                w.write(c.password);
+                                w.write("\n");
+                            }
+                            w.flush();     // 不 close：流由 AtomicFileOp 负责关
+                        },
+                        io.github.wlmosv_png.wpaforge.audit.AtomicFileOp.nonEmpty());
+        if (!r.ok()) {
+            android.util.Log.w("WPAForge", "saveDictToFile 失败: " + r);
+            return "";
+        }
+
+        // ② 写成功之后才清理同组旧产物
+        purgeSameGroup(dir, safe + ".txt");
         return out.getAbsolutePath();
     }
 

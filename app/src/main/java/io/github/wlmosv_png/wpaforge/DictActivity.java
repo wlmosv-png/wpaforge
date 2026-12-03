@@ -2377,12 +2377,36 @@ public class DictActivity extends Activity {
             String name = nameEt.getText().toString().trim();
             if (name.isEmpty()) name = "新字典";
             String body = bodyEt.getText().toString();
+            /* 空内容不得落盘（2026-12-05，P1）。
+             *
+             * 旧实现无条件 save(f, splitLines(body))：内容为空时
+             * splitLines 返回空列表，DictStore.save 照样创建了一个
+             * 0 字节文件，界面报「已创建」。真机实测生成了
+             * 「我的弱口令 / 0 B」这样的空字典，用户以为建好了。
+             *
+             * 更糟的是之后在破解页选中它会走 loadDictFile → 空列表。
+             * （那条路径本轮也加了守卫，但这里更该拦住源头。）
+             */
+            java.util.List<String> lines = splitLines(body);
+            if (lines.isEmpty()) {
+                Toast.makeText(this, L.s(
+                                "内容为空：至少要有一行 8 位以上的口令。未创建任何文件。",
+                                "Nothing to create: at least one entry of 8+ characters is "
+                                        + "required. No file was created."),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             File f = new File(DictStore.defaultDir(this), name + ".txt");
             final String fn = name;
+            final java.util.List<String> content = lines;
             new Thread(() -> {
-                boolean ok = DictStore.save(f, splitLines(body));
+                boolean ok = DictStore.save(f, content);
                 ui.post(() -> {
-                    Toast.makeText(this, ok ? L.s("已创建 ", "Created ") + fn : "创建失败",
+                    Toast.makeText(this, ok
+                                    ? L.s("已创建 ", "Created ") + fn
+                                    + L.s("（" + content.size() + " 条）",
+                                            " (" + content.size() + " entries)")
+                                    : L.s("创建失败", "Create failed"),
                             Toast.LENGTH_SHORT).show();
                     refresh();
                 });

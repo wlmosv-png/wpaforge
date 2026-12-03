@@ -10652,6 +10652,20 @@ public class MainActivity extends Activity {
     private void buildConnectTab() {
         final float R = AmberTheme.RADIUS_CARD;
 
+        /* 重启后恢复上次的当前字典（2026-12-05，P1）。
+         *
+         * restoreDictIfPossible() 此前只在 buildAuditTab() 里调用 ——
+         * 于是应用重开后：审计页能看到「已恢复上次使用的字典」，
+         * 破解页却仍显示「未选择」。同一份持久化快照，两个页面结论相反。
+         *
+         * 真机实测：prefs 里 dict_current_snapshot 存在且文件 sha256 完全一致，
+         * 破解页仍然要用户重新选一次。
+         *
+         * 该方法自身有幂等保护（currentDict 非空直接 return），
+         * 且只读快照 + 校验文件指纹，重复调用安全。
+         */
+        restoreDictIfPossible();
+
         // ================= ① 网络信息卡 =================
         LinearLayout netCard = AmberTheme.card(this, dp, R);
 

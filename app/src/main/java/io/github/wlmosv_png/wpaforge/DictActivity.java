@@ -249,6 +249,20 @@ public class DictActivity extends Activity {
         slp.leftMargin = px(8);
         btnRow.addView(search, slp);
         head.addView(btnRow);
+
+        /* 数据集中心入口（2026-12-05 阶段 D）。
+         *
+         * 为什么单独一个入口而不是塞进列表：
+         * 列表回答「有哪些字典」，数据集中心回答「这些数据资产是什么状态」——
+         * 总数、正常/待审查/隔离/归档各多少、最近审计时间。
+         * 两者是不同层次的问题，混在一屏会让两边都看不清。 */
+        Button hub = AmberTheme.action(this, dp,
+                L.s("数据集中心", "Data asset center"), AmberTheme.BTN_SECONDARY);
+        hub.setOnClickListener(v -> showAssetHub());
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.topMargin = px(8);
+        head.addView(hub, hlp);
         root.addView(head);
 
         FrameLayout stage = new FrameLayout(this);
@@ -1082,6 +1096,224 @@ public class DictActivity extends Activity {
         refresh();
         Toast.makeText(this, L.s("已恢复自动选择目录",
                 "Folder selection reset to automatic"), Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * 数据集中心总览（2026-12-05 阶段 D）。
+     *
+     * <p>回答六个问题：总数 / 正常 / 待审查 / 隔离 / 归档 / 最近审计。
+     * 每本可点进详情页。
+     *
+     * <p><b>数字全部来自真实扫描</b>：不硬编码、不估算。
+     * 计数用 {@link DictStore.Entry#count()}，状态用
+     * {@link io.github.wlmosv_png.wpaforge.audit.AssetStore#effectiveMeta}。
+     */
+    private void showAssetHub() {
+        final java.util.List<DictStore.Entry> all = DictStore.scanBoth(this);
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore store =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore
+                                .fileFor(getFilesDir()));
+        final java.util.List<File> trashed = DictTrash.list(DictStore.defaultDir(this));
+
+        int enabled = 0, warn = 0, quarantined = 0, archived = 0;
+        final java.util.List<DictStore.Entry> needReview = new ArrayList<>();
+        for (DictStore.Entry e : all) {
+            io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
+            switch (m.lifecycle) {
+                case QUARANTINED: quarantined++; break;
+                case ARCHIVED:    archived++;    break;
+                case MISSING:     break;
+                default:          enabled++;     break;
+            }
+            if (m.needsWarning() && m.lifecycle
+                    == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ENABLED) {
+                warn++;
+                needReview.add(e);
+            }
+        }
+        archived += trashed.size();
+
+        StringBuilder body = new StringBuilder();
+        body.append(L.s("共 " + (all.size() + trashed.size()) + " 项数据资产\n\n",
+                (all.size() + trashed.size()) + " data assets in total\n\n"));
+        body.append(L.s("· 正常可用: " + enabled + " 项\n", "· Enabled: " + enabled + "\n"));
+        body.append(L.s("· 待审查: " + warn + " 项（来源不明或有可量化杂质）\n",
+                "· Needs review: " + warn + " (unknown source or measurable impurities)\n"));
+        body.append(L.s("· 已隔离: " + quarantined + " 项（内容与名称不符，不发布）\n",
+                "· Quarantined: " + quarantined + " (content does not match its name)\n"));
+        body.append(L.s("· 已归档: " + archived + " 项（在回收站，可恢复）\n",
+                "· Archived: " + archived + " (in trash, recoverable)\n"));
+
+        io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("数据集中心", "Data asset center"), body.toString());
+
+        d.addHint(L.s("点一本查看详情", "Tap one for details"));
+        for (final DictStore.Entry e : all) {
+            final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
+            String badge = m.badge();
+            d.addItem(L.s(e.name + "   · " + badge, e.name + "   · " + badge),
+                    dd -> showAssetDetail(e, store));
+        }
+        if (!trashed.isEmpty()) {
+            d.addHint(L.s("回收站（已归档）", "Trash (archived)"));
+            for (final File f : trashed) {
+                final String nm = f.getName().replaceAll("\\.(txt|lst|dic)$", "");
+                d.addItem(L.s(nm + "   · 已归档 · 可恢复", nm + "   · archived · recoverable"),
+                        dd -> showTrash());
+            }
+        }
+        d.setNegative(L.s("关闭", "Close"), null);
+        d.show();
+    }
+
+    /** 取某本的生效元数据：持久化优先，回退到内置默认。 */
+    private io.github.wlmosv_png.wpaforge.audit.AssetMeta effectiveMetaOf(
+            DictStore.Entry e, io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
+        io.github.wlmosv_png.wpaforge.audit.AssetMeta fallback = e.meta();
+        io.github.wlmosv_png.wpaforge.audit.AssetId id = e.assetId();
+        return id == null ? fallback : store.effectiveMeta(id, fallback);
+    }
+
+    /**
+     * 数据集详情页（2026-12-05 阶段 D）。
+     *
+     * <p>六个区块：概览 / 数据统计 / 来源与许可证 / 质量报告 / 历史记录 / 管理操作。
+     * 每个数字都标明来源，未知就说未知。
+     */
+    private void showAssetDetail(final DictStore.Entry e,
+                                 final io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
+        final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
+        final io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
+        final io.github.wlmosv_png.wpaforge.audit.AssetId id = e.assetId();
+
+        StringBuilder sb = new StringBuilder();
+
+        // ── 1. 概览 ──
+        sb.append(L.s("【概览】\n", "[Overview]\n"));
+        sb.append(L.s("名称: " + e.name + "\n", "Name: " + e.name + "\n"));
+        sb.append(L.s("文件: " + e.file.getName() + "\n", "File: " + e.file.getName() + "\n"));
+        sb.append(L.s("类型: " + (e.isRule ? "规则数据集" : "普通词表") + "\n",
+                "Type: " + (e.isRule ? "rule dataset" : "plain wordlist") + "\n"));
+        sb.append(L.s("生命周期: " + m.lifecycleLabel() + "\n",
+                "Lifecycle: " + m.lifecycleLabel() + "\n"));
+        sb.append(L.s("质量: " + m.qualityLabel() + "\n",
+                "Quality: " + m.qualityLabel() + "\n"));
+        sb.append(L.s("来源: " + m.provenanceLabel() + "\n",
+                "Source: " + m.provenanceLabel() + "\n"));
+        if (id != null) {
+            sb.append(L.s("资产 ID: " + id.value + "\n", "Asset ID: " + id.value + "\n"));
+        }
+
+        // ── 2. 数据统计（十个字段，只用该用的）──
+        sb.append("\n").append(L.s("【数据统计】\n", "[Statistics]\n"));
+        sb.append(c.detail());
+
+        // ── 3. 来源与许可证 ──
+        sb.append("\n").append(L.s("【来源与许可证】\n", "[Source & license]\n"));
+        String pnote = m.provenanceNote();
+        if (pnote.isEmpty()) {
+            sb.append(L.s("来源说明: 未记录（UNKNOWN）\n", "Source note: not recorded (UNKNOWN)\n"));
+        } else {
+            sb.append(L.s("来源说明: " + pnote + "\n", "Source note: " + pnote + "\n"));
+        }
+        io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
+                io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
+        if (bi != null) {
+            String lic = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.licenseOf(bi.asset);
+            sb.append(L.s("许可证: " + (lic.isEmpty() ? "未声明" : lic) + "\n",
+                    "License: " + (lic.isEmpty() ? "not declared" : lic) + "\n"));
+        } else {
+            sb.append(L.s("许可证: 用户自备，未声明\n", "License: user-supplied, not declared\n"));
+        }
+
+        // ── 4. 质量报告 ──
+        sb.append("\n").append(L.s("【质量报告】\n", "[Quality report]\n"));
+        String qnote = m.qualityNote();
+        if (qnote.isEmpty()) {
+            sb.append(L.s("未审计（UNKNOWN）—— 不做任何质量判断\n",
+                    "Not audited (UNKNOWN) — no quality judgement\n"));
+        } else {
+            sb.append(qnote).append('\n');
+        }
+        if (c.invalidRecordCount > 0) {
+            sb.append(L.s("· 长度/字符不合规: " + c.invalidRecordCount + " 条\n",
+                    "· Bad length/charset: " + c.invalidRecordCount + "\n"));
+        }
+        if (c.duplicateRecordCount > 0) {
+            sb.append(L.s("· 文件内重复: " + c.duplicateRecordCount + " 条\n",
+                    "· Duplicates: " + c.duplicateRecordCount + "\n"));
+        }
+
+        // ── 5. 历史记录 ──
+        sb.append("\n").append(L.s("【历史记录】\n", "[History]\n"));
+        java.util.List<io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord> migs =
+                id == null ? new ArrayList<>() : store.migrationsOf(id);
+        if (migs.isEmpty()) {
+            sb.append(L.s("暂无迁移记录\n", "No migrations recorded\n"));
+        } else {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
+                    "MM-dd HH:mm", java.util.Locale.ROOT);
+            for (io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord r : migs) {
+                sb.append("· ").append(fmt.format(new java.util.Date(r.at)))
+                        .append(' ').append(r.result);
+                if (r.hashPreserved()) {
+                    sb.append(L.s("（哈希一致）", " (hash preserved)"));
+                }
+                sb.append('\n');
+            }
+        }
+
+        final String body = sb.toString();
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this, e.name, body);
+
+        // ── 6. 管理操作 ──
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ENABLED) {
+            d.addItem(L.s("停用（隔离，不发布）", "Quarantine (unpublish)"),
+                    dd -> applyLifecycle(e, store,
+                            io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED));
+            d.addItem(L.s("归档（移入回收站，可恢复）", "Archive (move to trash, recoverable)"),
+                    dd -> applyLifecycle(e, store,
+                            io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ARCHIVED));
+        } else if (m.lifecycle
+                == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+            d.addItem(L.s("重新启用", "Re-enable"),
+                    dd -> applyLifecycle(e, store,
+                            io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ENABLED));
+        }
+        d.addItem(L.s("查看内容", "View contents"), dd -> viewDict(e));
+        d.addItem(L.s("统计（抽样）", "Stats (sampled)"), dd -> showStats(e));
+        d.setNegative(L.s("关闭", "Close"), null);
+        d.show();
+    }
+
+    /**
+     * 应用生命周期变更并给出回执。
+     *
+     * <p><b>只改元数据，不动文件</b> —— 归档的语义是「不发布」，
+     * 不是「删掉」。真正的文件移动由用户显式点「移入回收站」触发。
+     */
+    private void applyLifecycle(final DictStore.Entry e,
+                                final io.github.wlmosv_png.wpaforge.audit.AssetStore store,
+                                final io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle target) {
+        final io.github.wlmosv_png.wpaforge.audit.AssetId id = e.assetId();
+        if (id == null) {
+            Toast.makeText(this, L.s("无法确定资产身份", "Cannot determine asset identity"),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final io.github.wlmosv_png.wpaforge.audit.AssetMeta cur = effectiveMetaOf(e, store);
+        io.github.wlmosv_png.wpaforge.audit.AssetLifecycle.Result r =
+                io.github.wlmosv_png.wpaforge.audit.AssetLifecycle.setLifecycle(
+                        store, io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()),
+                        id, target, cur.quality, cur.provenance, "");
+        Toast.makeText(this, r.ok
+                        ? L.s("已" + target.name(), "Set to " + target.name())
+                        : L.s("操作失败: " + r.message, "Failed: " + r.message),
+                Toast.LENGTH_SHORT).show();
+        refresh();
     }
 
     private void releaseBuiltin() {

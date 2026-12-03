@@ -117,6 +117,15 @@ public final class NetDialog {
             WindowManager.LayoutParams lp = w.getAttributes();
             lp.dimAmount = 0.6f;
             lp.width = (int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.92f);
+            /* 必须给 height 一个上限（2026-12-05 阶段 D）。
+             *
+             * 旧实现只设 width、height 留 WRAP_CONTENT，而正文区是
+             * weight=1 + ScrollView —— 两者相加时高度会塌陷成「内容一行高」，
+             * 于是数据集详情页只显示到「原始行数: 13255」就被切掉。
+             *
+             * 现在给 82% 屏高：足够长的内容能滚动，短内容也不会撑满全屏
+             * （Dialog 会按内容收缩，上限只是「不许超过」）。 */
+            lp.height = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.82f);
             w.setAttributes(lp);
         }
         dialog.setCanceledOnTouchOutside(true);

@@ -1,5 +1,85 @@
 # Changelog
 
+## [1.9.80] - 2026-12-05
+
+> ### 字典资产专业化：数据模型 / 生命周期 / 数据集中心
+
+把字典管理从「文件列表」升级为「数据资产管理系统」。
+
+### 一、稳定资产身份（AssetId）
+
+新增稳定 ID，不依赖中文、英文、文件名或 UI 文案：
+
+```
+builtin:<asset>                     内置表
+rule:<asset>                        内置规则
+user:<sha256-16>                    用户导入（内容即身份）
+derived:<targetKey>:<fingerprint>   按目标派生
+generator:<sha256-16>               内置生成器
+test:<sha256-16>                    测试数据
+archived:<sha256-16>                归档资产
+```
+
+用户导入用内容哈希：同一份词表复制两份放在不同目录会被认成同一资产。
+`groupKey` 降级为纯迁移工具，不再承担身份职责。
+
+### 二、三维度正交（AssetMeta）
+
+`Lifecycle`（ENABLED/QUARANTINED/ARCHIVED/IMPORTING/MISSING）×
+`Quality`（CLEAN/PARTIAL/BAD/UNKNOWN）×
+`Provenance`（VERIFIED/PARTIALLY_VERIFIED/UNKNOWN/SELF_MADE）
+
+旧 `Status` 一个枚举装三件事，无法表达真实组合：
+- 06 → ENABLED + PARTIAL + PARTIALLY_VERIFIED（三维各不同）
+- 10 → ARCHIVED + CLEAN + VERIFIED（内容干净、来源可证，但零增量）
+
+用户只能改 Lifecycle；Quality 与 Provenance 是审计结论。
+
+### 三、十字段统计（DictCount 扩展）
+
+rawRecordCount / parsedRecordCount / uniqueRecordCount /
+validRecordCount / invalidRecordCount / duplicateRecordCount /
+rejectedRecordCount / expandedCount / executionLimit / processedCount
+
+旧版把「记录行数」「解析数」「唯一数」压成一个 recordCount。
+界面「N 条」一律用 validRecordCount。
+
+### 四、生命周期持久化与迁移保护（AssetStore + AssetLifecycle）
+
+- 生命周期记录覆盖写，迁移记录追加写（永不覆盖）；
+- 六步迁移保护：校验目标不存在 → 前哈希 → 回收站备份 → 复制 → 后哈希校验 → 删源；
+- 目标已存在时**绝不覆盖**；任何失败都不损失原文件；
+- 恢复重名加 `-恢复` 后缀（磁盘标识，不随语言变）；
+- 重复识别按内容哈希，不看文件名。
+
+### 五、数据集中心（UI）
+
+新增总览页 + 详情页：
+
+- 总览：总数 / 正常 / 待审查 / 隔离 / 归档 / 回收站
+- 详情：概览 / 数据统计（十字段）/ 来源与许可证 / 质量报告 / 历史记录 / 管理操作
+- 未知来源明确显示 UNKNOWN，不做任何质量判断
+- 停用、归档、重新启用都能在详情页直接操作
+
+### 六、阶段 A 审计（全量，无抽样）
+
+`tools/audit-dict-assets.py`：13 本字典逐条扫描。
+`tools/audit-alnum-deep.py`：13255 条全量结构审计。
+`tools/audit-wpa4800-source.py`：4800 条排序结构审计。
+
+**修正 1.9.79 的一个错误结论**：
+上一轮称「06 整本是英文词典」，错了。形态占比（纯字母 83.2%）没错，
+但由它推出的结论错了 —— 错在只看形态，没看排序结构。
+
+正确发现：前 4646 条升序仅 5.0%（非字母序，前 20 命中 12/12 公认高频口令），
+后 154 条严格降序（zzzzzzzzzz → 00001111）。
+所以是「频率榜 + 词典倒序残段」的拼接，不是一整本词典。
+
+方法论修正：形态占比不能区分「词典」与「频率榜」，
+**排序结构才是决定性判据**。
+
+---
+
 ## [1.9.79] - 2026-12-05
 
 > ### 字典体系整改：让数据、名称、统计与实际行为一致

@@ -1134,10 +1134,25 @@ public class DictActivity extends Activity {
         d.setDanger(L.s("全部移入回收站", "Move all to trash"), dd -> {
             java.util.List<DictStore.Entry> list = DictStore.scanBoth(this);
             int n = 0;
+            int failed = 0;
             for (DictStore.Entry e : list) {
-                if (DictTrash.trash(DictStore.defaultDir(this), e.file) != null) n++;
+                /* 回收站必须建在**文件自己所在的目录**下（2026-12-05，P0）。
+                 *
+                 * 旧实现固定用 DictStore.defaultDir(this)（/sdcard/...）。
+                 * 私有目录字典在 /data/data/...，两者不在同一文件系统，
+                 * File.renameTo 跨设备必返 false（EXDEV: Invalid cross-device link），
+                 * 于是「移入回收站」对私有字典**完全无效**：
+                 * 计数不变、文件还在、.trash 为空、也不报错。
+                 *
+                 * 真机实测两次复现。现在按文件所在目录取回收站，
+                 * 并在失败时如实计数。 */
+                if (DictTrash.trash(e.file.getParentFile(), e.file) != null) n++;
+                else failed++;
             }
-            Toast.makeText(this, L.s("已移入 ", "Moved ") + n + L.s(" 个文件", " files"),
+            Toast.makeText(this, L.s("已移入 " + n + " 个文件"
+                            + (failed > 0 ? "，" + failed + " 个失败（已保留）" : ""),
+                    "Moved " + n + " file(s)"
+                            + (failed > 0 ? ", " + failed + " failed (kept)" : "")),
                     Toast.LENGTH_SHORT).show();
             refresh();
         });
@@ -1872,12 +1887,18 @@ public class DictActivity extends Activity {
         d.setNegative(L.s("取消", "Cancel"), null);
         d.setDanger(L.s("移入回收站", "Move to trash"), dd -> {
             int ok = 0;
+            int bad = 0;
             for (DictStore.Entry e : victims) {
-                if (DictTrash.trash(DictStore.defaultDir(this), e.file) != null) ok++;
+                // 同上：回收站建在文件自己所在目录，否则私有字典跨文件系统 rename 必失败
+                if (DictTrash.trash(e.file.getParentFile(), e.file) != null) ok++;
+                else bad++;
             }
             selected.clear();
             selectMode = false;
-            Toast.makeText(this, L.s("已移入 " + ok + " 本", "Moved " + ok + " to trash"),
+            Toast.makeText(this, L.s("已移入 " + ok + " 本"
+                            + (bad > 0 ? "，" + bad + " 本失败（已保留）" : ""),
+                    "Moved " + ok + " to trash"
+                            + (bad > 0 ? ", " + bad + " failed (kept)" : "")),
                     Toast.LENGTH_SHORT).show();
             refresh();
         });
@@ -2850,10 +2871,14 @@ public class DictActivity extends Activity {
         NetDialog d = new NetDialog(this, L.s("移入回收站", "Move to trash"), body);
         d.setNegative(L.s("取消", "Cancel"), null);
         d.setDanger(L.s("移入回收站", "Move to trash"), dlg -> {
-            File moved = DictTrash.trash(DictStore.defaultDir(this), e.file);
+            /* 回收站建在文件自己所在目录（2026-12-05，P0）。
+             * 固定用 defaultDir 时，私有目录字典跨文件系统 rename 必失败，
+             * 「移入回收站」对它完全无效且不报错 —— 真机两次复现。 */
+            File moved = DictTrash.trash(e.file.getParentFile(), e.file);
             Toast.makeText(this, moved != null
                             ? L.s("已移入回收站", "Moved to trash")
-                            : L.s("移入失败", "Move failed"), Toast.LENGTH_SHORT).show();
+                            : L.s("移入失败（文件已保留）", "Move failed (file kept)"),
+                    Toast.LENGTH_SHORT).show();
             refresh();
         });
         d.show();

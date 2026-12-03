@@ -9427,14 +9427,36 @@ public class MainActivity extends Activity {
             appendLog(L.s("队列读取失败，跳过旧派生清理", "Queue unreadable, skipping cleanup"));
             return;
         }
+        /* 改走回收站（2026-12-05，P0）。
+         *
+         * 旧实现裸 {@code f.delete()} —— 永久删除、不进回收站、无二次确认。
+         * 真机实测已造成用户文件损失：一次「按目标派生」静默删掉了
+         * 原有的 定向派生 · 2.4G-3 · 0c9d840e.txt（1233B），
+         * 回收站里也没有，不可恢复。
+         *
+         * 用户的原始要求是「不要越攒越多」，不是「帮我销毁旧数据」。
+         * 移入回收站同样让每个目标只剩一份在列表里，
+         * 但误删还能捞回来。
+         *
+         * 注意：回收站是 dir 下的子目录，同一文件系统，renameTo 可行。
+         * 若 renameTo 失败（跨文件系统 / 权限），**退回不删** ——
+         * 宁可多留一份，也不能把用户的文件弄丢。
+         */
         int n = 0;
+        int failed = 0;
         for (File f : olds) {
             if (keep.contains(f.getAbsolutePath())) continue;
-            if (f.delete()) n++;
+            if (io.github.wlmosv_png.wpaforge.audit.DictTrash.trash(dir, f) != null) n++;
+            else failed++;
         }
         if (n > 0) {
-            appendLog(L.s("已清理 " + n + " 份同目标的旧派生字典",
-                    "Removed " + n + " stale derived dictionary(ies)"));
+            appendLog(L.s("已把 " + n + " 份同目标的旧派生字典移入回收站",
+                    "Moved " + n + " stale derived dictionary(ies) to the recycle bin"));
+        }
+        if (failed > 0) {
+            appendLog(L.s("有 " + failed + " 份旧派生字典无法移入回收站（已保留，未删除）",
+                    failed + " stale derived dictionary(ies) could not be moved to the "
+                            + "recycle bin (kept, not deleted)"));
         }
     }
 
@@ -9523,9 +9545,18 @@ public class MainActivity extends Activity {
 
     /** 从字典文件里挑一个加载 */
     private void showDictPicker() {
+        /* 必须扫两个目录（2026-12-05，P1）。
+         *
+         * 旧实现只 scan(defaultDir) —— 那是公共目录 /sdcard/Download/WPAForge-dict。
+         * 含画像的派生产物按设计写在**私有目录**（/data/data/.../WPAForge-dict），
+         * 于是破解页的「选择字典」里根本看不到刚生成的那本定向字典，
+         * 而字典管理页用 scanBoth 能看到 —— 两处列表不一致。
+         *
+         * 真机实测：管理页 17 本，破解页只列 15 本（缺的正是 2 本私有派生）。
+         *
+         * scanBoth 就是为此存在的（管理页已经在用），这里改用它。 */
         java.util.List<io.github.wlmosv_png.wpaforge.audit.DictStore.Entry> entries =
-                io.github.wlmosv_png.wpaforge.audit.DictStore.scan(
-                        io.github.wlmosv_png.wpaforge.audit.DictStore.defaultDir(this));
+                io.github.wlmosv_png.wpaforge.audit.DictStore.scanBoth(this);
         if (entries.isEmpty()) {
             // 只说一句「请先去字典管理」是没用的 —— 用户下一句就是"在哪"。
             // 直接把入口摆进弹窗。

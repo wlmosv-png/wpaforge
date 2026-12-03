@@ -176,11 +176,73 @@ public final class TaskQueue {
         /**
          * 用户线索（手机号 / 生日 / 拼音 / 门牌 / 自由词）的编码串，见 SeedModel.encode()。
          *
-         * 必须随任务落盘：续跑时要用**完全相同的规则**重建候选列表，
-         * 否则 offset 会对不上（这条在 executeTask 里已经写着，这里是它的延伸）。
-         * 空串表示没有线索 —— 此时行为与旧版本一致。
+         * <p><b>这是内存值，不落盘。</b>落盘走 {@link #seedsSeal}。
+         *
+         * <h4>2026-12-04：这条曾经是绕过画像加密的漏洞</h4>
+         * 上一轮把 {@code ProfileStore} 改成 Keystore 加密后，
+         * {@code toJson()} 仍然写 {@code o.put("seeds", seedsJson)} ——
+         * 也就是说手机号全号、旧口令原文、门牌、宽带账号
+         * 在 {@code files/queue.json} 里是<b>明文</b>，
+         * 而同一个 App 的 {@code files/profile/*.seeds} 已经是密文。
+         * 加密层被整体绕开了，且 {@code PlaintextMigration} 只扫 {@code "hit"} 字段，
+         * 完全看不见这一处。
+         *
+         * <p>现在与命中口令同一套处置：明文只活在内存里，
+         * 落盘只有 {@link #seedsSeal}（{@link SecretBox} 密文）。
+         * <b>加密不可用时写空串</b> —— 续跑会退化为"无线索重建"，
+         * 代价是那一轮候选与入队时不同（续跑校验会拦住并提示重跑），
+         * 这比在磁盘上留一份明文画像要可接受得多。
          */
         public String seedsJson = "";
+
+        /**
+         * 线索的 {@link SecretBox} 密文（落盘形态）。
+         *
+         * <p>空串有两种含义：① 本来就没有线索；② 加密通道不可用。
+         * 读回时用 {@code seedsJson.isEmpty() && !seedsSeal.isEmpty()} 区分。
+         */
+        public String seedsSeal = "";
+
+        /** 线索密文是否已尝试生成（区分"没线索"与"加密失败"）。 */
+        public boolean seedsSealTried = false;
+
+        /**
+         * 设置线索：同时更新内存明文与落盘密文（唯一写入口）。
+         *
+         * <p>与 {@link #setHitPassword} 同一纪律：不允许直接给
+         * {@link #seedsJson} 赋值，否则密文与明文会不一致。
+         */
+        public void setSeeds(String plain) {
+            seedsJson = plain == null ? "" : plain;
+            seedsSealTried = true;
+            if (seedsJson.isEmpty()) {
+                seedsSeal = "";
+                return;
+            }
+            String seal = SecretBox.seal(seedsJson);
+            // 加密不可用 → 密文留空，**绝不退回明文落盘**
+            seedsSeal = seal == null ? "" : seal;
+        }
+
+        /**
+         * 取线索明文：优先内存值；没有则尝试解密密文。
+         *
+         * @return 明文；解不开返回空串（调用方按"无线索"处理，并应记录原因）
+         */
+        public String seedsPlain() {
+            if (seedsJson != null && !seedsJson.isEmpty()) return seedsJson;
+            if (seedsSeal == null || seedsSeal.isEmpty()) return "";
+            String open = SecretBox.open(seedsSeal);
+            return open == null ? "" : open;
+        }
+
+        /** 落盘形态里是否还残留明文线索（迁移判定用）。 */
+        public boolean hasPlaintextSeedsOnDisk() {
+            return legacySeedsPlain;
+        }
+
+        /** 这条记录是不是从**旧格式（明文 seeds）**读出来的 —— 迁移用。 */
+        public boolean legacySeedsPlain = false;
         /** 破解模式：恒为 0=Root（历史字段，1/2 已在 1.9.24 废弃） */
         public int crackMode = 0;
         /**
@@ -246,7 +308,7 @@ public final class TaskQueue {
             t.useTargetDict = useTargetDict;
             t.useSmartSort = useSmartSort;
             t.crackMode = crackMode;
-            t.seedsJson = seedsJson == null ? "" : seedsJson;
+            t.setSeeds(seedsJson);          // 同时算密文；加密不可用时密文为空
             return t;
         }
 
@@ -362,7 +424,12 @@ public final class TaskQueue {
                 o.put("tested", testedThisRun);
                 o.put("useTargetDict", useTargetDict);
                 o.put("useSmartSort", useSmartSort);
-                o.put("seeds", seedsJson == null ? "" : seedsJson);
+                // 2026-12-04：**绝不写明文线索**。
+                // 旧实现这一行把 SeedModel.encode() 原样落盘，
+                // 等于在 queue.json 里留一份手机号/旧口令/门牌的明文，
+                // 把 ProfileStore 的 Keystore 加密整体绕开。
+                o.put("seeds", "");                       // 显式清空（兼容旧读取方）
+                o.put("seedsSeal", seedsSeal == null ? "" : seedsSeal);
                 o.put("crackMode", crackMode);
                 o.put("interrupted", interrupted);
                 o.put("lastRunId", lastRunId == null ? "" : lastRunId);
@@ -418,7 +485,30 @@ public final class TaskQueue {
             t.testedThisRun = o.optInt("tested", 0);
             t.useTargetDict = o.optBoolean("useTargetDict", false);
             t.useSmartSort = o.optBoolean("useSmartSort", false);
-            t.seedsJson = o.optString("seeds", "");
+            /* 线索读取（2026-12-04）：
+             *   新格式 → seedsSeal 解密
+             *   旧格式 → "seeds" 是明文，读进内存并标记 legacy，由迁移重写
+             * 解不开（换机/改签名/Keystore 被清）→ 空串 + legacySeedsPlain=false，
+             * 调用方按"无线索"重建并触发续跑校验，不伪造。 */
+            String sealedSeeds = o.optString("seedsSeal", "");
+            String plainSeeds = o.optString("seeds", "");
+            if (!sealedSeeds.isEmpty()) {
+                String open = SecretBox.open(sealedSeeds);
+                t.seedsJson = open == null ? "" : open;
+                t.seedsSeal = sealedSeeds;
+                t.seedsSealTried = true;
+                t.legacySeedsPlain = false;
+            } else if (!plainSeeds.isEmpty()) {
+                t.seedsJson = plainSeeds;          // 旧明文：内存可用，盘上待迁移
+                t.seedsSeal = "";
+                t.seedsSealTried = false;
+                t.legacySeedsPlain = true;
+            } else {
+                t.seedsJson = "";
+                t.seedsSeal = "";
+                t.seedsSealTried = false;
+                t.legacySeedsPlain = false;
+            }
             t.crackMode = o.optInt("crackMode", 0);
             // 旧版本数据没有这两个字段 → 取默认值，不抛异常、不伪造
             t.interrupted = o.optBoolean("interrupted", false);

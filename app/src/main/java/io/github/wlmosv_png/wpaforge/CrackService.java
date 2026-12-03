@@ -1202,7 +1202,24 @@ public class CrackService extends Service {
 
             // 线索：**必须与入队时完全一致**，否则续跑的 offset 会对不上。
             // 线索存在任务里（seedsJson），不是从界面现读 —— 界面可能已经改了。
-            final SeedModel seeds = SeedModel.decode(task.seedsJson);
+            /* 线索：必须与入队时完全一致（续跑 offset 靠它）。
+             *
+             * 2026-12-04：改用 seedsPlain() —— 它会优先取内存值、
+             * 否则解密 seedsSeal。task.seedsJson 现在是**内存值**，
+             * 从盘上读回来的 Task 只带密文。
+             *
+             * 解不开（换机/改签名/Keystore 被清）时返回空串 →
+             * 按"无线索"重建 → 与入队时的候选列表不同 →
+             * 下游的 resumeSig 校验会拦住并要求重跑，不会静默跑错列表。 */
+            final String seedsPlain = task.seedsPlain();
+            final SeedModel seeds = SeedModel.decode(seedsPlain);
+            if (!seedsPlain.isEmpty() && seeds.isEmpty()) {
+                log(L.s("线索密文解不开或内容已损坏 —— 本轮按无线索重建候选；"
+                                + "若续跑位置对不上会要求重跑。",
+                        "Seeds could not be decrypted or are corrupt - rebuilding "
+                                + "candidates without hints. Resume will ask for a re-run "
+                                + "if the offset no longer matches."));
+            }
             final List<String> cnCommon = CnHot.load(this);
             if (!seeds.isEmpty()) {
                 log(L.f("线索: 已启用 %d 项（%s）", "Seeds: %d item(s) (%s)",

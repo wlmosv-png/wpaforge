@@ -891,11 +891,21 @@ public class MainActivity extends Activity {
         LinearLayout tabs = new LinearLayout(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setPadding(px(10), px(2), px(10), px(6));
-        tabObserve = makeTab(L.s("观测", "Observe"), 0);
+        /* 页签文案（2026-12-05，真机虚拟屏第二轮）。
+         *
+         * 第一轮改成单行+省略后，页签不再拆两行，但显示成
+         * 「Observ…」「Settin…」—— 5 格 × 60dp 装不下 7~8 字符。
+         *
+         * 现在英文侧换成更短的同义词（不改中文）：
+         *   Observe → Scan（4 字符，与「观测=扫描」语义一致）
+         *   Settings → More（5 字符，设置页里还有 WPS/工具，语义可接受）
+         * 同时去掉 letterSpacing（0.02f 在 14sp 下约 +1.4dp，正好是压垮的最后一根）。
+         * 中文侧完全不变。 */
+        tabObserve = makeTab(L.s("观测", "Scan"), 0);
         tabAudit = makeTab(L.s("审计", "Audit"), 1);
         tabConnect = makeTab(L.s("破解", "Crack"), 2);
         tabWps = makeTab(L.s("WPS", "WPS"), 3);
-        tabSettings = makeTab(L.s("设置", "Settings"), 4);
+        tabSettings = makeTab(L.s("设置", "More"), 4);
         tabs.addView(tabObserve, gapWeight(10));
         tabs.addView(tabAudit, gapWeight(10));
         tabs.addView(tabConnect, gapWeight(10));
@@ -1225,7 +1235,9 @@ public class MainActivity extends Activity {
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(0, px(9), 0, px(9));
         t.setTextColor(AmberTheme.TEXT_FAINT);
-        t.setLetterSpacing(0.02f);
+        // letterSpacing 在英文下会把 7 字符的页签顶出格子（真机实测），
+        // 只对中文保留（中文 2 字加字距更好看，英文不需要）
+        if (L.isZh()) t.setLetterSpacing(0.02f);
         t.setBackground(roundBg(AmberTheme.CARD_2, AmberTheme.RADIUS_TAB));
         t.setOnClickListener(v -> showTab(index));
         return t;
@@ -5702,8 +5714,16 @@ public class MainActivity extends Activity {
         for (NetRecord r : visible) {
             bands[Math.max(0, Math.min(4, r.signalLevel()))]++;
         }
-        String[] names = {L.s("很弱", "Very weak"), L.s("偏弱", "Weak"), L.s("一般", "Fair"),
-                L.s("良好", "Good"), L.s("极强", "Excellent")};
+        /* 5 个 chip 的文案（2026-12-05，真机虚拟屏第二轮）。
+         *
+         * 第一轮改成 weight=1 等分后不再竖排，但 5 格 × 59dp 装不下
+         * 「Excellent 6」「Very weak 1」—— 截图里变成「Excell…」「Very w…」。
+         *
+         * 英文侧换成单字档（Weak / Fair / Good / Strong / Best）：
+         * 加数字共 7~8 字符，59dp 够用；语义与中文「很弱/偏弱/一般/良好/极强」
+         * 一一对应。中文侧完全不变。 */
+        String[] names = {L.s("很弱", "Poor"), L.s("偏弱", "Weak"), L.s("一般", "Fair"),
+                L.s("良好", "Good"), L.s("极强", "Strong")};
         /* 信号分布 5 个 chip（2026-12-05，真机虚拟屏实测修正）。
          *
          * 旧实现 5 个都是 WRAP_CONTENT 横排。中文「很弱 3 / 偏弱 3 / …」总宽 267dp

@@ -8723,8 +8723,28 @@ public class MainActivity extends Activity {
         final io.github.wlmosv_png.wpaforge.audit.ProfileStore.Pick pick = profileForCurrentTarget();
         final io.github.wlmosv_png.wpaforge.audit.SeedModel cur = pick.seeds;
 
+        /* 档案状态必须如实说明（2026-12-04，P0）。
+         *
+         * 旧实现只看 {@code hasOwn}，从不看 {@code status} —— 于是
+         * Keystore 失效 / 密文损坏 / 换机还原后，用户看到的是
+         * 「还没填过。填进去的会排在候选最前面。」
+         * 他一旦点保存，就会用新密钥覆盖掉那份其实还能找回的旧密文，
+         * 且从头到尾不知道自己曾经填过。
+         *
+         * ProfileStore 的数据层是正确的（返回 DECRYPT_FAILED 且 seeds==null），
+         * 是 UI 把状态丢了。现在逐状态给话。 */
         String origin;
-        if (pick.hasOwn && cur.isEmpty()) {
+        if (pick.broken()) {
+            origin = L.s("这份档案读不出来（可能是加密密钥已失效、文件损坏，"
+                            + "或从别的设备还原过来）。\n"
+                            + "下面显示的是空表单。直接保存会覆盖原档案且无法恢复；"
+                            + "如果不需要它，可以点「清空本目标」。",
+                    "This profile cannot be read (the encryption key may be gone, "
+                            + "the file may be corrupt, or it was restored from another "
+                            + "device).\nThe form below is empty. Saving will overwrite the "
+                            + "original and it cannot be recovered; if you don't need it, "
+                            + "use \"Clear this target\".");
+        } else if (pick.hasOwn && cur.isEmpty()) {
             origin = L.s("这个网标记为「不用线索」。", "Marked as \"no hints\" for this network.");
         } else if (pick.hasOwn) {
             origin = L.s("只对下面这个网生效。", "Only applies to the network at the bottom.");
@@ -8771,9 +8791,18 @@ public class MainActivity extends Activity {
         d.addHint(L.s("留空即只按通用弱口令+中文高频派生。",
                 "Leave blank to derive from common + Chinese weak lists only."));
 
+        /* SSID 派生开关（2026-12-04，P0 修）
+         *
+         * 旧实现用 {@code d.addItem(...)} —— 而 NetDialog.addItem 的回调
+         * 结束时会无条件 {@code dialog.dismiss()}。于是：
+         * 用户点一下"SSID 派生：关"，整张线索表（7 个输入框）被关掉、
+         * 已输入内容全部丢弃，而且那行 {@code setText} 永远看不见。
+         *
+         * 现在改用 {@link io.github.wlmosv_png.wpaforge.ui.NetDialog#addItemKeepOpen}
+         * —— 它本来就是为"表单内联开关"准备的 API，此前 0 调用。 */
         final boolean[] ssidOn = {cur.useSsid};
         final android.widget.TextView[] ssidRow = new android.widget.TextView[1];
-        ssidRow[0] = d.addItem(ssidToggleLabel(ssidOn[0]), dd -> {
+        ssidRow[0] = d.addItemKeepOpen(ssidToggleLabel(ssidOn[0]), dd -> {
             ssidOn[0] = !ssidOn[0];
             ssidRow[0].setText(ssidToggleLabel(ssidOn[0]));
         });
@@ -8796,7 +8825,12 @@ public class MainActivity extends Activity {
                     "Cleared hints for this target (nothing will be auto-filled here again)."));
             updateDictStatus();
         });
-        d.setPositive(L.s("保存", "Save"), dd -> {
+        /* 覆盖不可读档案必须二次确认（2026-12-04）。
+         *
+         * 保存会用当前 Keystore 密钥重新封装并原子覆盖旧密文 ——
+         * 对 DECRYPT_FAILED / CORRUPT 的档案来说这是不可逆的数据销毁。
+         * 确认后才真正进入下面的保存流程（用 doSave 复用同一份逻辑）。 */
+        final Runnable doSave = () -> {
             /* 生日先校验：非法格式**不静默修正、也不静默丢弃**（P0-4）。
              *
              * 旧实现把任何数字串截断/前补后当成日期，产出一条看起来合法但错的候选。
@@ -8860,9 +8894,14 @@ public class MainActivity extends Activity {
              * 只报一个总数会掩盖构成：实测「4 手机+4 姓名+生日+门牌+宽带+旧口令+
              * 自由词」时 55 条画像里事实只有 20 条，其余是系统拼/加的。
              * 用户有权知道「这里面有多少是我给的、多少是软件猜的」。 */
+            /* 「你填的事实」必须**逐字等于**用户输入（2026-12-04）。
+             * 旧口径用 isUserFact()（tier==VALUE），但 VALUE 层里有一半是
+             * SeedDeriver 生成的派生形态（00138000 / Zhangwei / 88889999），
+             * 把它们算成"用户填的"就是新的撒谎。 */
+            java.util.List<String> rawInputs = m.rawValues();
             int facts = 0, spec = 0;
             for (Candidate c : probe.candidates) {
-                if (c.isUserFact()) facts++;
+                if (c.isExactUserInput(rawInputs)) facts++;
                 else if (c.isSpeculative()) spec++;
             }
             appendStream(L.f("按线索可生成 %d 条候选（预算 %d）：其中你填的事实 %d 条，"
@@ -8879,6 +8918,20 @@ public class MainActivity extends Activity {
                         "Hints changed \u2014 derive again before queueing."));
             }
             updateDictStatus();
+        };
+
+        d.setPositive(L.s("保存", "Save"), dd -> {
+            if (!pick.broken()) { doSave.run(); return; }
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(L.s("覆盖无法读取的档案？", "Overwrite the unreadable profile?"))
+                    .setMessage(L.s("原档案读不出来（密钥失效或文件损坏）。"
+                                    + "继续保存会把它覆盖掉，之后再也找不回来。",
+                            "The existing profile cannot be read (key lost or file "
+                                    + "corrupt). Saving will overwrite it permanently."))
+                    .setPositiveButton(L.s("仍然覆盖", "Overwrite anyway"),
+                            (a1, b1) -> doSave.run())
+                    .setNegativeButton(L.s("取消", "Cancel"), null)
+                    .show();
         });
         d.show();
     }

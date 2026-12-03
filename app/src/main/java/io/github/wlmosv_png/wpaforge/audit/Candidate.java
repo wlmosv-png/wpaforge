@@ -79,12 +79,44 @@ public final class Candidate {
     /**
      * 这条候选是**用户提供的事实**吗？
      *
-     * <p>只有 {@code Origin=USER_SEED} 且 {@code Tier=VALUE} 才算。
-     * UI 在展示「哪些是用户填的」时必须用这个判断，
-     * 不能用 {@code origin == USER_SEED}（那会把派生猜测也算进去）。
+     * <h4>2026-12-04 修正：VALUE 层并不等于「用户敲进去的」</h4>
+     * 上一轮用 {@code tier == VALUE} 当判据，但 VALUE 层里有一半是
+     * {@code SeedDeriver} 生成的**派生形态**：
+     * <pre>
+     *   用户填 13800138000  → VALUE 层产出
+     *     13800138000   ← 用户真的敲了这个
+     *     00138000      ← 系统取后 8 位（派生）
+     *     100138000     ← 系统拼 "1"+后8（派生）
+     *   用户填 zhangwei     → VALUE 层产出
+     *     zhangwei      ← 用户敲的
+     *     Zhangwei      ← 系统首字母大写（派生）
+     *   用户填 051288889999 → VALUE 层产出
+     *     051288889999  ← 用户敲的
+     *     88889999      ← 系统取后 8 位（派生）
+     * </pre>
+     * 于是 UI 那句「其中你填的事实 22 条」里有一半不是用户填的 ——
+     * 正好是本轮要消灭的那类「把系统猜的说成用户给的」。
+     *
+     * <p>现在判据加一条：<b>口令必须逐字等于某条原始输入</b>。
+     * 用 {@link #rawInputs} 传入 {@code SeedModel.rawValues()} 的结果；
+     * 不传则退化为旧的宽松判据（保持向后兼容，但 UI 必须传）。
      */
     public boolean isUserFact() {
         return origin == Origin.USER_SEED && tier == Tier.VALUE;
+    }
+
+    /**
+     * 严格判据：这条候选**逐字等于**用户输入的某个原始值。
+     *
+     * @param rawInputs {@code SeedModel.rawValues()}（原始输入，未经任何变形）
+     */
+    public boolean isExactUserInput(java.util.Collection<String> rawInputs) {
+        if (rawInputs == null || rawInputs.isEmpty()) return false;
+        if (origin != Origin.USER_SEED) return false;
+        for (String v : rawInputs) {
+            if (v != null && v.equals(password)) return true;
+        }
+        return false;
     }
 
     /** 这条候选是系统**推测**出来的吗（COMBO / MANGLE）。 */

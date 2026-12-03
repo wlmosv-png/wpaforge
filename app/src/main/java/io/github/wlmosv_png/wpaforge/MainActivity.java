@@ -1839,6 +1839,28 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = px(10);
         opCard.addView(sub, subLp);
+
+        /* 2026-12-03：环境检查原本只在进页时跑一次，没有手动重测入口。
+         * 用户中途开了 Wi-Fi、换了 ROM 环境、或 supplicant 重启后，
+         * 无法让检查重新跑一遍 —— 只能退出重进。
+         * 这里补一个显式入口：清掉 socket 探测缓存后重跑三项检查。 */
+        Button envBtn = btnSecondary(L.s("环境检查", "Check environment"));
+        envBtn.setSingleLine(true);
+        envBtn.setTextSize(FS_TINY);
+        envBtn.setPadding(px(6), px(8), px(6), px(8));
+        envBtn.setOnClickListener(v -> {
+            try {
+                io.github.wlmosv_png.wpaforge.wps.WpsHelper.resetSockProbe();
+            } catch (Throwable ignored) {
+            }
+            wpsLog(L.s("[环境] 重新检测…", "[env] re-checking..."));
+            runWpsEnvCheck();
+        });
+        LinearLayout.LayoutParams envLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        envLp.topMargin = px(8);
+        opCard.addView(envBtn, envLp);
+
         refreshWpsButtons();
         pageWps.addView(opCard, sectionGap());
 

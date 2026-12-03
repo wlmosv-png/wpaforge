@@ -54,6 +54,10 @@ public final class DictStore {
          * 列表 / 计划 / 统计 / 进度条都从这里取，不再各算一套。
          */
         public DictCount count;
+        /** 稳定资产 ID（懒计算） */
+        private AssetId assetId;
+        /** 文件内容 SHA-256（懒计算） */
+        private String sha256;
 
         Entry(File f, boolean rule) {
             this.file = f;
@@ -70,6 +74,58 @@ public final class DictStore {
         public DictCount count() {
             if (count == null) count = DictCount.of(file, isRule);
             return count;
+        }
+
+        /**
+         * 稳定资产 ID（2026-12-05 阶段 B）。
+         *
+         * <p>内置表走 {@code builtin:}/{@code rule:}（asset 名稳定）；
+         * 用户导入走 {@code user:<sha256-16>}（内容即身份，改名不影响）。
+         *
+         * <p>为什么用户导入用内容哈希：用户可能把同一份词表复制两份放在
+         * 不同目录 —— 用内容哈希，两份会被认成同一资产，这正是「去重」的基础。
+         */
+        public AssetId assetId() {
+            if (assetId == null) {
+                BuiltinDicts.Item bi = BuiltinDicts.find(name);
+                if (bi != null) {
+                    assetId = bi.assetId;
+                } else {
+                    String h = sha256Hex();
+                    assetId = h.isEmpty() ? null : AssetId.user(h);
+                }
+            }
+            return assetId;
+        }
+
+        /** 三维度元数据（内置表按审计结论，用户表为 UNKNOWN）。 */
+        public AssetMeta meta() {
+            BuiltinDicts.Item bi = BuiltinDicts.find(name);
+            if (bi != null) return bi.meta;
+            return new AssetMeta(AssetMeta.Lifecycle.ENABLED,
+                    AssetMeta.Quality.UNKNOWN, AssetMeta.Provenance.UNKNOWN,
+                    "", "", "", "");
+        }
+
+        /** 文件内容 SHA-256（懒计算并缓存）。 */
+        private String sha256Hex() {
+            if (sha256 == null) {
+                try (java.io.InputStream in = new java.io.FileInputStream(file)) {
+                    java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                    byte[] buf = new byte[1 << 16];
+                    int r;
+                    while ((r = in.read(buf)) > 0) md.update(buf, 0, r);
+                    StringBuilder sb = new StringBuilder();
+                    for (byte b : md.digest()) {
+                        sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                        sb.append(Character.forDigit(b & 0xF, 16));
+                    }
+                    sha256 = sb.toString();
+                } catch (Exception e) {
+                    sha256 = "";
+                }
+            }
+            return sha256;
         }
 
         /** 界面显示「N 条」的唯一入口。 */

@@ -103,6 +103,10 @@ public final class BuiltinDicts {
         /** 停用 / 隔离的可读原因（ACTIVE 时为空串）。界面直接显示，不含糊。 */
         public final String statusNoteZh;
         public final String statusNoteEn;
+        /** 三维度元数据（生命周期 / 质量 / 来源）—— 2026-12-05 阶段 B */
+        public final AssetMeta meta;
+        /** 稳定资产 ID —— 不依赖文件名与语言 */
+        public final AssetId assetId;
 
         Item(String asset, String zh, String en, int tier,
              String reasonZh, String reasonEn, int entries) {
@@ -123,6 +127,111 @@ public final class BuiltinDicts {
             this.status = status == null ? Status.ACTIVE : status;
             this.statusNoteZh = statusNoteZh == null ? "" : statusNoteZh;
             this.statusNoteEn = statusNoteEn == null ? "" : statusNoteEn;
+            this.meta = defaultMeta(asset, this.status);
+            this.assetId = AssetId.builtin(asset, asset.startsWith("rule_"));
+        }
+
+        /**
+         * 把旧的 {@link Status} 映射到新的三维度模型（2026-12-05 阶段 B 迁移层）。
+         *
+         * <p><b>这是迁移层，不是永久设计</b>：{@code Status} 只有一个维度，
+         * 三维度模型需要三个。映射规则来自阶段 A 的审计结论：
+         * <ul>
+         *   <li>{@code 02 digits} → ARCHIVED / BAD / UNKNOWN（名实不符 + 截断词 + 来源不明）</li>
+         *   <li>{@code 03 alnum} → QUARANTINED / BAD / UNKNOWN（78.8% 词典）</li>
+         *   <li>{@code 06 wpa_top4800} → ENABLED / PARTIAL / PARTIALLY_VERIFIED
+         *       （前 4646 条可用，尾 154 条是词典残段；MIT 可证但文件不可证）</li>
+         *   <li>{@code 09 cn_top} → ARCHIVED / PARTIAL / UNKNOWN（头部重复，来源不明）</li>
+         *   <li>{@code 10 wpa_top62} → ARCHIVED / CLEAN / VERIFIED（内容干净，但零增量）</li>
+         *   <li>{@code rule_*} → ENABLED / CLEAN / SELF_MADE</li>
+         *   <li>其余 → 按 Status 直译，质量 UNKNOWN、来源 UNKNOWN</li>
+         * </ul>
+         */
+        private static AssetMeta defaultMeta(String asset, Status st) {
+            AssetMeta.Lifecycle lc;
+            switch (st) {
+                case QUARANTINED: lc = AssetMeta.Lifecycle.QUARANTINED; break;
+                case ARCHIVED:    lc = AssetMeta.Lifecycle.ARCHIVED;    break;
+                default:          lc = AssetMeta.Lifecycle.ENABLED;     break;
+            }
+            // 逐本按阶段 A 审计结论给出质量与来源
+            if ("digits.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.BAD,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "名为「纯数字」，实际 2147 条里只有 20 条是纯数字（0.9%）；"
+                                + "41 组截断词对证明内容来自词典截断",
+                        "Named \"digits\" but only 20 of 2147 entries (0.9%) are digits; "
+                                + "41 truncated/full word pairs show dictionary truncation",
+                        "搬运自某第三方工具，原工具未声明来源", "third-party tool, source undeclared");
+            }
+            if ("alnum.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.BAD,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "13255 条里 10440 条（78.8%）是英文词典词；10278 条连续字典序"
+                                + "（aardvark→zucchini）+ 290 组截断词对 + 29 条机械矩阵",
+                        "10440 of 13255 (78.8%) are English dictionary words; 10278-entry "
+                                + "sorted run (aardvark->zucchini) + 290 truncation pairs",
+                        "搬运自某第三方工具，原工具未声明来源", "third-party tool, source undeclared");
+            }
+            if ("wpa_top4800.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.PARTIAL,
+                        AssetMeta.Provenance.PARTIALLY_VERIFIED,
+                        "前 4646 条形态符合口令榜；后 154 条是严格降序的词典残段"
+                                + "（zzzzzzzzzz→00001111），价值低",
+                        "First 4646 entries match a password list; the last 154 are a "
+                                + "strictly descending dictionary remnant (zzzzzzzzzz->00001111)",
+                        "代码声明 SecLists（MIT 可证），但具体文件/版本/原始哈希无法核实",
+                        "Declared as SecLists (MIT verifiable), but file/version/hash unverifiable");
+            }
+            if ("cn_top.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.PARTIAL,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "派生桶 cap=30 只取头部，头部 30 条全是纯数字与谐音数字，"
+                                + "与通用弱口令桶高度重复",
+                        "The derivation bucket caps at 30; its first 30 entries are all "
+                                + "pure/homophone digits, overlapping the generic weak bucket",
+                        "搬运自第三方工具内置表，原工具未声明来源", "third-party tool, source undeclared");
+            }
+            if ("wpa_top62.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.CLEAN,
+                        AssetMeta.Provenance.VERIFIED,
+                        "内容干净（62 条高频口令，无重复无非法）",
+                        "Clean: 62 high-frequency passwords, no duplicates or invalid entries",
+                        "SecLists (MIT)", "SecLists (MIT)");
+            }
+            if ("weak.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.PARTIAL,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "形态分布最接近真实口令榜（纯数字 35%、词+数字 29%、纯字母 29%）；"
+                                + "含 30 组 8 位截断词",
+                        "Shape distribution closest to a real password list; "
+                                + "contains 30 truncated-word pairs",
+                        "搬运自某第三方工具，原工具未声明来源", "third-party tool, source undeclared");
+            }
+            if ("xato_top.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.PARTIAL,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "含 113 组 8 位截断词；形态分布正常（纯数字 42%）",
+                        "Contains 113 truncated-word pairs; shape distribution normal",
+                        "疑为 SecLists xato 系列，未能核实对应文件",
+                        "Suspected SecLists xato series; unverified");
+            }
+            if ("top2025.txt".equals(asset)) {
+                return new AssetMeta(lc, AssetMeta.Quality.CLEAN,
+                        AssetMeta.Provenance.UNKNOWN,
+                        "146 条中 1 条含非 ASCII（contraseña）被闸门拦掉，其余干净",
+                        "1 of 146 contains non-ASCII (contraseña) and is filtered; rest clean",
+                        "年度高频口令榜，下载来源页未记录", "yearly top list; source page unrecorded");
+            }
+            if (asset.startsWith("rule_")) {
+                return new AssetMeta(lc, AssetMeta.Quality.CLEAN,
+                        AssetMeta.Provenance.SELF_MADE,
+                        "本项目自制的区间描述，不含第三方数据",
+                        "Self-made range description; no third-party data",
+                        "本项目自制", "self-made");
+            }
+            return new AssetMeta(lc, AssetMeta.Quality.UNKNOWN,
+                    AssetMeta.Provenance.UNKNOWN, "", "", "", "");
         }
 
         /** 是否可展示 / 可执行（ACTIVE 之外一律不进生产列表）。 */

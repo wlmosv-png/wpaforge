@@ -15218,8 +15218,25 @@ public class MainActivity extends Activity {
                         "Profile data: %d target(s), %.1f KB",
                         ps.targets, ps.bytes / 1024.0));
                 if (ps.needsAttention()) {
-                    lbl.append(L.s("（含明文备份 " + ps.backups + " 个）",
-                            " (" + ps.backups + " plaintext backup(s))"));
+                    /* 把"含明文的残留"全部说出来（2026-12-04）。
+                     * 旧文案只说 backups，而临时残留（*.tmp-*，内容是旧明文）
+                     * 同样是明文，且旧实现既不统计也不删。 */
+                    StringBuilder warn = new StringBuilder();
+                    if (ps.backups > 0) {
+                        warn.append(L.s("明文备份 " + ps.backups + " 个",
+                                ps.backups + " plaintext backup(s)"));
+                    }
+                    if (ps.temps > 0) {
+                        if (warn.length() > 0) warn.append(L.s(" · ", " \u00b7 "));
+                        warn.append(L.s("临时残留 " + ps.temps + " 个（可能含明文）",
+                                ps.temps + " temp leftover(s), may contain plaintext"));
+                    }
+                    if (ps.legacyPlain > 0) {
+                        if (warn.length() > 0) warn.append(L.s(" · ", " \u00b7 "));
+                        warn.append(L.s("未加密 " + ps.legacyPlain + " 个",
+                                ps.legacyPlain + " not yet encrypted"));
+                    }
+                    lbl.append(L.s("（含 ", " (")).append(warn).append("）");
                 }
                 Button profBtn = rowAction(lbl.toString());
                 profBtn.setOnClickListener(v -> confirmPurgeProfiles());
@@ -15433,14 +15450,18 @@ public class MainActivity extends Activity {
             boolean clean = io.github.wlmosv_png.wpaforge.audit.ProfileStore.purgeAll(this);
             io.github.wlmosv_png.wpaforge.audit.ProfileStore.Summary after =
                     io.github.wlmosv_png.wpaforge.audit.ProfileStore.summary(this);
-            if (clean && after.targets == 0 && after.backups == 0) {
+            /* 成功判定必须用 hasAnything()（把 tmp 也算进去）。
+             * 旧实现只看 targets/backups，而 tmp 残留里可能是明文 ——
+             * 那会变成「说删了但明文还在」的假成功。 */
+            if (clean && !after.hasAnything()) {
                 Toast.makeText(this, L.s("画像数据已删除", "Profile data deleted"),
                         Toast.LENGTH_LONG).show();
             } else {
-                // **失败必须说出来**，不能让用户以为删干净了
-                Toast.makeText(this, L.f("部分文件未能删除（剩余 %d 个档案 / %d 个备份）",
-                                "Some files could not be deleted (%d profile(s) / %d backup(s) left)",
-                                after.targets, after.backups), Toast.LENGTH_LONG).show();
+                Toast.makeText(this, L.f("部分文件未能删除（剩余 %d 个档案 / %d 个备份 / %d 个临时残留）",
+                                "Some files could not be deleted "
+                                        + "(%d profile(s) / %d backup(s) / %d temp left)",
+                                after.targets, after.backups, after.temps),
+                        Toast.LENGTH_LONG).show();
             }
             updateDictStatus();
         });

@@ -263,27 +263,54 @@ public final class ProfileStore {
         return summaryIn(dir(ctx));
     }
 
-    /** 目录级汇总（纯 IO）。 */
+    /**
+     * 目录级汇总（纯 IO）。
+     *
+     * <h4>2026-12-04 修正：必须把临时文件算进去</h4>
+     * 旧实现只认 {@code .seeds} 与 {@code .seeds.plain.bak}，于是：
+     * <ul>
+     *   <li>迁移写备份时用 {@link AtomicFileOp}，临时名是
+     *       {@code <name>.plain.bak.tmp-<ts>-<rand>}，里面是**旧明文原样**；</li>
+     *   <li>进程在「写完 tmp、还没 rename」之间被杀 → 留下含明文的 tmp；</li>
+     *   <li>旧 {@code summaryIn} 看不见它 → {@code purgeAllIn} 也不删它 →
+     *       删完 {@code summaryIn} 报 0 → 界面弹「画像数据已删除」，
+     *       而磁盘上明文还在；</li>
+     *   <li>更糟：设置页那行的显示条件是 {@code targets>0 || backups>0}，
+     *       只剩 tmp 时入口直接消失，用户连补救按钮都没有。</li>
+     * </ul>
+     * 现在把 {@code .tmp-*} 也算作残留，并单独计数。
+     */
     public static Summary summaryIn(File dir) {
         File[] fs = dir.listFiles();
-        int count = 0, legacyPlain = 0, backups = 0;
+        int count = 0, legacyPlain = 0, backups = 0, temps = 0;
         long bytes = 0;
         if (fs != null) {
             for (File f : fs) {
                 if (!f.isFile()) continue;
                 String n = f.getName();
-                if (!n.startsWith("unknown") && !n.endsWith(".seeds")
-                        && !n.endsWith(BAK_SUFFIX)) continue;
-                if (n.endsWith(".seeds" + BAK_SUFFIX)) { backups++; bytes += f.length(); continue; }
-                if (!n.endsWith(".seeds")) continue;
                 if (LEGACY_TEMPLATE.equals(n)) continue;
+
+                // ① 临时残留（可能是明文！）：任何 <something>.tmp-<ts>-<rand>
+                if (n.contains(".tmp-")) {
+                    temps++;
+                    bytes += f.length();
+                    continue;
+                }
+                // ② 迁移备份（含明文）
+                if (n.endsWith(".seeds" + BAK_SUFFIX)) {
+                    backups++;
+                    bytes += f.length();
+                    continue;
+                }
+                // ③ 正式档案
+                if (!n.endsWith(".seeds")) continue;
                 count++;
                 bytes += f.length();
                 Loaded l = readFile(f);
                 if (l.status == Status.LEGACY_PLAIN) legacyPlain++;
             }
         }
-        return new Summary(count, legacyPlain, backups, bytes);
+        return new Summary(count, legacyPlain, backups, temps, bytes);
     }
 
     /** 画像存储概况（只含计数，不含任何内容）。 */
@@ -294,18 +321,33 @@ public final class ProfileStore {
         public final int legacyPlain;
         /** 迁移备份文件数（**含明文**，应当提醒用户清理） */
         public final int backups;
+        /**
+         * 临时文件残留数（{@code *.tmp-*}）。
+         *
+         * <p><b>这些可能是明文</b>：迁移写备份时 tmp 里就是旧明文原样。
+         * 进程被杀才会留下，但一旦留下，旧实现既不统计也不删除。
+         */
+        public final int temps;
         /** 总字节 */
         public final long bytes;
 
-        Summary(int t, int lp, int b, long by) {
+        Summary(int t, int lp, int b, int tm, long by) {
             this.targets = t;
             this.legacyPlain = lp;
             this.backups = b;
+            this.temps = tm;
             this.bytes = by;
         }
 
-        /** 是否需要提醒用户（有明文备份或未迁移明文） */
-        public boolean needsAttention() { return legacyPlain > 0 || backups > 0; }
+        /** 是否需要提醒用户（有明文备份、未迁移明文、或临时残留） */
+        public boolean needsAttention() {
+            return legacyPlain > 0 || backups > 0 || temps > 0;
+        }
+
+        /** 是否还有任何文件（含 tmp）—— 删除后必须为 false */
+        public boolean hasAnything() {
+            return targets > 0 || backups > 0 || temps > 0;
+        }
     }
 
     /**
@@ -320,18 +362,31 @@ public final class ProfileStore {
         return purgeAllIn(dir(ctx));
     }
 
-    /** 目录级全清（纯 IO）。 */
+    /**
+     * 目录级全清（纯 IO）。
+     *
+     * <h4>2026-12-04 修正：必须连临时文件一起删</h4>
+     * 旧实现只删 {@code .seeds} 与 {@code .seeds.plain.bak}，
+     * 然后**用同一个漏检的 {@code summaryIn} 自证清白** ——
+     * 于是「删完了」这个结论是建立在「看不见 tmp」之上的假成功。
+     *
+     * <p>现在：删正式档案 + 备份 + 任何 {@code *.tmp-*}，
+     * 并且用 {@link Summary#hasAnything()} 判定（它把 tmp 也算进去）。
+     */
     public static boolean purgeAllIn(File dir) {
         File[] fs = dir.listFiles();
         if (fs != null) {
             for (File f : fs) {
                 if (!f.isFile()) continue;
                 String n = f.getName();
-                if (n.endsWith(".seeds") || n.endsWith(".seeds" + BAK_SUFFIX)) f.delete();
+                if (LEGACY_TEMPLATE.equals(n)) continue;
+                boolean target = n.endsWith(".seeds")
+                        || n.endsWith(".seeds" + BAK_SUFFIX)
+                        || n.contains(".tmp-");
+                if (target) f.delete();
             }
         }
-        Summary s = summaryIn(dir);
-        return s.targets == 0 && s.backups == 0;
+        return !summaryIn(dir).hasAnything();
     }
 
     /** 本目标是否还有任何残留文件（正式 / 临时 / 备份）。 */
@@ -611,18 +666,52 @@ public final class ProfileStore {
     public static synchronized void migrateLegacyPrefs(Context ctx, String key) {
         if (io.github.wlmosv_png.wpaforge.Prefs.profileMigrated(ctx)) return;
         if (key == null || key.isEmpty()) return;
+
         String legacy = io.github.wlmosv_png.wpaforge.Prefs.seedsRaw(ctx);
-        io.github.wlmosv_png.wpaforge.Prefs.setProfileMigrated(ctx);
-        if (legacy == null || legacy.isEmpty()) return;
-        SeedModel m = SeedModel.decode(legacy);
-        if (m.isEmpty()) {
-            io.github.wlmosv_png.wpaforge.Prefs.clearSeeds(ctx);
+        if (legacy == null || legacy.isEmpty()) {
+            // 没有旧值 → 可以直接烧标志（没什么可迁的）
+            io.github.wlmosv_png.wpaforge.Prefs.setProfileMigrated(ctx);
             return;
         }
-        // 只在目标档案还不存在时写；**写成功才清旧值**（失败就留着，别把用户填的抹了）
-        if (!file(ctx, key).isFile() && writeFile(file(ctx, key), m).ok()) {
+
+        SeedModel m = SeedModel.decode(legacy);
+        if (m.isEmpty()) {
+            // 旧值解析不出内容 → 清掉 SP 并烧标志
             io.github.wlmosv_png.wpaforge.Prefs.clearSeeds(ctx);
+            io.github.wlmosv_png.wpaforge.Prefs.setProfileMigrated(ctx);
+            return;
         }
+
+        /* 2026-12-04 修正：**标志必须在写成功之后才烧**。
+         *
+         * 旧实现先 setProfileMigrated 再 writeFile：
+         *   · 加密通道不可用 → writeFile 返回 FAILED_ENCRYPT
+         *   · 但标志已置位 → 下一次启动直接 return → 永不再重试
+         *   · 结果：shared_prefs 里那份 phones=/old= 明文永久留着，
+         *     而「画像数据」汇总（只扫 files/profile/）看不见它，
+         *     用户既不知道也无法删。
+         *
+         * 更隐蔽的一支：目标档案**已存在**（包括 DECRYPT_FAILED 的坏档案、
+         * 或用户点过「清空本目标」写出的 E 空档案）时，
+         * 旧代码连 writeFile 都不进，但标志照样烧了 —— 明文同样永久残留。
+         *
+         * 现在的规则：
+         *   ① 目标档案已存在 → 说明这个目标已经有（或明确没有）档案，
+         *      旧单槽值不再适用 → 清掉 SP 并烧标志（这是正确处置，不是失败）；
+         *   ② 目标档案不存在 → 必须写成功才清 SP、才烧标志；
+         *      写失败就**什么都不动**，下次启动继续重试。 */
+        if (file(ctx, key).isFile()) {
+            // 已有档案（含坏档案/空档案）→ 旧单槽值不再适用，清掉
+            io.github.wlmosv_png.wpaforge.Prefs.clearSeeds(ctx);
+            io.github.wlmosv_png.wpaforge.Prefs.setProfileMigrated(ctx);
+            return;
+        }
+
+        if (writeFile(file(ctx, key), m).ok()) {
+            io.github.wlmosv_png.wpaforge.Prefs.clearSeeds(ctx);
+            io.github.wlmosv_png.wpaforge.Prefs.setProfileMigrated(ctx);
+        }
+        // 写失败：不动 SP、不烧标志 —— 下次启动重试
     }
 
     /** 清掉上一版遗留的默认模板文件（功能已砍，文件不该留在盘上） */

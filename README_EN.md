@@ -366,7 +366,7 @@ neither survives a per-candidate dictionary sweep.
 No Gradle; a two-stage manual chain:
 
 ```sh
-WP_VERSION_CODE=175 WP_VERSION_NAME=1.9.79 sh 1-aapt2.sh  # device side: aapt2 resource compile (version set here)
+WP_VERSION_CODE=177 WP_VERSION_NAME=1.9.81 sh 1-aapt2.sh  # device side: aapt2 resource compile (version set here)
 sh 2-build-dex.sh                                       # desktop side: javac + d8 + signing (needs WP_FORGE_KS*)
 ```
 

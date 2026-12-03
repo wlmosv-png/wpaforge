@@ -236,33 +236,65 @@ public class DictActivity extends Activity {
         LinearLayout btnRow = new LinearLayout(this);
         btnRow.setOrientation(LinearLayout.HORIZONTAL);
         btnRow.setPadding(0, px(10), 0, px(2));
+        /* 三个按钮等分后每个只有约 304 px 宽（1080 / 3 - 间距）。
+         *
+         * 真机实测：中文「+  添加字典」在这个宽度下**换行成两行**，
+         * 按钮高度从 135 px 涨到 196 px，与另两个不齐（截图 o208）。
+         *
+         * 修法：① 文案缩为「+ 添加」（与「搜索」「资产」同长度量级）；
+         *       ② 三个按钮统一 setSingleLine + 统一高度，任何语言下都不换行。 */
         Button add = AmberTheme.action(this, dp,
-                L.s("+  添加字典", "+  Add dictionary"), AmberTheme.BTN_PRIMARY);
+                L.s("+ 添加", "+ Add"), AmberTheme.BTN_PRIMARY);
         add.setOnClickListener(v -> showAddMenu());
+        /* 三个按钮等分（2026-12-05）。旧版前两个 WRAP_CONTENT、
+         * 第三个 MATCH_PARENT 独占一行；现在统一 weight=1 三等分，
+         * 任何语言下都不会溢出，也不额外占高度。 */
         btnRow.addView(add, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button search = AmberTheme.action(this, dp,
                 L.s("搜索", "Search"), AmberTheme.BTN_SECONDARY);
         search.setOnClickListener(v -> showSearchPicker());
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         slp.leftMargin = px(8);
         btnRow.addView(search, slp);
-        head.addView(btnRow);
 
-        /* 数据集中心入口（2026-12-05 阶段 D）。
+        /* 数据集中心入口（2026-12-05 修正布局）。
          *
-         * 为什么单独一个入口而不是塞进列表：
-         * 列表回答「有哪些字典」，数据集中心回答「这些数据资产是什么状态」——
-         * 总数、正常/待审查/隔离/归档各多少、最近审计时间。
-         * 两者是不同层次的问题，混在一屏会让两边都看不清。 */
+         * <h3>为什么从「独占整行」改成「并入按钮行」</h3>
+         * 1.9.80 第一版把它做成 MATCH_PARENT 独占一行，真机实测列表起始位置
+         * 从 y=511 掉到 y=670 —— 头部多吃 159 px（+31%），一屏少看 1~2 本字典。
+         *
+         * 而它是**高级管理功能**（看资产统计/审计/归档），不是日常操作。
+         * 用户日常是「选字典 → 跑」，不该为它让出 159 px。
+         *
+         * 现在并入按钮行，作为第三个次要按钮，标签缩为「资产」：
+         *   [+ 添加字典] [搜索] [资产]
+         * 视觉权重低于主操作，但仍一屏可见（不需要滚动才发现）。
+         *
+         * 用 weight=1 三等分，任何语言下都不会溢出。 */
         Button hub = AmberTheme.action(this, dp,
-                L.s("数据集中心", "Data asset center"), AmberTheme.BTN_SECONDARY);
+                L.s("资产", "Assets"), AmberTheme.BTN_SECONDARY);
         hub.setOnClickListener(v -> showAssetHub());
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.topMargin = px(8);
-        head.addView(hub, hlp);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        hlp.leftMargin = px(8);
+        btnRow.addView(hub, hlp);
+
+        /* 三个按钮统一「单行 + 固定高度」（2026-12-05 真机修正）。
+         * 不设单行时，长文案在窄宽度下换行会把按钮撑高、与兄弟不齐。 */
+        for (int i = 0; i < btnRow.getChildCount(); i++) {
+            View ch = btnRow.getChildAt(i);
+            if (ch instanceof Button) {
+                Button btn = (Button) ch;
+                btn.setSingleLine(true);
+                btn.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                ViewGroup.LayoutParams lp = btn.getLayoutParams();
+                lp.height = px(46);
+                btn.setLayoutParams(lp);
+            }
+        }
+        head.addView(btnRow);
         root.addView(head);
 
         FrameLayout stage = new FrameLayout(this);
@@ -1134,16 +1166,38 @@ public class DictActivity extends Activity {
         }
         archived += trashed.size();
 
+        /* 统计必须**分两个维度**展示（2026-12-05 修正）。
+         *
+         * 旧实现把「启用/隔离/归档」与「待审查」写成同级列表，用户自然相加：
+         *   13 + 8 + 1 + 4 = 26 ≠ 18
+         * 而 8 是**质量/来源**维度，与生命周期**正交**，本来就该与 13 重叠。
+         *
+         * 现在明确分两组：
+         *   ① 生命周期（互斥，合计 = 总数）
+         *   ② 其中需要留意（质量/来源，与 ① 重叠，不参与合计）
+         *
+         * 并显式写出「合计」与「其中」，让用户一眼看出哪个能加、哪个不能加。 */
+        final int total = all.size() + trashed.size();
         StringBuilder body = new StringBuilder();
-        body.append(L.s("共 " + (all.size() + trashed.size()) + " 项数据资产\n\n",
-                (all.size() + trashed.size()) + " data assets in total\n\n"));
-        body.append(L.s("· 正常可用: " + enabled + " 项\n", "· Enabled: " + enabled + "\n"));
-        body.append(L.s("· 待审查: " + warn + " 项（来源不明或有可量化杂质）\n",
-                "· Needs review: " + warn + " (unknown source or measurable impurities)\n"));
-        body.append(L.s("· 已隔离: " + quarantined + " 项（内容与名称不符，不发布）\n",
+        body.append(L.s("共 " + total + " 项数据资产\n\n", total + " data assets in total\n\n"));
+
+        body.append(L.s("【生命周期】（互斥，合计 " + total + "）\n",
+                "[Lifecycle] (mutually exclusive, sums to " + total + ")\n"));
+        body.append(L.s("· 启用 " + enabled + " 项\n", "· Enabled: " + enabled + "\n"));
+        body.append(L.s("· 隔离 " + quarantined + " 项（内容与名称不符，不发布）\n",
                 "· Quarantined: " + quarantined + " (content does not match its name)\n"));
-        body.append(L.s("· 已归档: " + archived + " 项（在回收站，可恢复）\n",
+        body.append(L.s("· 归档 " + archived + " 项（在回收站，可恢复）\n",
                 "· Archived: " + archived + " (in trash, recoverable)\n"));
+        final int lcSum = enabled + quarantined + archived;
+        body.append(L.s("  小计 " + lcSum + " / " + total
+                        + (lcSum == total ? " ✓" : "（差额 " + (total - lcSum) + "）") + "\n\n",
+                "  subtotal " + lcSum + " / " + total
+                        + (lcSum == total ? " OK" : " (gap " + (total - lcSum) + ")") + "\n\n"));
+
+        body.append(L.s("【其中需要留意】（质量/来源维度，与上面重叠，不参与合计）\n",
+                "[Worth noting] (quality/source axis; overlaps the above, not additive)\n"));
+        body.append(L.s("· 启用项里有 " + warn + " 项来源不明或含可量化杂质\n",
+                "· " + warn + " enabled item(s) have unknown source or measurable impurities\n"));
 
         io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,

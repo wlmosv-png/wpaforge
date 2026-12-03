@@ -2043,10 +2043,36 @@ public class MainActivity extends Activity {
          * 不能一刀切要求 Android 11，也不能不检查就直接跑。
          * 检查结果写进日志区，失败时明确说清是 root / socket / 回话 哪一项。 */
         runWpsEnvCheck();
-        // 2026-11-08：首次进入 WPS 页自动扫描一次 —— 页面本来就是空列表，
-        // 让用户手动点「扫描 AP」再等 14s 不符合直觉；进页就直接发现附近网络，
-        // 扫描中会如实显示「扫描中」，完成后自动列出并选中首个 AP。
-        doWpsScan();
+        /* **不自动扫描**（2026-12-05 产品决策，替换 2026-11-08 的自动扫描）。
+         *
+         * 旧实现在这里无条件 doWpsScan()，用户一进 WPS 页就发起一轮主动扫描。
+         * 问题有三：
+         *   ① 用户可能只是想看统计/历史，却被强制等待 14 秒；
+         *   ② 扫描要走 root 通道读 supplicant，无谓触发有副作用风险；
+         *   ③ 与「用户主动发起操作」的产品原则相悖。
+         *
+         * 现在改为：进页只做**只读环境检查**（runWpsEnvCheck 不扫描），
+         * 扫描必须由用户点「扫描 AP」触发。
+         * 初始状态用 showWpsNotScanned() 明确告知「尚未扫描」。
+         */
+        showWpsNotScanned();
+    }
+
+    /**
+     * WPS 页初始状态：尚未扫描。
+     *
+     * <p>必须在页面上说清「现在什么都没做」—— 否则空列表会被误解成
+     * 「附近没有 WPS 网络」，而实际是「还没开始找」。
+     * 这两种状态在用户眼里完全不同（前者是结论，后者是未开始）。
+     */
+    private void showWpsNotScanned() {
+        if (wpsScanStatus != null) {
+            wpsScanStatus.setText(L.s(
+                    "尚未扫描。点上方「扫描 AP」开始查找附近的 WPS 网络。",
+                    "Not scanned yet. Tap \"Scan APs\" above to look for nearby WPS networks."));
+            wpsScanStatus.setVisibility(View.VISIBLE);
+        }
+        if (wpsScanBar != null) wpsScanBar.setVisibility(View.GONE);
     }
 
     /**
@@ -12560,6 +12586,36 @@ public class MainActivity extends Activity {
                     }
                     if (currentDictPath == null || currentDictPath.isEmpty()) {
                         currentDictPath = t.dictPath == null ? "" : t.dictPath;
+                    }
+                    /* 快照校验（2026-12-05，P1-4）。
+                     *
+                     * 这条路径绕过 applyDict 直接从引擎恢复（服务是权威），
+                     * 但它**没有校验磁盘文件是否已被改动**：
+                     * 服务说「当前字典是 A、N 条」，而磁盘上的 A 可能已被
+                     * 用户编辑过 —— 此时 UI 显示旧条数，实际跑新内容。
+                     *
+                     * 现在补一道只读校验：文件存在且哈希与快照一致才认为可信；
+                     * 不一致时**不改动状态**，只记一条说明（不弹窗打断），
+                     * 因为服务仍在跑，贸然清空反而更糟。 */
+                    final String chkPath = currentDictPath;
+                    final io.github.wlmosv_png.wpaforge.audit.DictSnapshot saved =
+                            io.github.wlmosv_png.wpaforge.DictSnapshotStore.load(this);
+                    if (chkPath != null && !chkPath.isEmpty() && saved.present()
+                            && chkPath.equals(saved.filePath)
+                            && !saved.fileSha256.isEmpty()) {
+                        final String wantHash = saved.fileSha256;
+                        new Thread(() -> {
+                            String nowHash = io.github.wlmosv_png.wpaforge.audit.DictSnapshot
+                                    .sha256OfFile(chkPath);
+                            if (!wantHash.equals(nowHash)) {
+                                ui.post(() -> appendStream(L.s(
+                                        "提示：当前字典文件已被外部改动，界面条数可能与实际内容不一致。"
+                                                + "建议重新选择或重新派生一本。",
+                                        "Note: the current dictionary file changed on disk; "
+                                                + "the entry count shown may not match its "
+                                                + "actual content. Re-pick or re-derive it.")));
+                            }
+                        }, "dict-restore-verify").start();
                     }
                 }
                 // 权威重建之后必须把工作台一起带上，否则会出现

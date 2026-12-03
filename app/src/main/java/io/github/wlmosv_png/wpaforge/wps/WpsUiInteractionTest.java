@@ -69,7 +69,37 @@ public final class WpsUiInteractionTest {
                 ma.contains("wpsFacadeState()"), "仍是 UI 自行推断");
         ok("扫描按钮始终可点（无禁用语句）",
                 !ma.contains("scanBtn.setEnabled(false)"), "扫描按钮被禁用");
-        ok("进页自动扫描一次", ma.contains("doWpsScan();"), "未自动扫描");
+        /* **契约反转**（2026-12-05 产品决策）。
+         *
+         * 旧契约要求「进页自动扫描一次」，注释与实现都在 MainActivity:2049。
+         * 新需求明确要求「进入页面不自动扫描，必须用户主动点击」。
+         *
+         * 所以断言从「必须有自动扫描」反转为「必须**没有**无条件自动扫描，
+         * 且必须由用户点击触发」。
+         *
+         * 判据：剥掉 setOnClickListener 的 lambda 后，不允许再出现 doWpsScan()；
+         * 同时必须有 scanBtn 的点击接线。
+         */
+        ok("扫描按钮接线仍在（用户主动触发）",
+                ma.contains("scanBtn.setOnClickListener(v -> doWpsScan())"), "按钮未接线");
+        /* 剥掉 setOnClickListener(...) 整段。
+         * 正则要匹配到**行末分号**，因为 lambda 体内有括号：
+         *   scanBtn.setOnClickListener(v -> doWpsScan());
+         * 用 [^)]*? 会在第一个 ')' 就停，剥不干净。 */
+        /* 三层剥除，缺一不可（否则误判）：
+         *   ① 注释：2048 行的注释里提到 doWpsScan()
+         *   ② setOnClickListener(...)：1761 行的按钮接线（合法）
+         *   ③ 方法定义 `private void doWpsScan() {`：2602 行（合法）
+         * 剥完还剩下 doWpsScan() 才是真的无条件调用。 */
+        String maNoCall = ma
+                .replaceAll("(?s)/\\*.*?\\*/", "")
+                .replaceAll("(?m)//.*$", "")
+                .replaceAll("(?m)\\.setOnClickListener\\s*\\(.*?\\);", "")
+                .replaceAll("(?m)^\\s*private void doWpsScan\\(\\)\\s*\\{", "");
+        ok("进页**不再**自动扫描（契约已反转）",
+                !maNoCall.contains("doWpsScan()"), "仍有无条件自动扫描");
+        ok("进页显示「尚未扫描」初始态",
+                ma.contains("showWpsNotScanned()"), "缺少初始态提示");
 
         // ---------------------------------------------------------- 4 统一弹窗
         info("④ WPS 弹窗统一走 NetDialog（不再用默认 AlertDialog）");

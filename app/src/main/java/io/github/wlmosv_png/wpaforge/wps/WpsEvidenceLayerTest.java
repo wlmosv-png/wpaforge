@@ -103,6 +103,9 @@ public final class WpsEvidenceLayerTest {
         hit.hitBssid = "a4:2b:b0:11:22:33";
         hit.targetSsid = "TARGET-AP";
         hit.sawTargetWpsSession = true;
+        /* 2026-12-03：补 netId 基线（App 二次复核需要）。 */
+        hit.baseNetId = 1;
+        hit.hitNetId = 2;
         WpsEngine.observe(s, new WpsEngine.Attempt(hit));
         ok("先判 HIT", WpsEngine.V_HIT.equals(s.verdict), s.verdict);
 

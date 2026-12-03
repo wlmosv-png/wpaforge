@@ -61,6 +61,13 @@ public final class WpsFalseHitRegressionTest {
         r.hitConfirm = confirm;
         r.sawTargetWpsSession = sess;
         r.targetSsid = TARGET_SSID;
+        /* 2026-12-03：补 netId 基线。App 侧二次复核会把这两个值带进
+         * WpsHitJudge.judge()，而 judge 的第一条规则是
+         * 「baseId < 0 || curId < 0 → NO_HIT」。
+         * 原来测试不设这两个字段（默认 -1），在没有二次复核时不影响结果，
+         * 加上复核后就全都判不出来 —— 这是测试数据不全，不是生产缺陷。 */
+        r.baseNetId = 1;
+        r.hitNetId = 2;
         return r;
     }
 
@@ -114,15 +121,23 @@ public final class WpsFalseHitRegressionTest {
         // ---------- 2. SUCCESS + 缺少关键字段 ----------
         info("② SUCCESS + 有判词但缺 IP / 缺 SSID");
         {
-            // 判词是 HIT_CONFIRMED 但 IP 为空 —— 判词本身由 helper 给出，
-            // 这里验证「引擎只看判词，不会因为字段残缺就自己降级」，
-            // 同时验证「字段残缺时 helper 根本不会给出 HIT_CONFIRMED」这条
-            // 上游约束由 WpsHitJudge 负责（下面 ⑨ 单独验）。
+            /* 2026-12-03 契约变更：**判词不再是唯一权威**。
+             *
+             * 全链路仿真发现「helper 说 CONFIRMED、但归属/会话/复核不成立」
+             * 会被 App 照单全收（单点信任）。现在 App 侧会用同一套
+             * WpsHitJudge 再算一次，两次都 CONFIRMED 才算命中。
+             *
+             * 本用例：判词 CONFIRMED，但 connSsid/connBssid 全空、
+             * SESS=false、confirm=-1 —— App 复核判 UNVERIFIED。
+             * 旧断言「判词是唯一权威 → 认命中」已被这次加固推翻，
+             * 新断言是「复核不过 → 不命中」。 */
             WpsController.Result r = result("12345670", "SUCCESS", "HIT_CONFIRMED",
                     "", "", "", -1, false);
             WpsEngine.Session s = feed(r);
-            ok("判词为 HIT_CONFIRMED 时引擎认命中（判词是唯一权威）",
-                    isHit(s), s.verdict);
+            ok("判词 CONFIRMED 但证据残缺 → App 复核拦下，不判命中",
+                    !isHit(s), s.verdict);
+            ok("拦下后记入 suspectCount（不是静默丢弃）",
+                    s.suspectCount == 1, "" + s.suspectCount);
 
             // 但 helper 侧不会这么判：归属读不到 → UNVERIFIED
             WpsHitJudge.In in = new WpsHitJudge.In();

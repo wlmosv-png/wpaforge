@@ -152,6 +152,28 @@ public final class WpsEngine {
     public static final class Session {
 
         /**
+         * 本次任务的目标网络（2026-12-03 全链路仿真新增）。
+         *
+         * <h3>为什么必须有它</h3>
+         * 此前 App 侧做证据复核时只能拿 helper 回传的 TSSID 当「目标 SSID」——
+         * 那等于让 helper 自己证明自己：只要 helper 把 TSSID 写成它实际连上的
+         * 那个网络，App 的归属校验就永远成立。
+         *
+         * 全链路仿真用合成数据复现了这条：
+         *   目标 = TARGET-AP，helper 连到了 OTHER-NET 并回 TSSID=OTHER-NET，
+         *   结果 App 复核认为「SSID 一致」→ 误判命中。
+         *
+         * 现在由 UI 在**开任务时**把用户选中的目标写进 Session，
+         * App 复核用这个真值，不再信 helper 的自述。
+         *
+         * <p>留空表示「调用方没设目标」——此时复核退化为仅按 BSSID/会话判定，
+         * 仍不会凭空放行（judge 会判 UNVERIFIED）。
+         */
+        public String taskTargetSsid = "";
+        /** 同上，物理身份。 */
+        public String taskTargetBssid = "";
+
+        /**
          * 阶段 1 已穷尽、且**未检测到半接受信号**（2026-11-15）。
          *
          * <p>只用于界面与日志：说明「拆半对本 AP 不成立、阶段 2 无前缀可用」，
@@ -370,9 +392,76 @@ public final class WpsEngine {
             boolean hasVerdict = (v != null && !v.isEmpty());
 
             if ("SUCCESS".equals(a.status) && hasVerdict && WpsHitJudge.isHit(v)) {
-                s.verdict = V_HIT;
-                s.hitPin = a.pin;
-                recordHitEvidence(s, a);
+                /* 2026-12-03（全链路仿真发现）：**App 侧必须独立复核一次**。
+                 *
+                 * 此前这里直接采信 helper 的 VERDICT=HIT_CONFIRMED，不做任何
+                 * 二次校验。生产 helper 确实会自洽（它内部调的就是同一个
+                 * WpsHitJudge），但这是**单点信任**：只要 helper 输出被污染
+                 * （行错位、别的任务的证据行、旧日志混入），App 就会照单全收。
+                 *
+                 * 全链路仿真用合成数据复现了三种本该被拦下的情形：
+                 *   · 连到别的网络（CBSSID 不符）却标 CONFIRMED；
+                 *   · SESS=0（本次没在目标上见到 WPS 会话）却标 CONFIRMED；
+                 *   · CONFIRM=0（600ms 后已掉线）却标 CONFIRMED。
+                 * 这三种在真机上会表现为「用户拿到一条连不上的 PIN」。
+                 *
+                 * 现在用同一套 WpsHitJudge 在 App 侧重算一次：
+                 * helper 说 CONFIRMED **且** App 复核也 CONFIRMED 才算命中。
+                 * 不满足则降级为「疑似」，不判命中、不占 hitPin。 */
+                /* 忠实重建判定输入：
+                 *   · state 恒为 COMPLETED —— 能走到这条分支说明 helper 的
+                 *     isWpsHit 已经验过「state==COMPLETED 且 km!=WPS」；
+                 *   · keyMgmt 用非 WPS 值（同上）；
+                 *   · baseId / curId 原样带入，让 judge 自己判「有没有新配置」。 */
+                /* 目标 BSSID 不在 Attempt 里（helper 侧判定时已用过它），
+                 * App 侧只能用目标 SSID 做逻辑归属；SSID 读不到时
+                 * judge 会走 BSSID 兜底，两者都空则判 UNVERIFIED（fail-closed）。 */
+                /* 目标真值的取值顺序（2026-12-03）：
+                 *   ① Session.taskTargetSsid —— UI 开任务时写入的用户选择，**优先**；
+                 *   ② 退化为 a.targetSsid —— 调用方没设目标时的兼容路径
+                 *      （单元测试与旧调用点属于这一类）。
+                 * 注意 ② 仍是「信 helper 自述」，但它只在 ① 缺失时启用，
+                 * 且下面的归属/会话/复核三项仍会独立把关。 */
+                String appTargetSsid = (s.taskTargetSsid != null
+                        && !s.taskTargetSsid.isEmpty())
+                        ? s.taskTargetSsid
+                        : (a.targetSsid == null ? "" : a.targetSsid);
+                WpsHitJudge.In appCheck = new WpsHitJudge.In(
+                        s.taskTargetBssid == null ? "" : s.taskTargetBssid,
+                        appTargetSsid,
+                        a.baseNetId, a.hitNetId,
+                        "COMPLETED", "WPA2-PSK");
+                appCheck.connSsid = a.hitSsid;
+                appCheck.connBssid = a.hitBssid;
+                appCheck.connIp = a.hitIp;
+                appCheck.confirm = a.hitConfirm;
+                appCheck.sawTargetWpsSession = a.sawTargetWpsSession;
+                appCheck.sawWpsSessionElsewhere = false;
+                appCheck.sawWpsTerminalSuccess = a.sawWpsTerminalSuccess;
+                appCheck.credentialMatchesPin = a.credentialMatchesPin;
+
+                boolean appAgrees = WpsHitJudge.C_CONFIRMED.equals(
+                        WpsHitJudge.judge(appCheck));
+
+                if (appAgrees) {
+                    s.verdict = V_HIT;
+                    s.hitPin = a.pin;
+                    recordHitEvidence(s, a);
+                    return;
+                }
+                /* helper 说命中、App 复核不通过 → 绝不判命中。
+                 * 但要区分「连到别的网络」和「证据不足」：
+                 * 前者是明确的 NOT_TARGET（本次 PIN 与这条连接无关），
+                 * 后者才是疑似。混成一个计数会让用户看不出「是不是选错了目标」。 */
+                String appVerdict = WpsHitJudge.judge(appCheck);
+                if (WpsHitJudge.C_NOT_TARGET.equals(appVerdict)) {
+                    s.notTargetCount++;
+                } else {
+                    s.suspectCount++;
+                    s.suspectPin = a.pin;
+                    s.suspectNote = "helper 报 HIT_CONFIRMED 但 App 复核未通过"
+                            + "（" + appVerdict + "）";
+                }
                 return;
             }
             // 记下来，不判命中，也绝不停任务。判定顺序：归属冲突优先 ——

@@ -115,6 +115,11 @@ public final class WpsEvidenceLevelTest {
         rOk.hitBssid = "a4:2b:b0:11:22:33";
         rOk.targetSsid = "TARGET";
         rOk.sawTargetWpsSession = true;
+        /* 2026-12-03：补 netId 基线。App 侧二次复核会用 WpsHitJudge 再算一次，
+         * 而 judge 第一条规则是「baseId<0||curId<0 → NO_HIT」。
+         * 原测试不设这两个字段（默认 -1），加复核后判不出来 —— 测试数据不全。 */
+        rOk.baseNetId = 1;
+        rOk.hitNetId = 2;
         WpsEngine.observe(s, new WpsEngine.Attempt(rOk));
         ok("确证命中 → HIT", WpsEngine.V_HIT.equals(s.verdict), s.verdict);
         ok("命中 PIN 写入", "99999999".equals(s.hitPin), s.hitPin);

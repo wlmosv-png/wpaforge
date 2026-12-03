@@ -544,6 +544,13 @@ public final class WpsController {
         String out = run(ctx, budgetSec + 40, listener,
                 "batch", bssid, sb.toString(), String.valueOf(perTrySec),
                 String.valueOf(budgetSec), enc(targetSsid));
+        /* 2026-12-03（全链路仿真发现）：run() 返回 null 时必须当「无输出」处理。
+         *
+         * 生产默认实现内部 catch 后返回空串，所以历史上没暴露；但 Runner 是
+         * 可替换接口，任何实现返回 null 都会在这里 NPE，把「helper 起不来」
+         * 变成一次崩溃 —— 而不是一次可诊断的失败。
+         * 现在统一收敛成空串，后续解析自然得到 0 条结果。 */
+        if (out == null) out = "";
         String[] lines = out.split("\n");
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i].trim();
@@ -751,8 +758,83 @@ public final class WpsController {
         return out;
     }
 
+    /**
+     * helper 进程执行器（2026-12-03 专项：可注入适配层）。
+     *
+     * <h3>为什么需要它</h3>
+     * WPS 的真实链路是「App → su → app_process → WpsHelper → supplicant」。
+     * 要对这条链路做**确定性**测试（故障注入、批量反例、超时/截断/乱序），
+     * 必须能替换最外层那一跳，否则测试只能靠真机或只测纯函数。
+     *
+     * <p>设计约束（刻意最小化）：
+     * <ul>
+     *   <li>**默认实现就是原来的 Runtime.exec 代码**，生产行为一字未改；</li>
+     *   <li>只替换「跑一条命令拿输出」这一层，解析 / 判定 / 统计全走生产代码；</li>
+     *   <li>测试只能通过 {@link #setRunnerForTest} 注入，生产代码从不调用它。</li>
+     * </ul>
+     *
+     * <p>注意：注入的是**helper 输出**，不是最终判定结果。
+     * 也就是说测试仍然要经过 parseBatchLine → applyEvidence → WpsEngine.observe
+     * → WpsHitJudge，任何环节的缺陷都会暴露。
+     */
+    public interface Runner {
+        /**
+         * 跑一次 helper，返回它的完整 stdout。
+         *
+         * @param args      helper 子命令参数（如 "batch", bssid, pins, ...）
+         * @param timeoutSec 调用方给的时间上限（秒）
+         * @param listener 逐行回调；为 null 表示不需要流式
+         * @return stdout 全文；null 表示「跑不起来」
+         */
+        String run(android.content.Context ctx, int timeoutSec, Listener listener,
+                   String... args);
+    }
+
+    /** 生产默认实现：su + app_process，与历史行为完全一致。 */
+    private static final Runner DEFAULT_RUNNER = WpsController::runReal;
+
+    /** 可被测试替换的执行器；生产路径永远不会写它。 */
+    private static volatile Runner runner = DEFAULT_RUNNER;
+
+    /**
+     * 注入测试执行器（仅测试使用）。
+     *
+     * @param r 为 null 时恢复生产实现
+     */
+    public static void setRunnerForTest(Runner r) {
+        runner = (r == null) ? DEFAULT_RUNNER : r;
+    }
+
+    /** 当前执行器是否为生产实现（供门禁断言）。 */
+    public static boolean usingProductionRunner() {
+        return runner == DEFAULT_RUNNER;
+    }
+
+    /**
+     * 对外入口：走当前执行器。
+     *
+     * <p>2026-12-03（全链路仿真发现）：**出口统一收敛 null → 空串**。
+     * 原实现把执行器的返回值原样返回，而 status / scan 两处调用点直接
+     * {@code out.split("\n")} —— 任何 Runner 实现返回 null 都会 NPE，
+     * 把「helper 起不来」变成一次崩溃，而不是一次可诊断的失败。
+     * 生产默认实现内部 catch 后本来就返回空串，所以这里不改变生产行为，
+     * 只是把契约写实。
+     */
     static String run(android.content.Context ctx, int timeoutSec,
                       Listener listener, String... args) {
+        Runner r = runner;
+        String out;
+        if (r == DEFAULT_RUNNER) {
+            out = runReal(ctx, timeoutSec, listener, args);
+        } else {
+            out = r.run(ctx, timeoutSec, listener, args);
+        }
+        return out == null ? "" : out;
+    }
+
+    /** 真实执行：su -c "app_process … WpsHelper …"。 */
+    private static String runReal(android.content.Context ctx, int timeoutSec,
+                                  Listener listener, String... args) {
         Process p = null;
         StringBuilder all = new StringBuilder();
         try {

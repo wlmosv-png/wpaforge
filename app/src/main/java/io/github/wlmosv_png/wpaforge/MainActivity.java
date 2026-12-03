@@ -3285,6 +3285,13 @@ public class MainActivity extends Activity {
         wpsBackoffReset();
         wpsLogMgr.clear();
         wpsSession = new io.github.wlmosv_png.wpaforge.wps.WpsEngine.Session();
+        /* 2026-12-03（全链路仿真）：把用户选中的目标写进 Session。
+         *
+         * 为什么必须在这里写：App 侧的证据复核需要一个**独立于 helper** 的
+         * 目标真值。否则复核只能拿 helper 回传的 TSSID 当目标，
+         * 等于让 helper 自己证明自己 —— 它连到别的网络也能「自洽」通过。 */
+        wpsSession.taskTargetSsid = wpsTargetSsidForMatch();
+        wpsSession.taskTargetBssid = wpsTargetMgr.selected().bssid;
         // 台账：开新任务（新任务不覆盖旧任务；命中记录永久保留）
         wpsTaskStart(wpsTargetMgr.selected().bssid, wpsTargetSsidForMatch(), wpsMode);
         refreshWpsButtons();

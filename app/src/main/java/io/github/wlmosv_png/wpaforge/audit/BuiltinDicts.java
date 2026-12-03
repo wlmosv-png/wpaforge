@@ -154,7 +154,7 @@ public final class BuiltinDicts {
         // ── 扩展：更大、命中位次更深，用户按需勾选 ────────────────────
         ITEMS.add(new Item("alnum.txt", "03 内置字母数字混合.txt", "03 Built-in alphanumeric.txt",
                 TIER_EXT,
-                "15,146 条字母数字混合，本机命中位次中位 102 条 —— 想深挖再跑",
+                "13,255 条字母数字混合（实测中位命中位次 102 条 —— 想深挖再跑）",
                 "13,255 alphanumeric entries; median hit position 102 — for deeper sweeps", 13255));
 
         // ── 穷举：规则区间，点开先看时间预估 ─────────────────────────

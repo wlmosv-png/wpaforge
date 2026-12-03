@@ -2391,12 +2391,12 @@ public class DictActivity extends Activity {
                     if (sp <= 0) sp = 1;
                     if (en < st) { est.setText(L.s("起始大于末尾，不会生成任何口令", "Start is greater than end — nothing will be generated")); return; }
                     long n = (en - st) / sp + 1;
-                    long sec = n * 7;
-                    String time = sec < 3600 ? (sec / 60) + " 分钟"
-                            : sec < 86400 ? (sec / 3600) + " 小时"
-                            : (sec / 86400) + " 天";
+                    /* 2026-12-03：这里原来写死「7 秒/条」，与 CostMeter 的 6 秒/条、
+                     * DictSources 的 0.67 秒/条、Prefs 的 1 秒/条 四套口径并存。
+                     * 现在统一走 RateModel（全 App 唯一来源）。 */
                     est.setText(L.f("约 %s 条，", "about %s entries, ", DictRule.formatCount(n))
-                            + "按 7 秒/条需 " + time);
+                            + io.github.wlmosv_png.wpaforge.audit.RateModel
+                                    .estimateText(n));
                 } catch (Exception ex) {
                     est.setText(L.s("填入纯数字的起始与末尾后会显示预估条数", "Fill in numeric start and end to see the estimated count"));
                 }
@@ -2407,7 +2407,9 @@ public class DictActivity extends Activity {
         stepEt.addTextChangedListener(watcher);
         watcher.afterTextChanged(null);
 
-        dlg.addHint(L.s("手机逐条连接最快约 7 秒/条，条数不是越多越好。", "Sequential attempts take at least ~7s each on a phone — more is not better."));
+        dlg.addHint(L.s("条数不是越多越好。",
+                        "More entries is not better.")
+                + "\n" + io.github.wlmosv_png.wpaforge.audit.RateModel.basisNote());
         dlg.setNegative(L.s("取消", "Cancel"), null);
         dlg.setPositive(L.s("创建", "Create"), dd -> {
             DictRule r = new DictRule();
@@ -2858,8 +2860,10 @@ public class DictActivity extends Activity {
                                 " public sources grouped by type (SecLists is MIT; most others declare no licence).")
                         + L.s("本应用只提供下载入口，不打包任何数据。",
                                 " This app only links; it bundles no data.")
-                        + L.s("\n在线爆破每个候选都要真连一次 AP（约 1.5 条/秒），条目上标的是预计耗时。",
-                                "\nEach candidate is a real association attempt (~1.5/s); the time shown is an estimate."));
+                        + L.s("\n在线爆破每个候选都要真连一次 AP。条目上标的是「预计」耗时：",
+                                "\nEach candidate is a real association attempt. "
+                                        + "The time shown is an **estimate**: ")
+                        + io.github.wlmosv_png.wpaforge.audit.RateModel.shortBasis());
         String lastCat = "";
         for (DictSources.Source src : sources) {
             // 分类标题：源按类型分组，避免一屏全是看不懂的大表名字

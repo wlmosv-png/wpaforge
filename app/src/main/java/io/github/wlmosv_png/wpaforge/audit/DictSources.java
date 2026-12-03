@@ -259,10 +259,24 @@ public final class DictSources {
      * 每个候选都要真的发一次关联请求并等结果，不是本地哈希比对 ——
      * 所以「条数」必须翻译成「要跑多久」给用户看。
      */
-    public static final double RATE_PER_SEC = 1.5;
+    /**
+     * 条/秒 —— <b>已废弃，仅为兼容旧引用保留</b>。
+     *
+     * <p>2026-12-03 审计发现它给出 0.67 秒/条，与 {@code CostMeter} 的 6.0 秒/条
+     * 相差 9 倍。现在由 {@link RateModel#SEC_PER_CANDIDATE} 反算，
+     * 保证与全 App 同一个数；新代码请直接用 {@link RateModel#estimateText(long)}。
+     */
+    @Deprecated
+    public static final double RATE_PER_SEC = 1.0 / RateModel.SEC_PER_CANDIDATE;
 
     /** 把条数翻译成可读时长 */
     public static String estimateText(int entries) {
+        return RateModel.estimateText(entries);
+    }
+
+    /** @deprecated 用 {@link RateModel#estimateText(long)}。保留仅为不破坏旧调用。 */
+    @Deprecated
+    private static String legacyEstimateText(int entries) {
         if (entries <= 0) return "";
         long sec = (long) (entries / RATE_PER_SEC);
         if (sec < 60) return L.s("约 " + sec + " 秒", "~" + sec + " s");

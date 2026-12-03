@@ -374,13 +374,7 @@ public final class PhoneSegs {
 
     /** 条数 → 「约 N 分钟 / 小时 / 天 / 年」。与 {@link DictSources#estimateText} 同一口径。 */
     public static String estimateText(long entries) {
-        if (entries <= 0) return "";
-        long sec = (long) (entries / DictSources.RATE_PER_SEC);
-        if (sec < 60) return L.s("约 " + sec + " 秒", "~" + sec + " s");
-        if (sec < 3600) return L.s("约 " + (sec / 60) + " 分钟", "~" + (sec / 60) + " min");
-        if (sec < 86400) return L.s("约 " + (sec / 3600) + " 小时", "~" + (sec / 3600) + " h");
-        if (sec < 86400L * 365) return L.s("约 " + (sec / 86400) + " 天", "~" + (sec / 86400) + " d");
-        return L.s("约 " + (sec / (86400L * 365)) + " 年", "~" + (sec / (86400L * 365)) + " y");
+        return RateModel.estimateText(entries);
     }
 
     /** 一个号段的全尾号条数（1 万）—— 界面文案里反复用到。 */

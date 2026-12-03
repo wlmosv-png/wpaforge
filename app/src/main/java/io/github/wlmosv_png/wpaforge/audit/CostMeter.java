@@ -40,16 +40,18 @@ public final class CostMeter {
      * <p>任何时间预估都必须走 {@link #estimateText(int)}，
      * 不允许各处自己乘一个数 —— 曾经有过 1.5 条/秒 与「约 3.6 秒」两套数字并存。
      */
-    public static final double SEC_PER_CANDIDATE = 6.0;
+    public static final double SEC_PER_CANDIDATE = RateModel.SEC_PER_CANDIDATE;
 
-    /** 把条数翻译成人能读的时长；用于「这本表要跑多久」。 */
+    /**
+     * 把条数翻译成人能读的时长。
+     *
+     * <p><b>2026-12-03 起委托 {@link RateModel}</b>：此前这里、{@code DictSources}
+     * 的 1.5 条/秒、{@code Prefs} 的 1000ms 默认、{@code DictActivity} 写死的
+     * 7 秒/条 四套口径并存，同一句「120 条要多久」能给出 80～840 秒四个答案。
+     * 现在全 App 只有一个来源。
+     */
     public static String estimateText(int entries) {
-        if (entries <= 0) return "";
-        long sec = (long) (entries * SEC_PER_CANDIDATE);
-        if (sec < 60) return L.s("约 " + sec + " 秒", "~" + sec + " s");
-        if (sec < 3600) return L.s("约 " + (sec / 60) + " 分钟", "~" + (sec / 60) + " min");
-        if (sec < 86400) return L.s("约 " + (sec / 3600) + " 小时", "~" + (sec / 3600) + " h");
-        return L.s("约 " + (sec / 86400) + " 天", "~" + (sec / 86400) + " d");
+        return RateModel.estimateText(entries);
     }
 
     /** 一条候选的样本 */

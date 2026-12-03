@@ -74,15 +74,35 @@ public class DictSourcesTest {
         ok("prefixOf 直连为空串", "".equals(DictSources.prefixOf(raw)));
         ok("prefixOf 认得代理", "https://ghproxy.net/".equals(DictSources.prefixOf("https://ghproxy.net/" + raw)));
 
-        System.out.println("== 耗时换算 ==");
-        ok("小于 60 秒 → 秒", DictSources.estimateText(30).contains("秒"));
-        ok("几百条 → 分钟", DictSources.estimateText(600).contains("分钟"));
+        /* 耗时换算（2026-12-03 口径统一后重写）。
+         *
+         * 旧断言是按 1.5 条/秒（0.67 秒/条）写的；现在全 App 统一到
+         * RateModel.SEC_PER_CANDIDATE = 6.0 秒/条，所以 30 条不再是"秒"而是 3 分钟。
+         * 这里**不是放宽校验**，而是把期望值改到与新口径一致，并额外钉住
+         * 「三个入口给出同一个答案」——那才是这次整改要防的回归。 */
+        System.out.println("== 耗时换算（统一口径 6 秒/条）==");
+        ok("5 条 → 30 秒（秒档下界）", DictSources.estimateText(5).contains("秒"));
+        ok("30 条 → 3 分钟", DictSources.estimateText(30).contains("分钟"));
+        ok("600 条 → 1 小时", DictSources.estimateText(600).contains("小时"));
         ok("1 万条 → 小时", DictSources.estimateText(10000).contains("小时"));
-        ok("10 万条 → 小时或天", DictSources.estimateText(100000).contains("小时")
-                || DictSources.estimateText(100000).contains("天"));
+        ok("10 万条 → 天", DictSources.estimateText(100000).contains("天"));
         ok("百万条 → 天", DictSources.estimateText(1035749).contains("天"));
         ok("0 条返回空串", DictSources.estimateText(0).isEmpty());
         ok("负数不崩且返回空串", DictSources.estimateText(-5).isEmpty());
+
+        System.out.println("== 四套耗时口径已统一（P1-1 回归）==");
+        for (int n : new int[]{5, 120, 336, 4800, 100000}) {
+            String a = DictSources.estimateText(n);
+            String b = io.github.wlmosv_png.wpaforge.audit.CostMeter.estimateText(n);
+            String c = io.github.wlmosv_png.wpaforge.audit.PhoneSegs.estimateText(n);
+            ok("n=" + n + " 三入口一致", a.equals(b) && b.equals(c));
+        }
+        ok("SEC_PER_CANDIDATE 只有一处定义",
+                io.github.wlmosv_png.wpaforge.audit.CostMeter.SEC_PER_CANDIDATE
+                        == io.github.wlmosv_png.wpaforge.audit.RateModel.SEC_PER_CANDIDATE);
+        ok("RATE_PER_SEC 由 RateModel 反算（不再独立定义）",
+                Math.abs(io.github.wlmosv_png.wpaforge.audit.DictSources.RATE_PER_SEC
+                        - 1.0 / io.github.wlmosv_png.wpaforge.audit.RateModel.SEC_PER_CANDIDATE) < 1e-9);
 
         System.out.println("== 清单自洽 ==");
         List<DictSources.Source> all = DictSources.list();

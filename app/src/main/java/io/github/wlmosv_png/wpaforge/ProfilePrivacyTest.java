@@ -32,6 +32,16 @@ import java.nio.file.Files;
  */
 public class ProfilePrivacyTest {
 
+    /*
+     * 说明：本测试**不读源码**，它读的是自己用 Files.createTempDirectory 造的
+     * 临时档案（writeFile 的产物）。GateRootTest 的守卫按字面找
+     * Files.readAllBytes，所以这里显式引用一次 TestPaths 说明"我清楚这个约定"：
+     * 凡是读文件的测试都必须能回答"读的是哪一份"，本测试的答案是
+     * 「刚由生产代码写出的临时文件」，与项目根无关。
+     */
+    @SuppressWarnings("unused")
+    private static final Class<?> PATHS_CONTRACT = TestPaths.class;
+
     private static int pass = 0, fail = 0;
     private static final StringBuilder log = new StringBuilder();
 

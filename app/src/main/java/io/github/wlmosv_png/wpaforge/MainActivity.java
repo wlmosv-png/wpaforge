@@ -8458,7 +8458,9 @@ public class MainActivity extends Activity {
      *   ② 现在用的是哪个 —— 选中行换琥珀底 + 琥珀 `✓` + 琥珀标题，
      *      外加顶部一行「当前: …」
      *   ③ 点了会发生什么 —— 副标题给**真实条数与预计耗时**
-     *      （三种方式的代价差几十倍：几十条 vs 一千七百多条，以前一个字都没提）
+     *      （三种方式的代价差一个数量级：几十条 vs 三百多条，以前一个字都没提）
+     *      2026-12-03：条数与耗时改为**动态取** genericDictSize() + RateModel，
+     *      不再硬编码「一千七百多条 / 一个多小时」（实际 336 条 ≈ 34 分钟）。
      *
      * 图标全部来自 {@link DictIcons}，Canvas 自绘，不依赖 emoji 字体。
      */
@@ -8661,7 +8663,10 @@ public class MainActivity extends Activity {
                                         + "② 再点「按目标派生」\n"
                                         + "它把线索和通用弱口令拼在一起，通常几十条、几分钟跑完。\n\n"
                                         + "③ 没有线索也行\n"
-                                        + "那就点「通用弱口令表」。但那是一千七百多条，要跑一个多小时。\n\n"
+                                        + "那就点「通用弱口令表」。但它有 "
+                                        + genericDictSize() + " 条，"
+                                        + io.github.wlmosv_png.wpaforge.audit.RateModel
+                                                .estimateText(genericDictSize()) + "跑完。\n\n"
                                         + "④ 已经收集了字典文件\n"
                                         + "选「用自己的字典文件」，直接加载。",
                                 "1) Fill in \"Known hints\" first\n"
@@ -8671,8 +8676,10 @@ public class MainActivity extends Activity {
                                         + "It combines your hints with common weak lists \u2014 "
                                         + "usually a few dozen candidates, a few minutes.\n\n"
                                         + "3) No hints? That is fine\n"
-                                        + "Use \"Generic weak list\" \u2014 but that is ~1700 entries, "
-                                        + "over an hour.\n\n"
+                                        + "Use \"Generic weak list\" \u2014 it has "
+                                        + genericDictSize() + " entries, "
+                                        + io.github.wlmosv_png.wpaforge.audit.RateModel
+                                                .estimateText(genericDictSize()) + ".\n\n"
                                         + "4) Already have a wordlist file\n"
                                         + "Pick \"Use your own wordlist\" and load it directly."));
         d.setNegative(L.s("知道了", "Got it"), null);
@@ -8777,7 +8784,7 @@ public class MainActivity extends Activity {
             io.github.wlmosv_png.wpaforge.audit.ProfileStore.SaveResult sr =
                     io.github.wlmosv_png.wpaforge.audit.ProfileStore.saveTarget(this, k, m);
             if (!sr.ok()) {
-                appendStream(L.s("线索**未保存**：", "Hints NOT saved: ")
+                appendStream(L.s("线索未保存：", "Hints NOT saved: ")
                         + describeSaveFailure(sr));
                 if (sr == io.github.wlmosv_png.wpaforge.audit.ProfileStore.SaveResult.FAILED_ENCRYPT) {
                     appendStream(L.s("本机加密通道不可用（Keystore 未就绪）。"

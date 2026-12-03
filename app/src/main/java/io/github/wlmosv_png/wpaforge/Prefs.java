@@ -423,11 +423,22 @@ public final class Prefs {
         p.edit().putLong(K_RATE, merged).putInt(K_RATE_N, Math.min(n + 1, 50)).apply();
     }
 
-    /** 平均每条耗时（毫秒）。没有样本时给 Root 通道的默认值。 */
+    /**
+     * 平均每条耗时（毫秒）。
+     *
+     * <p>有实测样本就用样本；<b>没有样本时回落到
+     * {@link io.github.wlmosv_png.wpaforge.audit.RateModel#MS_PER_CANDIDATE}</b>，
+     * 不再写死 1000ms。
+     *
+     * <p>为什么改：旧默认 1000ms（= 1 秒/条）与 {@code CostMeter} 的 6 秒/条、
+     * {@code DictSources} 的 0.67 秒/条、{@code DictActivity} 写死的 7 秒/条
+     * 四套并存，同一句「120 条要多久」在四个页面给出 80～840 秒四个答案。
+     * 现在预估口径只有一个来源。
+     */
     public static long avgMsPerItem(Context ctx) {
         long v = sp(ctx).getLong(K_RATE, 0);
         if (v > 0) return v;
-        return 1000L;
+        return io.github.wlmosv_png.wpaforge.audit.RateModel.MS_PER_CANDIDATE;
     }
 
     public static String avgRateLabel(Context ctx) {
@@ -447,7 +458,13 @@ public final class Prefs {
         return String.format(java.util.Locale.US, "%.1f", ms / 1000.0);
     }
 
-    /** 依据平均速度估算一批候选要跑多久 */
+    /**
+     * 依据平均速度估算一批候选要跑多久。
+     *
+     * <p><b>有实测样本</b>时用样本算（可以说是"按你机器的实测速度"）；
+     * <b>没有样本</b>时走 {@code RateModel} 的统一假设，调用方应当据此
+     * 把措辞写成「估算」而不是「实测」—— 见 {@link #hasRateSample}。
+     */
     public static String estimate(Context ctx, int count) {
         long ms = avgMsPerItem(ctx) * count;
         long sec = ms / 1000;

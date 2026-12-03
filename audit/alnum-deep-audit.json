@@ -1,0 +1,267 @@
+{
+  "asset": "alnum.txt",
+  "path": "app/src/main/assets/builtin/alnum.txt",
+  "sha256": "48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4",
+  "sizeBytes": 138099,
+  "totalRecords": 13255,
+  "method": "逐条全量扫描（无抽样）",
+  "duplicateRecords": 0,
+  "invalidRecords": 0,
+  "invalidSamples": [],
+  "shapeDistribution": {
+    "LOWERCASE_WORD": {
+      "count": 10440,
+      "percent": 78.8
+    },
+    "ALPHA_MIXED_CASE": {
+      "count": 1769,
+      "percent": 13.3
+    },
+    "DIGITS_ONLY": {
+      "count": 741,
+      "percent": 5.6
+    },
+    "WORD_DIGITS": {
+      "count": 199,
+      "percent": 1.5
+    },
+    "HAS_SYMBOL": {
+      "count": 84,
+      "percent": 0.6
+    },
+    "ALNUM_MIXED": {
+      "count": 22,
+      "percent": 0.2
+    }
+  },
+  "lexicographic": {
+    "alphaOnlyCount": 10440,
+    "adjacentNonDescendingPercent": 99.6,
+    "longestSortedRun": 10278,
+    "longestRunFrom": "aardvark",
+    "longestRunTo": "zucchini",
+    "grade": "DIRECT",
+    "interpretation": "连续 10278 条按字典序排列，且从 'aardvark' 到 'zucchini' 覆盖完整字母区间 —— 这是英文词典（按字母序导出）的特征，不是口令频率榜的特征。"
+  },
+  "truncation": {
+    "count": 290,
+    "samples": [
+      {
+        "truncated": "abscissa",
+        "full": "abscissae"
+      },
+      {
+        "truncated": "absentee",
+        "full": "absenteeism"
+      },
+      {
+        "truncated": "abstract",
+        "full": "abstracter"
+      },
+      {
+        "truncated": "academic",
+        "full": "academician"
+      },
+      {
+        "truncated": "accident",
+        "full": "accidental"
+      },
+      {
+        "truncated": "accredit",
+        "full": "accreditate"
+      },
+      {
+        "truncated": "acquaint",
+        "full": "acquaintance"
+      },
+      {
+        "truncated": "addition",
+        "full": "additional"
+      },
+      {
+        "truncated": "afforest",
+        "full": "afforestation"
+      },
+      {
+        "truncated": "alexande",
+        "full": "alexander"
+      },
+      {
+        "truncated": "alexandr",
+        "full": "alexandra"
+      },
+      {
+        "truncated": "alphabet",
+        "full": "alphabetic"
+      },
+      {
+        "truncated": "ambrosia",
+        "full": "ambrosial"
+      },
+      {
+        "truncated": "American",
+        "full": "americana"
+      },
+      {
+        "truncated": "amethyst",
+        "full": "amethystine"
+      },
+      {
+        "truncated": "Anglican",
+        "full": "anglicanism"
+      },
+      {
+        "truncated": "antipode",
+        "full": "antipodes"
+      },
+      {
+        "truncated": "appointe",
+        "full": "appointee"
+      },
+      {
+        "truncated": "argument",
+        "full": "argumentation"
+      },
+      {
+        "truncated": "asdfghjk",
+        "full": "asdfghjkl"
+      },
+      {
+        "truncated": "assassin",
+        "full": "assassinate"
+      },
+      {
+        "truncated": "asteroid",
+        "full": "asteroidal"
+      },
+      {
+        "truncated": "astigmat",
+        "full": "astigmatic"
+      },
+      {
+        "truncated": "Atlantic",
+        "full": "atlantica"
+      },
+      {
+        "truncated": "atlantic",
+        "full": "atlantica"
+      },
+      {
+        "truncated": "autocrat",
+        "full": "autocratic"
+      },
+      {
+        "truncated": "bacteria",
+        "full": "bacterial"
+      },
+      {
+        "truncated": "bankrupt",
+        "full": "bankruptcy"
+      },
+      {
+        "truncated": "Baptiste",
+        "full": "baptistery"
+      },
+      {
+        "truncated": "basketba",
+        "full": "basketball"
+      },
+      {
+        "truncated": "Basketba",
+        "full": "basketball"
+      },
+      {
+        "truncated": "beautifu",
+        "full": "beautiful"
+      },
+      {
+        "truncated": "bellyful",
+        "full": "bellyfull"
+      },
+      {
+        "truncated": "Benedict",
+        "full": "benediction"
+      },
+      {
+        "truncated": "benefice",
+        "full": "beneficent"
+      },
+      {
+        "truncated": "biograph",
+        "full": "biography"
+      },
+      {
+        "truncated": "bricklay",
+        "full": "bricklayer"
+      },
+      {
+        "truncated": "business",
+        "full": "businessmen"
+      },
+      {
+        "truncated": "californ",
+        "full": "california"
+      },
+      {
+        "truncated": "cathedra",
+        "full": "cathedral"
+      }
+    ],
+    "grade": "DIRECT",
+    "interpretation": "同一文件里同时存在「被砍到 8 位的半截词」与「完整词」（如 alexande / alexander）。真实口令统计不可能产生这种成对结构 —— 这是把词典按 8 位截断后倒入的结果。"
+  },
+  "mechanicalMatrix": {
+    "pattern": "同一字母重复 5 次 + 5 位数字（aaaaa11111 型）",
+    "count": 29,
+    "samples": [
+      "aaaaa11111",
+      "aaaaa22222",
+      "aaaaa33333",
+      "aaaaa44444",
+      "aaaaa55555",
+      "aaaaa66666",
+      "aaaaa77777",
+      "aaaaa88888",
+      "aaaaa99999",
+      "aaaaa00000",
+      "bbbbb11111",
+      "bbbbb22222",
+      "bbbbb33333",
+      "bbbbb44444",
+      "bbbbb55555",
+      "bbbbb66666",
+      "bbbbb77777",
+      "bbbbb88888",
+      "bbbbb99999",
+      "bbbbb00000"
+    ],
+    "grade": "DIRECT",
+    "interpretation": "由 for 循环生成，不是任何人设置的口令。"
+  },
+  "comparisonToPasswordLists": {
+    "digitsOnlyPercent": 5.6,
+    "hasSymbolPercent": 0.6,
+    "grade": "INFERRED",
+    "note": "公开口令榜（如 wpa_top4800）的数字占比 3.1%、符号占比 0.1%，且有 12% 的词+数字形态；本文件数字仅 5.6%、符号 0.6%，主体是纯小写英文词（78.8%）。形态分布与口令榜显著不同。"
+  },
+  "provenance": {
+    "declaredInCode": "搬运自某第三方 WiFi 工具的内置表（原工具未声明来源）",
+    "license": "未声明",
+    "upstreamFile": null,
+    "upstreamVersion": null,
+    "upstreamSha256": null,
+    "grade": "UNKNOWN",
+    "note": "仓库内没有任何记录指向具体上游文件或版本。无法与任何公开词典/词库做逐字节比对（本地无副本）。因此来源核实状态为 UNKNOWN —— 不是「疑似」也不是「部分核实」。"
+  },
+  "conclusion": {
+    "nameMatchesContent": false,
+    "nameNote": "文件名「字母数字混合」，但 78.8% 是纯小写英文词典词，字母数字混排只占 0.2%。命名不成立。",
+    "retentionCriteria": [
+      "若要保留，必须先证明来源（哪个词典、哪一版、什么许可）",
+      "若要保留，必须剥离 10278 条连续字典序段（那是词典，不是口令）",
+      "若要保留，必须剥离 290 组截断词对与 29 条机械矩阵",
+      "若不满足以上三条，应保持隔离状态，不得作为「弱口令」发布"
+    ],
+    "grade": "DIRECT"
+  }
+}

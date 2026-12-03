@@ -1,0 +1,1087 @@
+{
+  "formatVersion": 1,
+  "generatedAt": "2026-12-05",
+  "tool": "tools/audit-dict-assets.py",
+  "assetCount": 13,
+  "assets": [
+    {
+      "asset": "wpa_top62.txt",
+      "path": "app/src/main/assets/builtin/wpa_top62.txt",
+      "sha256": "c5088caa6798a77ca6d37f407a89da7fa843bdc8a54f6c585ce853b3deba6baf",
+      "sizeBytes": 573,
+      "declaredStatus": "ARCHIVED",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 62,
+      "rawRecordCount": 62,
+      "parsedRecordCount": 62,
+      "uniqueRecordCount": 62,
+      "validRecordCount": 62,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "LOWERCASE_WORD": 44,
+        "DIGITS_ONLY": 6,
+        "ALNUM_MIXED": 4,
+        "WORD_DIGITS": 8
+      },
+      "lengthDist": {
+        "8": 49,
+        "9": 11,
+        "10": 2
+      },
+      "truncationPairs": [
+        [
+          "qwertyui",
+          "qwertyuiop"
+        ]
+      ],
+      "truncationPairCount": 1
+    },
+    {
+      "asset": "weak.txt",
+      "path": "app/src/main/assets/builtin/weak.txt",
+      "sha256": "19e39d6190174f231cb3e3d1402845a2e77d04109e8fd6f93b6ea87c3b401d84",
+      "sizeBytes": 24654,
+      "declaredStatus": "ACTIVE",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 2493,
+      "rawRecordCount": 2493,
+      "parsedRecordCount": 2493,
+      "uniqueRecordCount": 2493,
+      "validRecordCount": 2493,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "DIGITS_ONLY": 883,
+        "LOWERCASE_WORD": 713,
+        "WORD_DIGITS": 713,
+        "HAS_SYMBOL": 60,
+        "ALNUM_MIXED": 100,
+        "ALPHA_OTHER_CASE": 24
+      },
+      "lengthDist": {
+        "8": 1264,
+        "9": 687,
+        "10": 316,
+        "11": 93,
+        "12": 98,
+        "13": 13,
+        "14": 15,
+        "16": 2,
+        "18": 2,
+        "20": 3
+      },
+      "truncationPairs": [
+        [
+          "aaaaaaaa",
+          "aaaaaaaaa"
+        ],
+        [
+          "qqqqqqqq",
+          "qqqqqqqqq"
+        ],
+        [
+          "qwertyui",
+          "qwertyuio"
+        ],
+        [
+          "asdfasdf",
+          "asdfasdfasdf"
+        ],
+        [
+          "zzzzzzzz",
+          "zzzzzzzzz"
+        ],
+        [
+          "asdfghjk",
+          "asdfghjkl"
+        ],
+        [
+          "wwwwwwww",
+          "wwwwwwwww"
+        ],
+        [
+          "woainima",
+          "woainimama"
+        ],
+        [
+          "ssssssss",
+          "sssssssss"
+        ],
+        [
+          "dddddddd",
+          "ddddddddd"
+        ],
+        [
+          "abcdefgh",
+          "abcdefghi"
+        ],
+        [
+          "qwerasdf",
+          "qwerasdfzxcv"
+        ],
+        [
+          "xxxxxxxx",
+          "xxxxxxxxx"
+        ],
+        [
+          "chenchen",
+          "chencheng"
+        ],
+        [
+          "HHHHHHHH",
+          "hhhhhhhhhh"
+        ],
+        [
+          "zxcvbnma",
+          "zxcvbnmas"
+        ],
+        [
+          "zhongguo",
+          "zhongguoren"
+        ],
+        [
+          "wangyong",
+          "wangyonglang"
+        ],
+        [
+          "zxcvbnmm",
+          "zxcvbnmmnbvcxz"
+        ],
+        [
+          "qazwsxed",
+          "qazwsxedc"
+        ],
+        [
+          "zhangbin",
+          "zhangbing"
+        ],
+        [
+          "xiaojian",
+          "xiaojiang"
+        ],
+        [
+          "zxcvbnmz",
+          "zxcvbnmzxcvbnm"
+        ],
+        [
+          "zhangmin",
+          "zhangming"
+        ],
+        [
+          "wangqian",
+          "wangqiang"
+        ],
+        [
+          "woxihuan",
+          "woxihuanni"
+        ],
+        [
+          "zhangjia",
+          "zhangjian"
+        ],
+        [
+          "xiaoqian",
+          "xiaoqiang"
+        ],
+        [
+          "chenqian",
+          "chenqiang"
+        ],
+        [
+          "huangjin",
+          "huangjing"
+        ]
+      ],
+      "truncationPairCount": 30
+    },
+    {
+      "asset": "digits.txt",
+      "path": "app/src/main/assets/builtin/digits.txt",
+      "sha256": "56b227b4b6995b643a69c5969a834fd6eb75184558f02c300ec64def744eb1c0",
+      "sizeBytes": 23095,
+      "declaredStatus": "ARCHIVED",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 2147,
+      "rawRecordCount": 2147,
+      "parsedRecordCount": 2147,
+      "uniqueRecordCount": 2147,
+      "validRecordCount": 2147,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "DIGITS_ONLY": 20,
+        "WORD_DIGITS": 6,
+        "ALNUM_MIXED": 1,
+        "LOWERCASE_WORD": 1358,
+        "HAS_SYMBOL": 29,
+        "ALPHA_OTHER_CASE": 733
+      },
+      "lengthDist": {
+        "8": 872,
+        "9": 467,
+        "10": 273,
+        "11": 190,
+        "12": 99,
+        "13": 80,
+        "14": 49,
+        "15": 39,
+        "16": 20,
+        "17": 23,
+        "18": 7,
+        "19": 7,
+        "20": 4,
+        "21": 6,
+        "22": 2,
+        "23": 2,
+        "24": 1,
+        "25": 2,
+        "26": 1,
+        "28": 3
+      },
+      "truncationPairs": [
+        [
+          "alexande",
+          "alexander"
+        ],
+        [
+          "alexandr",
+          "alexandra"
+        ],
+        [
+          "asdfghjk",
+          "asdfghjkl"
+        ],
+        [
+          "beautifu",
+          "beautiful"
+        ],
+        [
+          "charlott",
+          "charlotte"
+        ],
+        [
+          "christia",
+          "christian"
+        ],
+        [
+          "christin",
+          "christina"
+        ],
+        [
+          "christop",
+          "christopher"
+        ],
+        [
+          "elizabet",
+          "elizabeth"
+        ],
+        [
+          "consider",
+          "considered"
+        ],
+        [
+          "increase",
+          "increased"
+        ],
+        [
+          "interest",
+          "interested"
+        ],
+        [
+          "movement",
+          "movements"
+        ],
+        [
+          "occasion",
+          "occasionally"
+        ],
+        [
+          "surprise",
+          "surprised"
+        ],
+        [
+          "thousand",
+          "thousands"
+        ],
+        [
+          "absolute",
+          "absolutely"
+        ],
+        [
+          "approach",
+          "approaching"
+        ],
+        [
+          "argument",
+          "arguments"
+        ],
+        [
+          "complete",
+          "completely"
+        ],
+        [
+          "constant",
+          "constantly"
+        ],
+        [
+          "continue",
+          "continued"
+        ],
+        [
+          "discover",
+          "discovery"
+        ],
+        [
+          "distinct",
+          "distinctly"
+        ],
+        [
+          "material",
+          "materials"
+        ],
+        [
+          "previous",
+          "previously"
+        ],
+        [
+          "separate",
+          "separated"
+        ],
+        [
+          "addition",
+          "additional"
+        ],
+        [
+          "apparent",
+          "apparently"
+        ],
+        [
+          "describe",
+          "described"
+        ]
+      ],
+      "truncationPairCount": 41
+    },
+    {
+      "asset": "top2025.txt",
+      "path": "app/src/main/assets/builtin/top2025.txt",
+      "sha256": "5ef237036a856f57251e5ca63044568f0bd7b72261400c8f51933ed61442d7ed",
+      "sizeBytes": 1465,
+      "declaredStatus": "ACTIVE",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 1,
+      "replacementChars": 0,
+      "rawLines": 146,
+      "rawRecordCount": 146,
+      "parsedRecordCount": 146,
+      "uniqueRecordCount": 145,
+      "validRecordCount": 145,
+      "invalidRecordCount": 1,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 1,
+      "invalidSamples": [
+        "contraseña"
+      ],
+      "shapes": {
+        "DIGITS_ONLY": 29,
+        "LOWERCASE_WORD": 14,
+        "WORD_DIGITS": 62,
+        "HAS_SYMBOL": 31,
+        "ALPHA_OTHER_CASE": 1,
+        "ALNUM_MIXED": 9
+      },
+      "lengthDist": {
+        "8": 68,
+        "9": 36,
+        "10": 25,
+        "11": 11,
+        "12": 4,
+        "13": 1,
+        "18": 1
+      },
+      "truncationPairs": [],
+      "truncationPairCount": 0
+    },
+    {
+      "asset": "cn_top.txt",
+      "path": "app/src/main/assets/builtin/cn_top.txt",
+      "sha256": "76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3",
+      "sizeBytes": 6634,
+      "declaredStatus": "ARCHIVED",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 197,
+      "replacementChars": 0,
+      "rawLines": 570,
+      "rawRecordCount": 561,
+      "parsedRecordCount": 561,
+      "uniqueRecordCount": 561,
+      "validRecordCount": 561,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "DIGITS_ONLY": 66,
+        "WORD_DIGITS": 479,
+        "ALNUM_MIXED": 9,
+        "LOWERCASE_WORD": 4,
+        "HAS_SYMBOL": 3
+      },
+      "lengthDist": {
+        "8": 196,
+        "9": 111,
+        "10": 111,
+        "11": 79,
+        "12": 36,
+        "13": 16,
+        "14": 7,
+        "15": 5
+      },
+      "truncationPairs": [],
+      "truncationPairCount": 0
+    },
+    {
+      "asset": "xato_top.txt",
+      "path": "app/src/main/assets/builtin/xato_top.txt",
+      "sha256": "bc154fca7169d97633a146a5a61a4fd3edc748bc80464fe5e6ba903c818cfddb",
+      "sizeBytes": 30618,
+      "declaredStatus": "ACTIVE",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 3336,
+      "rawRecordCount": 3336,
+      "parsedRecordCount": 3336,
+      "uniqueRecordCount": 3336,
+      "validRecordCount": 3336,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "LOWERCASE_WORD": 1566,
+        "DIGITS_ONLY": 1406,
+        "ALNUM_MIXED": 57,
+        "WORD_DIGITS": 284,
+        "ALPHA_OTHER_CASE": 19,
+        "HAS_SYMBOL": 4
+      },
+      "lengthDist": {
+        "8": 2972,
+        "9": 218,
+        "10": 94,
+        "11": 28,
+        "12": 21,
+        "13": 1,
+        "15": 1,
+        "16": 1
+      },
+      "truncationPairs": [
+        [
+          "password",
+          "passwords"
+        ],
+        [
+          "Password",
+          "passwords"
+        ],
+        [
+          "liverpoo",
+          "liverpool"
+        ],
+        [
+          "qwertyui",
+          "qwertyuio"
+        ],
+        [
+          "metallic",
+          "metallica"
+        ],
+        [
+          "asdfghjk",
+          "asdfghjkl"
+        ],
+        [
+          "alexande",
+          "alexander"
+        ],
+        [
+          "christin",
+          "christina"
+        ],
+        [
+          "aaaaaaaa",
+          "aaaaaaaaaa"
+        ],
+        [
+          "swordfis",
+          "swordfish"
+        ],
+        [
+          "PASSWORD",
+          "passwords"
+        ],
+        [
+          "wolverin",
+          "wolverine"
+        ],
+        [
+          "elizabet",
+          "elizabeth"
+        ],
+        [
+          "spiderma",
+          "spiderman"
+        ],
+        [
+          "valentin",
+          "valentine"
+        ],
+        [
+          "cardinal",
+          "cardinals"
+        ],
+        [
+          "alexandr",
+          "alexandra"
+        ],
+        [
+          "chocolat",
+          "chocolate"
+        ],
+        [
+          "basketba",
+          "basketball"
+        ],
+        [
+          "christia",
+          "christian"
+        ],
+        [
+          "stephani",
+          "stephanie"
+        ],
+        [
+          "enterpri",
+          "enterprise"
+        ],
+        [
+          "highland",
+          "highlander"
+        ],
+        [
+          "butterfl",
+          "butterfly"
+        ],
+        [
+          "alejandr",
+          "alejandro"
+        ],
+        [
+          "christop",
+          "christopher"
+        ],
+        [
+          "tottenha",
+          "tottenham"
+        ],
+        [
+          "hollywoo",
+          "hollywood"
+        ],
+        [
+          "sebastia",
+          "sebastian"
+        ],
+        [
+          "charlott",
+          "charlotte"
+        ]
+      ],
+      "truncationPairCount": 113
+    },
+    {
+      "asset": "wpa_top4800.txt",
+      "path": "app/src/main/assets/builtin/wpa_top4800.txt",
+      "sha256": "5dc33214cad9a11eb926de00f5ded20b1a5fc12ba3332319e054713265a35c51",
+      "sizeBytes": 45276,
+      "declaredStatus": "ACTIVE",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 4800,
+      "rawRecordCount": 4800,
+      "parsedRecordCount": 4800,
+      "uniqueRecordCount": 4800,
+      "validRecordCount": 4800,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "LOWERCASE_WORD": 3992,
+        "DIGITS_ONLY": 149,
+        "ALNUM_MIXED": 53,
+        "WORD_DIGITS": 580,
+        "ALPHA_OTHER_CASE": 23,
+        "HAS_SYMBOL": 3
+      },
+      "lengthDist": {
+        "8": 3416,
+        "9": 882,
+        "10": 364,
+        "11": 92,
+        "12": 40,
+        "13": 6
+      },
+      "truncationPairs": [
+        [
+          "password",
+          "passwords"
+        ],
+        [
+          "computer",
+          "computers"
+        ],
+        [
+          "princess",
+          "princesse"
+        ],
+        [
+          "maverick",
+          "mavericks"
+        ],
+        [
+          "scorpion",
+          "scorpions"
+        ],
+        [
+          "qwertyui",
+          "qwertyuio"
+        ],
+        [
+          "pakistan",
+          "pakistani"
+        ],
+        [
+          "champion",
+          "champions"
+        ],
+        [
+          "mountain",
+          "mountains"
+        ],
+        [
+          "american",
+          "americana"
+        ],
+        [
+          "asdfghjk",
+          "asdfghjkl"
+        ],
+        [
+          "Password",
+          "passwords"
+        ],
+        [
+          "engineer",
+          "engineering"
+        ],
+        [
+          "abcdefgh",
+          "abcdefghi"
+        ],
+        [
+          "aaaaaaaa",
+          "aaaaaaaaaa"
+        ],
+        [
+          "blahblah",
+          "blahblahblah"
+        ],
+        [
+          "valentin",
+          "valentine"
+        ],
+        [
+          "cardinal",
+          "cardinals"
+        ],
+        [
+          "assassin",
+          "assassins"
+        ],
+        [
+          "mushroom",
+          "mushrooms"
+        ],
+        [
+          "gangster",
+          "gangsters"
+        ],
+        [
+          "blessing",
+          "blessings"
+        ],
+        [
+          "electric",
+          "electrical"
+        ],
+        [
+          "xxxxxxxx",
+          "xxxxxxxxxx"
+        ],
+        [
+          "chocolat",
+          "chocolate"
+        ],
+        [
+          "longhorn",
+          "longhorns"
+        ],
+        [
+          "commando",
+          "commandos"
+        ],
+        [
+          "cristian",
+          "cristiano"
+        ],
+        [
+          "qqqqqqqq",
+          "qqqqqqqqqq"
+        ],
+        [
+          "highland",
+          "highlands"
+        ]
+      ],
+      "truncationPairCount": 104
+    },
+    {
+      "asset": "alnum.txt",
+      "path": "app/src/main/assets/builtin/alnum.txt",
+      "sha256": "48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4",
+      "sizeBytes": 138099,
+      "declaredStatus": "QUARANTINED",
+      "kind": "PLAIN",
+      "encoding": "UTF-8",
+      "asciiOnly": true,
+      "nonAsciiChars": 0,
+      "replacementChars": 0,
+      "rawLines": 13255,
+      "rawRecordCount": 13255,
+      "parsedRecordCount": 13255,
+      "uniqueRecordCount": 13255,
+      "validRecordCount": 13255,
+      "invalidRecordCount": 0,
+      "duplicateRecordCount": 0,
+      "rejectedRecordCount": 0,
+      "invalidSamples": [],
+      "shapes": {
+        "WORD_DIGITS": 199,
+        "ALNUM_MIXED": 22,
+        "DIGITS_ONLY": 741,
+        "HAS_SYMBOL": 84,
+        "LOWERCASE_WORD": 10440,
+        "ALPHA_OTHER_CASE": 1769
+      },
+      "lengthDist": {
+        "8": 4526,
+        "9": 3437,
+        "10": 2741,
+        "11": 1280,
+        "12": 719,
+        "13": 325,
+        "14": 133,
+        "15": 51,
+        "16": 22,
+        "17": 11,
+        "18": 5,
+        "20": 2,
+        "21": 2,
+        "22": 1
+      },
+      "truncationPairs": [
+        [
+          "abscissa",
+          "abscissae"
+        ],
+        [
+          "absentee",
+          "absenteeism"
+        ],
+        [
+          "abstract",
+          "abstracter"
+        ],
+        [
+          "academic",
+          "academician"
+        ],
+        [
+          "accident",
+          "accidental"
+        ],
+        [
+          "accredit",
+          "accreditate"
+        ],
+        [
+          "acquaint",
+          "acquaintance"
+        ],
+        [
+          "addition",
+          "additional"
+        ],
+        [
+          "afforest",
+          "afforestation"
+        ],
+        [
+          "alexande",
+          "alexander"
+        ],
+        [
+          "alexandr",
+          "alexandra"
+        ],
+        [
+          "alphabet",
+          "alphabetic"
+        ],
+        [
+          "ambrosia",
+          "ambrosial"
+        ],
+        [
+          "American",
+          "americana"
+        ],
+        [
+          "amethyst",
+          "amethystine"
+        ],
+        [
+          "Anglican",
+          "anglicanism"
+        ],
+        [
+          "antipode",
+          "antipodes"
+        ],
+        [
+          "appointe",
+          "appointee"
+        ],
+        [
+          "argument",
+          "argumentative"
+        ],
+        [
+          "asdfghjk",
+          "asdfghjkl"
+        ],
+        [
+          "assassin",
+          "assassinate"
+        ],
+        [
+          "asteroid",
+          "asteroidal"
+        ],
+        [
+          "astigmat",
+          "astigmatic"
+        ],
+        [
+          "Atlantic",
+          "atlantica"
+        ],
+        [
+          "atlantic",
+          "atlantica"
+        ],
+        [
+          "autocrat",
+          "autocratic"
+        ],
+        [
+          "bacteria",
+          "bacterial"
+        ],
+        [
+          "bankrupt",
+          "bankruptcy"
+        ],
+        [
+          "Baptiste",
+          "baptistery"
+        ],
+        [
+          "basketba",
+          "basketball"
+        ]
+      ],
+      "truncationPairCount": 290
+    },
+    {
+      "asset": "rule_8digit.txt",
+      "path": "app/src/main/assets/builtin/rule_8digit.txt",
+      "sha256": "ddffb82d8cdc264edbc1eb01205be4385c8d8a2f19ae7ddc855d801df3036f50",
+      "sizeBytes": 48,
+      "declaredStatus": "ACTIVE",
+      "kind": "RULE",
+      "recordCount": 4,
+      "isValid": true,
+      "prefixes": 1,
+      "suffixes": 1,
+      "rangeStart": "00000000",
+      "rangeEnd": "99999999",
+      "step": 1,
+      "theoreticalCount": 100000000,
+      "executionLimit": 200000,
+      "validCount": 200000,
+      "invalidCount": 99800000,
+      "truncated": true,
+      "sampleProduced": 5000,
+      "sampleLegal": 5000,
+      "sampled": true,
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 8
+    },
+    {
+      "asset": "rule_10digit.txt",
+      "path": "app/src/main/assets/builtin/rule_10digit.txt",
+      "sha256": "9db226d5752f4a65ac9afa625af93a813a47be08a99a7b8bd45e0ef5ab28460b",
+      "sizeBytes": 52,
+      "declaredStatus": "ACTIVE",
+      "kind": "RULE",
+      "recordCount": 4,
+      "isValid": true,
+      "prefixes": 1,
+      "suffixes": 1,
+      "rangeStart": "0000000001",
+      "rangeEnd": "9999999999",
+      "step": 1,
+      "theoreticalCount": 9999999999,
+      "executionLimit": 200000,
+      "validCount": 200000,
+      "invalidCount": 9999799999,
+      "truncated": true,
+      "sampleProduced": 5000,
+      "sampleLegal": 5000,
+      "sampled": true,
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 8
+    },
+    {
+      "asset": "rule_date.txt",
+      "path": "app/src/main/assets/builtin/rule_date.txt",
+      "sha256": "91091e37b1ee6cf0aabd055e8f0989e5fc4cd47a3a7eff7bf16189806d2b5f00",
+      "sizeBytes": 48,
+      "declaredStatus": "ACTIVE",
+      "kind": "RULE",
+      "recordCount": 4,
+      "isValid": true,
+      "prefixes": 1,
+      "suffixes": 1,
+      "rangeStart": "19600000",
+      "rangeEnd": "20149999",
+      "step": 1,
+      "theoreticalCount": 550000,
+      "executionLimit": 200000,
+      "validCount": 200000,
+      "invalidCount": 350000,
+      "truncated": true,
+      "sampleProduced": 5000,
+      "sampleLegal": 5000,
+      "sampled": true,
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 8
+    },
+    {
+      "asset": "rule_phone_cn.txt",
+      "path": "app/src/main/assets/builtin/rule_phone_cn.txt",
+      "sha256": "7ae2d1b149275ba1b89191e657730e1f6b135f9a80b6c6d977aa133f7be6ae55",
+      "sizeBytes": 263,
+      "declaredStatus": "ACTIVE",
+      "kind": "RULE",
+      "recordCount": 4,
+      "isValid": true,
+      "prefixes": 54,
+      "suffixes": 1,
+      "rangeStart": "00000000",
+      "rangeEnd": "99999999",
+      "step": 1,
+      "theoreticalCount": 5400000000,
+      "executionLimit": 200000,
+      "validCount": 200000,
+      "invalidCount": 5399800000,
+      "truncated": true,
+      "sampleProduced": 5000,
+      "sampleLegal": 5000,
+      "sampled": true,
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 8
+    },
+    {
+      "asset": "rule_phone_local.txt",
+      "path": "app/src/main/assets/builtin/rule_phone_local.txt",
+      "sha256": "3e0c4367ad986da71ad9e5e5524b52a689cd759f489631af93a5351531f19a23",
+      "sizeBytes": 460,
+      "declaredStatus": "ACTIVE",
+      "kind": "RULE",
+      "recordCount": 4,
+      "isValid": true,
+      "prefixes": 1,
+      "suffixes": 1,
+      "rangeStart": "0000",
+      "rangeEnd": "9999",
+      "step": 1,
+      "theoreticalCount": 10000,
+      "executionLimit": 200000,
+      "validCount": 0,
+      "invalidCount": 10000,
+      "truncated": false,
+      "sampleProduced": 5000,
+      "sampleLegal": 0,
+      "sampled": true,
+      "encoding": "UTF-8",
+      "asciiOnly": false,
+      "nonAsciiChars": 121
+    }
+  ]
+}

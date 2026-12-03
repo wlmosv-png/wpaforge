@@ -1590,6 +1590,27 @@ public class MainActivity extends Activity {
         wpsHeader.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        /* 2026-12-03：实验性标识（任务书要求，此前完全缺失）。
+         *
+         * 为什么必须放在标题行：WPS 全链路尚未经过真机验证，
+         * 用户第一眼就该知道这是实验性功能，而不是看完一屏再猜。
+         * 样式复用破解页 netSecChip 那套「弱底 chip」，不抢主按钮视觉，
+         * 也不把整页做成警告页 —— 只在标题右侧挂一个小标签。 */
+        TextView expChip = new TextView(this);
+        expChip.setText(L.s("实验性", "Experimental"));
+        expChip.setTextSize(AmberTheme.FS_LABEL);
+        expChip.setTextColor(ACCENT);
+        expChip.setLetterSpacing(0.06f);
+        expChip.setPadding(px(9), px(3), px(9), px(3));
+        expChip.setBackground(roundBg(AmberTheme.ACCENT_BG, AmberTheme.RADIUS_CHIP));
+        expChip.setContentDescription(L.s(
+                "实验性功能：尚未完成真实设备验证",
+                "Experimental: not yet validated on real devices"));
+        LinearLayout.LayoutParams expLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        expLp.leftMargin = px(8);
+        wpsHeader.addView(expChip, expLp);
+
         // 「?」说明入口 —— 2026-11-10 与审计页 / 破解页统一。
         //
         // 改前这里是「琥珀填充底 + 琥珀描边 + 琥珀字」的圆形小钮：在近黑底上
@@ -1864,17 +1885,15 @@ public class MainActivity extends Activity {
         tagLp.rightMargin = px(8);
         termHeader.addView(termTag, tagLp);
 
-        Button clearLogBtn = new Button(this);
-        clearLogBtn.setText(L.s("清空", "Clear"));
+        /* 2026-12-03：日志区「清空」原本是页内唯一自造按钮（new Button + 手写参数）。
+         * 改为与其余按钮同源的 AmberTheme.action（BTN_SECONDARY），
+         * 只保留「小一号」的排版差异（FS_TINY + 紧凑内边距），
+         * 那是日志标题行的高度约束，不是按钮质感差异。 */
+        Button clearLogBtn = AmberTheme.action(this, dp, L.s("清空", "Clear"),
+                AmberTheme.BTN_SECONDARY);
         clearLogBtn.setTextSize(FS_TINY);
-        clearLogBtn.setTextColor(TEXT);
-        clearLogBtn.setAllCaps(false);
         clearLogBtn.setSingleLine(true);
-        clearLogBtn.setMinHeight(0);
-        clearLogBtn.setMinimumHeight(0);
-        clearLogBtn.setStateListAnimator(null);
         clearLogBtn.setPadding(px(12), px(4), px(12), px(4));
-        clearLogBtn.setBackground(roundBgStroked(BTN_2ND_BG, BTN_2ND_EDGE, AmberTheme.RADIUS_CHIP, 0.8f));
         clearLogBtn.setOnClickListener(v -> {
             wpsLogMgr.clear();
             if (wpsLogView != null) {

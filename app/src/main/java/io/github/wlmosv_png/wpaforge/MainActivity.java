@@ -6473,8 +6473,10 @@ public class MainActivity extends Activity {
         dictCard.addView(auditDictEmptyCta, topGap(12));
 
         // ① 字典管理放第一行：新建 / 导入 / 清理都在里面，用词与提示语一致。
+        // 英文别写全括号三项 —— 真机实测被挤出屏幕只剩 19px。
+        // 三项内容在管理页里本来就有，按钮上不需要复述。
         Button dManage = rowAction(L.s("字典管理（新建 / 导入 / 清理）",
-                "Manage dictionaries (create / import / clean)"));
+                "Manage dictionaries"));
         dManage.setTextColor(ACCENT);
         dManage.setOnClickListener(v -> openDictManager());
         dictCard.addView(groupDivider(10));
@@ -6482,7 +6484,7 @@ public class MainActivity extends Activity {
 
         // ② 从已有的里挑一本（最常用的动作）
         auditChangeDictBtn = rowAction(L.s("更换字典（从已有的里挑一本）",
-                "Change dictionary (pick an existing one)"));
+                "Change dictionary"));
         auditChangeDictBtn.setOnClickListener(v -> showDictPicker());
         dictCard.addView(groupDivider(2));
         dictCard.addView(auditChangeDictBtn);
@@ -15648,6 +15650,13 @@ public class MainActivity extends Activity {
         b.setTextColor(TEXT);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        /* 允许折行（2026-12-05）。
+         * 英文标签普遍比中文长 1.5~2 倍，单行不折时会被屏幕右边缘切掉 ——
+         * 真机实测审计页「Manage dictionaries (create / import / clean)」
+         * 只剩 19px 可见。标签已缩短，但折行作为兜底留着：
+         * 宁可两行，也不要半截。 */
+        b.setSingleLine(false);
+        b.setMaxLines(3);
         b.setStateListAnimator(null);
         b.setMinWidth(0);
         b.setMinimumWidth(0);

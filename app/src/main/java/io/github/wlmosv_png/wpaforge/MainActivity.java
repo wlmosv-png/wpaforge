@@ -15156,24 +15156,33 @@ public class MainActivity extends Activity {
     }
 
     /** 圆角胶囊按钮 */
+    /**
+     * WPS 页按钮的统一底座（2026-12-03 视觉统一）。
+     *
+     * <p>为什么要改：原来这里自己 new Button 并手写一套参数
+     * （20×14dp 内边距、24dp 胶囊圆角），而破解页走的是
+     * {@link AmberTheme#action}（14×11dp 内边距、12dp 圆角）。
+     * 于是同一应用里两种按钮语言：WPS 页更胖更圆，破解页更紧更方。
+     *
+     * <p>现在直接委托 {@code AmberTheme.action}，与破解页**同源同参数**，
+     * 圆角、内边距、禁用态（dim）、涟漪、触觉反馈全部一致。
+     * 只保留外层布局参数（整行铺满 + 上下间距），那是页面级排版，不属于按钮质感。
+     */
     private Button makeButton(String label, int color) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(AmberTheme.FS_STATE);
-        b.setTextColor(isLight(color) ? AmberTheme.ON_ACCENT : Color.WHITE);
-        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setPadding(px(20), px(14), px(20), px(14));
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setStateListAnimator(null);
-        b.setBackground(roundBg(color, AmberTheme.RADIUS_BTN));
+        int kind;
+        if (color == ACCENT) {
+            kind = AmberTheme.BTN_PRIMARY;
+        } else if (color == DANGER) {
+            kind = AmberTheme.BTN_DANGER;
+        } else {
+            kind = AmberTheme.BTN_SECONDARY;
+        }
+        Button b = AmberTheme.action(this, dp, label, kind);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = px(5);
         lp.bottomMargin = px(11);
         b.setLayoutParams(lp);
-        io.github.wlmosv_png.wpaforge.ui.UiKit.enableTapHaptic(b);
         return b;
     }
 
@@ -15182,9 +15191,7 @@ public class MainActivity extends Activity {
      * 一屏里只该出现一个。
      */
     private Button btnPrimary(String label) {
-        Button b = makeButton(label, ACCENT);
-        b.setTextColor(ON_ACCENT);
-        return b;
+        return makeButton(label, ACCENT);
     }
 
     /**
@@ -15192,19 +15199,14 @@ public class MainActivity extends Activity {
      * 设置页那一串都用这个，视觉上让位给主操作。
      */
     private Button btnSecondary(String label) {
-        Button b = makeButton(label, BTN_2ND_BG);
-        b.setTextColor(TEXT);
-        b.setBackground(roundBgStroked(BTN_2ND_BG, BTN_2ND_EDGE, AmberTheme.RADIUS_BTN, 0.8f));
-        return b;
+        /* 2026-12-03：不再二次 setBackground —— makeButton 已经按 kind
+         * 给出与破解页一致的描边+涟漪+禁用态。重复设置会覆盖掉禁用态。 */
+        return makeButton(label, BTN_2ND_BG);
     }
 
     /** 危险按钮：暗底 + 红字。只给「会丢东西」的动作。 */
     private Button btnDanger(String label) {
-        Button b = btnSecondary(label);
-        b.setTextColor(DANGER);
-        b.setBackground(roundBgStroked(AmberTheme.DANGER_SOFT_BG,
-                AmberTheme.DANGER_EDGE, AmberTheme.RADIUS_BTN, 0.8f));
-        return b;
+        return makeButton(label, DANGER);
     }
 
     private boolean isLight(int color) {

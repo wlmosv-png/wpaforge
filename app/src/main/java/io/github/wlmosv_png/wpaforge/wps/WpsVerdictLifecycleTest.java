@@ -49,6 +49,8 @@ public final class WpsVerdictLifecycleTest {
         st.hitIp = connIp;
         st.hitConfirm = confirm;
         st.sawTargetWpsSession = true;
+        st.sawWpsTerminalSuccess = true;
+        st.credentialMatchesPin = true;
         WpsHitJudge.In ev = WpsHelper.evidenceOf(st);
         st.hitVerdict = WpsHitJudge.judge(ev);
         st.hitFacts = WpsHitJudge.facts(ev);
@@ -73,6 +75,10 @@ public final class WpsVerdictLifecycleTest {
         ok("Result 认自己是成功", rHit.isSuccess(), rHit.status);
 
         WpsEngine.Session s = new WpsEngine.Session();
+
+        s.taskTargetSsid = TARGET_SSID;
+
+        s.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s, new WpsEngine.Attempt(rHit));
         ok("判 HIT", WpsEngine.V_HIT.equals(s.verdict), s.verdict);
         ok("命中 PIN 正确", "12345670".equals(s.hitPin), s.hitPin);
@@ -103,6 +109,8 @@ public final class WpsVerdictLifecycleTest {
                 rSus.hitVerdict);
         ok("Result 认自己是未验证", rSus.isUnverified(), rSus.status);
         WpsEngine.Session s3 = new WpsEngine.Session();
+        s3.taskTargetSsid = TARGET_SSID;
+        s3.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s3, new WpsEngine.Attempt(rSus));
         ok("疑似不判 HIT", !WpsEngine.V_HIT.equals(s3.verdict), s3.verdict);
         ok("疑似不停任务", !WpsEngine.shouldStop(s3), s3.verdict);
@@ -118,6 +126,8 @@ public final class WpsVerdictLifecycleTest {
         ok("判出 NOT_TARGET", WpsHitJudge.C_NOT_TARGET.equals(rOther.hitVerdict),
                 rOther.hitVerdict);
         WpsEngine.Session s4 = new WpsEngine.Session();
+        s4.taskTargetSsid = TARGET_SSID;
+        s4.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s4, new WpsEngine.Attempt(rOther));
         ok("NOT_TARGET 不判 HIT", !WpsEngine.V_HIT.equals(s4.verdict), s4.verdict);
         ok("notTargetCount = 1", s4.notTargetCount == 1, "" + s4.notTargetCount);
@@ -133,6 +143,8 @@ public final class WpsVerdictLifecycleTest {
         WpsController.Result rLegacy = WpsController.parseBatchLine("PIN=99998888 RESULT=SUCCESS");
         ok("老格式没有证据字段", !rLegacy.hasHitEvidence(), rLegacy.hitVerdict);
         WpsEngine.Session s5 = new WpsEngine.Session();
+        s5.taskTargetSsid = TARGET_SSID;
+        s5.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s5, new WpsEngine.Attempt(rLegacy));
         ok("无证据的 SUCCESS 不判 HIT", !WpsEngine.V_HIT.equals(s5.verdict), s5.verdict);
         ok("无证据的 SUCCESS 不占 hitPin", s5.hitPin == null, String.valueOf(s5.hitPin));
@@ -142,6 +154,8 @@ public final class WpsVerdictLifecycleTest {
 
         info("⑥ 疑似之后真命中仍能正常判出");
         WpsEngine.Session s6 = new WpsEngine.Session();
+        s6.taskTargetSsid = TARGET_SSID;
+        s6.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s6, new WpsEngine.Attempt(resultOf("11112222", "SUCCESS_UNVERIFIED",
                 stats(TARGET_SSID, TARGET_BSSID, "192.168.1.5", 0))));
         ok("先记疑似、任务继续", WpsEngine.V_RUNNING.equals(s6.verdict) && s6.suspectCount == 1,

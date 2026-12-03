@@ -422,10 +422,24 @@ public final class WpsEngine {
                  *      （单元测试与旧调用点属于这一类）。
                  * 注意 ② 仍是「信 helper 自述」，但它只在 ① 缺失时启用，
                  * 且下面的归属/会话/复核三项仍会独立把关。 */
-                String appTargetSsid = (s.taskTargetSsid != null
-                        && !s.taskTargetSsid.isEmpty())
-                        ? s.taskTargetSsid
-                        : (a.targetSsid == null ? "" : a.targetSsid);
+                /* 2026-12-03 独立对抗审计修复（攻击 ⑧）：
+                 * **删除「退化为 a.targetSsid」这条路径**。
+                 *
+                 * 攻击复现：Session 不设 taskTargetSsid，helper 把 TSSID 写成
+                 * 它实际连上的 ATTACKER-AP，App 复核就把 ATTACKER-AP 当成
+                 * 「目标」—— 归属校验永远成立。这等于让 helper 自己定义目标。
+                 *
+                 * 现在：taskTargetSsid 为空 → 直接判「目标真值缺失」，
+                 * 不判命中（fail-closed）。生产 UI 在 doStartWps() 一定会写，
+                 * 只有测试或异常调用点会走到这里 —— 那时宁可不出结果。 */
+                if (s.taskTargetSsid == null || s.taskTargetSsid.isEmpty()) {
+                    s.suspectCount++;
+                    s.suspectPin = a.pin;
+                    s.suspectNote = "目标真值缺失（Session.taskTargetSsid 为空）"
+                            + " —— 无法证明归属，不判命中";
+                    return;
+                }
+                String appTargetSsid = s.taskTargetSsid;
                 WpsHitJudge.In appCheck = new WpsHitJudge.In(
                         s.taskTargetBssid == null ? "" : s.taskTargetBssid,
                         appTargetSsid,

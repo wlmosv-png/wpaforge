@@ -34,6 +34,8 @@ public final class WpsEvidenceLevelTest {
         in.connIp = ip;
         in.confirm = 1;
         in.sawTargetWpsSession = true;
+        in.sawWpsTerminalSuccess = true;
+        in.credentialMatchesPin = true;
         return in;
     }
 
@@ -45,18 +47,31 @@ public final class WpsEvidenceLevelTest {
         ok("归属+协议+确认 → CONFIRMED", WpsHitJudge.isHit(WpsHitJudge.judge(cIp)),
                 WpsHitJudge.judge(cIp));
 
-        info("② 平台无法提供的证据必须如实列出（不伪造）");
+        /* 2026-12-03 契约变更（独立对抗审计）：
+         * 旧断言写「本实现读不到 WPS-SUCCESS 与凭据存在性，不能硬报已确认」——
+         * 那在 helper 尚未采集这两项时是对的。现在 helper 会采集
+         * （WpsHelper 的 TERM / CRED 字段），且 judge 已把两者提升为
+         * 命中的必要条件，所以：
+         *   · 证据齐全时 missingEvidence 不再列这两项；
+         *   · level() 可以真正到达 L_CONFIRMED。
+         * 下面按新契约断言。 */
+        info("② 证据齐全时，缺失清单里不应再出现协议终局/凭据");
         List<String> miss = WpsHitJudge.missingEvidence(cIp, true);
-        ok("列缺失：协议终局", miss.contains(WpsHitJudge.MISS_WPS_SUCCESS), miss.toString());
-        ok("列缺失：配置归属", miss.contains(WpsHitJudge.MISS_CONFIG_ATTRIB), miss.toString());
-        ok("列缺失：凭据存在性", miss.contains(WpsHitJudge.MISS_CREDENTIAL), miss.toString());
-        ok("列缺失：连接保持", miss.contains(WpsHitJudge.MISS_KEEP), miss.toString());
-        ok("有 IP → 不列「连接正常」缺失", !miss.contains(WpsHitJudge.MISS_CONNECT), miss.toString());
+        ok("不列缺失：协议终局（已采集）",
+                !miss.contains(WpsHitJudge.MISS_WPS_SUCCESS), miss.toString());
+        ok("不列缺失：凭据存在性（已采集）",
+                !miss.contains(WpsHitJudge.MISS_CREDENTIAL), miss.toString());
+        ok("仍列缺失：配置归属（本实现不做 LIST_NETWORKS 前后对比）",
+                miss.contains(WpsHitJudge.MISS_CONFIG_ATTRIB), miss.toString());
+        ok("仍列缺失：连接保持（任务级事实，单帧观测不含）",
+                miss.contains(WpsHitJudge.MISS_KEEP), miss.toString());
+        ok("有 IP → 不列「连接正常」缺失",
+                !miss.contains(WpsHitJudge.MISS_CONNECT), miss.toString());
 
-        info("③ 硬门槛：即便判定 CONFIRMED，缺协议终局/凭据存在性 → 最多「待验证」");
+        info("③ 证据齐全 → 可达「已确认」");
         String lvl = WpsHitJudge.level(cIp);
-        ok("带 IP 且判 CONFIRMED 仍只到待验证", WpsHitJudge.L_PENDING.equals(lvl), lvl
-                + "（本实现读不到 WPS-SUCCESS 与凭据存在性，不能硬报已确认）");
+        ok("带 IP 且证据齐全 → 已确认",
+                WpsHitJudge.L_CONFIRMED.equals(lvl), lvl);
 
         info("④ 无 IP → 多缺「连接正常」→ 待验证");
         WpsHitJudge.In noIp = confirmed("");
@@ -64,8 +79,14 @@ public final class WpsEvidenceLevelTest {
                 WpsHitJudge.isHit(WpsHitJudge.judge(noIp)), WpsHitJudge.judge(noIp));
         ok("无 IP 的缺失里含「连接正常」",
                 WpsHitJudge.missingEvidence(noIp, true).contains(WpsHitJudge.MISS_CONNECT), "");
-        ok("无 IP 等级待验证（不因无 IP 就判 PIN 错）",
-                WpsHitJudge.L_PENDING.equals(WpsHitJudge.level(noIp)), WpsHitJudge.level(noIp));
+        /* 2026-12-03：IP 从来不是命中条件（它只作为 ONLINE 事实位记录）。
+         * 原断言「无 IP 等级待验证」是基于「level 恒不到已确认」的旧实现，
+         * 现已可到已确认；而「无 IP」本身不改变命中判定。 */
+        ok("无 IP 仍可判命中（IP 不是命中条件，只影响 ONLINE 事实位）",
+                WpsHitJudge.isHit(WpsHitJudge.judge(noIp)), WpsHitJudge.judge(noIp));
+        ok("但缺失清单里会列出「连接正常」",
+                WpsHitJudge.missingEvidence(noIp, true)
+                        .contains(WpsHitJudge.MISS_CONNECT), "");
 
         info("⑤ 二次确认失败 → 疑似 → 待验证");
         WpsHitJudge.In badCfm = confirmed("192.168.1.5");
@@ -94,6 +115,8 @@ public final class WpsEvidenceLevelTest {
 
         info("⑧ 引擎：证据不足不写入成功历史（不判 HIT）");
         WpsEngine.Session s = new WpsEngine.Session();
+        s.taskTargetSsid = "TARGET-AP";
+        s.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsController.Result r = new WpsController.Result();
         r.pin = "12345670";
         r.status = "SUCCESS_UNVERIFIED";
@@ -111,10 +134,12 @@ public final class WpsEvidenceLevelTest {
         rOk.hitVerdict = WpsHitJudge.C_CONFIRMED;
         rOk.hitIp = "192.168.1.5";
         rOk.hitConfirm = 1;
-        rOk.hitSsid = "TARGET";
+        rOk.hitSsid = "TARGET-AP";
         rOk.hitBssid = "a4:2b:b0:11:22:33";
-        rOk.targetSsid = "TARGET";
+        rOk.targetSsid = "TARGET-AP";
         rOk.sawTargetWpsSession = true;
+        rOk.sawWpsTerminalSuccess = true;
+        rOk.credentialMatchesPin = true;
         /* 2026-12-03：补 netId 基线。App 侧二次复核会用 WpsHitJudge 再算一次，
          * 而 judge 第一条规则是「baseId<0||curId<0 → NO_HIT」。
          * 原测试不设这两个字段（默认 -1），加复核后判不出来 —— 测试数据不全。 */

@@ -68,12 +68,21 @@ public final class WpsFalseHitRegressionTest {
          * 加上复核后就全都判不出来 —— 这是测试数据不全，不是生产缺陷。 */
         r.baseNetId = 1;
         r.hitNetId = 2;
+        /* 2026-12-03 对抗审计：judge 现在把「协议终局」与「凭据匹配」
+         * 作为命中的必要条件，测试构造的「完整证据」必须带上这两项，
+         * 否则它本来就该判 UNVERIFIED。 */
+        r.sawWpsTerminalSuccess = true;
+        r.credentialMatchesPin = true;
         return r;
     }
 
     /** 喂一条结果进会话，返回会话。 */
     private static WpsEngine.Session feed(WpsController.Result r) {
         WpsEngine.Session s = new WpsEngine.Session();
+        /* 2026-12-03 对抗审计：Session 必须有目标真值，否则 App 复核
+         * 会以「目标真值缺失」fail-closed（这是有意为之的安全行为）。 */
+        s.taskTargetSsid = TARGET_SSID;
+        s.taskTargetBssid = TARGET_BSSID;
         WpsEngine.observe(s, new WpsEngine.Attempt(r));
         return s;
     }
@@ -336,6 +345,10 @@ public final class WpsFalseHitRegressionTest {
             good.connIp = "192.168.1.5";
             good.confirm = WpsHitJudge.CONFIRM_PASS;
             good.sawTargetWpsSession = true;
+            /* 2026-12-03：judge 已把「协议终局」与「凭据匹配」列为命中必要条件，
+             * 「完整证据」必须包含这两项。 */
+            good.sawWpsTerminalSuccess = true;
+            good.credentialMatchesPin = true;
 
             ok("完整证据 → CONFIRMED",
                     WpsHitJudge.C_CONFIRMED.equals(WpsHitJudge.judge(good)),

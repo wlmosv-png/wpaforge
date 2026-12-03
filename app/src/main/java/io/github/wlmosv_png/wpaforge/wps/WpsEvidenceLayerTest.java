@@ -92,6 +92,8 @@ public final class WpsEvidenceLayerTest {
         // ============================================================ P0-3 HIT 纠错
         info("⑦ HIT 终态：普通失败不覆盖；更强反证可纠错");
         WpsEngine.Session s = new WpsEngine.Session();
+        s.taskTargetSsid = "TARGET-AP";
+        s.taskTargetBssid = "a4:2b:b0:11:22:33";
         s.taskId = "wps-2233-1";
         WpsController.Result hit = new WpsController.Result();
         hit.pin = "12345670";
@@ -103,6 +105,8 @@ public final class WpsEvidenceLayerTest {
         hit.hitBssid = "a4:2b:b0:11:22:33";
         hit.targetSsid = "TARGET-AP";
         hit.sawTargetWpsSession = true;
+        hit.sawWpsTerminalSuccess = true;
+        hit.credentialMatchesPin = true;
         /* 2026-12-03：补 netId 基线（App 二次复核需要）。 */
         hit.baseNetId = 1;
         hit.hitNetId = 2;

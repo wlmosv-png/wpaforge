@@ -85,8 +85,8 @@ public class WpsPinTest {
         WpsController.Result rOk = WpsController.parseBatchLine(
                 "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8100 ASSOC_COUNT=1 MAX_ASSOC_MS=6000");
         WpsController.applyEvidence(rOk, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
-                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
-                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
+                + "TSSID=TARGET-AP CSSID=TARGET-AP CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1 TERM=1 CRED=1");
         ok("SUCCESS 可识别", rOk.isSuccess(), rOk.status);
 
         /* 新增：SUCCESS 但无判词 → 不算命中（P0 回归） */
@@ -107,6 +107,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：AP 不支持 WPS ==");
         WpsEngine.Session su = new WpsEngine.Session();
+        su.taskTargetSsid = "TARGET-AP";
+        su.taskTargetBssid = "a4:2b:b0:11:22:33";
         for (int i = 0; i < 7; i++) {
             WpsEngine.observe(su, new WpsEngine.Attempt("0000000" + i, "TIMEOUT", 5000, 1, 300));
         }
@@ -120,6 +122,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：真做 WPS 后忽然被限流 ==");
         WpsEngine.Session sl = new WpsEngine.Session();
+        sl.taskTargetSsid = "TARGET-AP";
+        sl.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sl, new WpsEngine.Attempt("00000000", "TIMEOUT", 30000, 1, 6000));
         ok("有长关联 → 不判不支持", !WpsEngine.V_UNSUPPORTED.equals(sl.verdict), sl.verdict);
         for (int i = 0; i < 8; i++) {
@@ -133,6 +137,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：中等时长不误判 ==");
         WpsEngine.Session sm = new WpsEngine.Session();
+        sm.taskTargetSsid = "TARGET-AP";
+        sm.taskTargetBssid = "a4:2b:b0:11:22:33";
         for (int i = 0; i < 12; i++) {
             // 时长介于 FAST_KICK 与 REAL_WPS 之间：不确定，不应该累计被踢次数
             WpsEngine.observe(sm, new WpsEngine.Attempt("0000000" + i, "TIMEOUT", 5000, 1, 1500));
@@ -143,13 +149,15 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：命中 ==");
         WpsEngine.Session sh = new WpsEngine.Session();
+        sh.taskTargetSsid = "TARGET-AP";
+        sh.taskTargetBssid = "a4:2b:b0:11:22:33";
         /* 2026-12-03：判命中必须有判词。这里用「带证据的真实结果」构造，
          * 保留原测试意图（验证命中路径与停止语义）。 */
         WpsController.Result rHit = WpsController.parseBatchLine(
                 "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8000 ASSOC_COUNT=1 MAX_ASSOC_MS=5000");
         WpsController.applyEvidence(rHit, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
-                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
-                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
+                + "TSSID=TARGET-AP CSSID=TARGET-AP CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1 TERM=1 CRED=1");
         WpsEngine.observe(sh, new WpsEngine.Attempt(rHit));
         ok("成功 → HIT", WpsEngine.V_HIT.equals(sh.verdict), sh.verdict);
         ok("记录命中 PIN", "12345670".equals(sh.hitPin), sh.hitPin);
@@ -157,6 +165,8 @@ public class WpsPinTest {
 
         /* 新增：同样的 SUCCESS 但无判词 → 不判 HIT（P0 回归） */
         WpsEngine.Session sNoEv = new WpsEngine.Session();
+        sNoEv.taskTargetSsid = "TARGET-AP";
+        sNoEv.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sNoEv, new WpsEngine.Attempt(
                 WpsController.parseBatchLine("PIN=12345670 RESULT=SUCCESS")));
         ok("SUCCESS 无判词 → 不判 HIT", !WpsEngine.V_HIT.equals(sNoEv.verdict), sNoEv.verdict);
@@ -171,6 +181,8 @@ public class WpsPinTest {
         ok("human(0) 返回占位", "—".equals(WpsEngine.human(0)), WpsEngine.human(0));
         ok("eta 无样本返回 null", WpsEngine.eta(new WpsEngine.Session(), 100) == null, "");
         WpsEngine.Session se = new WpsEngine.Session();
+        se.taskTargetSsid = "TARGET-AP";
+        se.taskTargetBssid = "a4:2b:b0:11:22:33";
         se.tried = 10;
         se.totalMs = 100000;   // 平均 10s
         ok("eta 有样本可算", WpsEngine.eta(se, 100) != null, "");
@@ -270,6 +282,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：前置画像判定 ==");
         WpsEngine.Session snp = new WpsEngine.Session();
+        snp.taskTargetSsid = "TARGET-AP";
+        snp.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.precheck(snp, inf);
         ok("precheck NO_PIN → 直接判死", WpsEngine.V_NO_PIN.equals(snp.verdict), snp.verdict);
         ok("前置判死 → 应停止", WpsEngine.shouldStop(snp), "");
@@ -281,12 +295,16 @@ public class WpsPinTest {
         WpsController.Result rRealHit = WpsController.parseBatchLine(
                 "PIN=12345670 RESULT=SUCCESS ELAPSED_MS=8000 ASSOC_COUNT=1 MAX_ASSOC_MS=5000");
         WpsController.applyEvidence(rRealHit, "HIT PIN=12345670 VERDICT=HIT_CONFIRMED "
-                + "TSSID=T CSSID=T CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
-                + "CID=2 BASE=1 CONFIRM=1 SESS=1");
+                + "TSSID=TARGET-AP CSSID=TARGET-AP CBSSID=a4:2b:b0:11:22:33 IP=192.168.1.5 "
+                + "CID=2 BASE=1 CONFIRM=1 SESS=1 TERM=1 CRED=1");
         WpsEngine.observe(snp, new WpsEngine.Attempt(rRealHit));
         ok("真命中仍然优先", WpsEngine.V_HIT.equals(snp.verdict), snp.verdict);
 
         WpsEngine.Session sgp = new WpsEngine.Session();
+
+        sgp.taskTargetSsid = "TARGET-AP";
+
+        sgp.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.precheck(sgp, infOk);
         ok("precheck PIN_OK 不阻断", WpsEngine.V_RUNNING.equals(sgp.verdict), sgp.verdict);
         ok("precheck PIN_OK 记可打", sgp.pinCapable, "");
@@ -294,12 +312,20 @@ public class WpsPinTest {
         ok("precheck 记 methods", "0x0100".equals(sgp.precheckMethods), sgp.precheckMethods);
 
         WpsEngine.Session slk = new WpsEngine.Session();
+
+        slk.taskTargetSsid = "TARGET-AP";
+
+        slk.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.precheck(slk, WpsController.parseInfo(
                 "WPS_METHODS=0x218c\nWPS_LOCKED=1\nWPS_VERDICT=LOCKED\nWPS_OK=1\n"));
         ok("precheck LOCKED → 判死", WpsEngine.V_AP_LOCKED.equals(slk.verdict), slk.verdict);
         ok("LOCKED → 应停止", WpsEngine.shouldStop(slk), "");
 
         WpsEngine.Session suw = new WpsEngine.Session();
+
+        suw.taskTargetSsid = "TARGET-AP";
+
+        suw.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.precheck(suw, WpsController.parseInfo("WPS_VERDICT=NO_WPS\nWPS_OK=0\n"));
         ok("NO_WPS 不阻断（BSS 表可能没回填）",
                 WpsEngine.V_RUNNING.equals(suw.verdict) && !WpsEngine.shouldStop(suw), suw.verdict);
@@ -369,6 +395,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：WPS 会话优先于「关联短」（核心修复）==");
         WpsEngine.Session sw = new WpsEngine.Session();
+        sw.taskTargetSsid = "TARGET-AP";
+        sw.taskTargetBssid = "a4:2b:b0:11:22:33";
         // 真机实测：PIN 被拒时关联只有 1.2 秒，旧判据会在第 8 次误判成「不支持」
         for (int i = 0; i < 20; i++) {
             WpsEngine.observe(sw, new WpsEngine.Attempt("0000000" + (i % 10), "REJECTED",
@@ -381,6 +409,8 @@ public class WpsPinTest {
 
         System.out.println("== 引擎：AP 不在配对窗口 ==");
         WpsEngine.Session snw = new WpsEngine.Session();
+        snw.taskTargetSsid = "TARGET-AP";
+        snw.taskTargetBssid = "a4:2b:b0:11:22:33";
         for (int i = 0; i < 2; i++) {
             WpsEngine.observe(snw, new WpsEngine.Attempt("0000000" + i, "NO_RESPONSE", 9000, 0, 0));
         }
@@ -391,6 +421,10 @@ public class WpsPinTest {
         ok("NO_WINDOW 文案非空", WpsEngine.verdictText(WpsEngine.V_NO_WINDOW, true).length() > 0, "");
 
         WpsEngine.Session srec = new WpsEngine.Session();
+
+        srec.taskTargetSsid = "TARGET-AP";
+
+        srec.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(srec, new WpsEngine.Attempt("00000001", "REJECTED", 7000, 1, 1200, true));
         for (int i = 0; i < 3; i++) {
             WpsEngine.observe(srec, new WpsEngine.Attempt("0000000" + (i + 2), "NO_RESPONSE", 9000, 0, 0));
@@ -411,6 +445,10 @@ public class WpsPinTest {
         ok("NO_RESPONSE 不是在说话", !rn.apIsTalking(), "");
 
         WpsEngine.Session srate = new WpsEngine.Session();
+
+        srate.taskTargetSsid = "TARGET-AP";
+
+        srate.taskTargetBssid = "a4:2b:b0:11:22:33";
         for (int i = 0; i < 10; i++) {
             WpsEngine.observe(srate, new WpsEngine.Attempt("0000000" + i, "REJECTED", 7000, 1, 1200, true));
         }
@@ -490,6 +528,8 @@ public class WpsPinTest {
 
         System.out.println("== 真实 WPS 交换 vs 瞬时关联（2026-10-22 真机数据）==");
         WpsEngine.Session ss = new WpsEngine.Session();
+        ss.taskTargetSsid = "TARGET-AP";
+        ss.taskTargetBssid = "a4:2b:b0:11:22:33";
         // CMCC-6339 实测：关联 11876ms 的 km=WPS 会话
         WpsEngine.observe(ss, new WpsEngine.Attempt("73157557", "REJECTED", 17306, 1, 11876, true));
         ok("关联 11.8s → 判真实 WPS", ss.everRealWps, "");
@@ -497,6 +537,10 @@ public class WpsPinTest {
         ok("不该停（要继续试完候选）", !WpsEngine.shouldStop(ss), "");
 
         WpsEngine.Session sb2 = new WpsEngine.Session();
+
+        sb2.taskTargetSsid = "TARGET-AP";
+
+        sb2.taskTargetBssid = "a4:2b:b0:11:22:33";
         // BroadcomAP 实测：关联 201ms
         WpsEngine.observe(sb2, new WpsEngine.Attempt("12345670", "REJECTED", 6555, 1, 201, true));
         ok("关联 201ms → 不算真实 WPS", !sb2.everRealWps, "");
@@ -504,6 +548,10 @@ public class WpsPinTest {
         ok("阈值常量", WpsEngine.REAL_WPS_ASSOC_MS == 1500, "" + WpsEngine.REAL_WPS_ASSOC_MS);
 
         WpsEngine.Session sbd = new WpsEngine.Session();
+
+        sbd.taskTargetSsid = "TARGET-AP";
+
+        sbd.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sbd, new WpsEngine.Attempt("1", "REJECTED", 9000, 1, 1499, true));
         ok("1499ms 不算真实 WPS", !sbd.everRealWps, "");
         WpsEngine.observe(sbd, new WpsEngine.Attempt("2", "REJECTED", 9000, 1, 1500, true));
@@ -554,6 +602,10 @@ public class WpsPinTest {
                 "PIN=1 RESULT=REJECTED LOG_KIND=M2D_ONLY").halfPrefixAccepted(), "");
 
         WpsEngine.Session sh2 = new WpsEngine.Session();
+
+        sh2.taskTargetSsid = "TARGET-AP";
+
+        sh2.taskTargetBssid = "a4:2b:b0:11:22:33";
         sh2.halfPhase = 1;
         WpsEngine.observe(sh2, new WpsEngine.Attempt(
                 "12340000", "PIN_REJECTED", 10500, 1, 5000, true, "M2D_STALL"));
@@ -565,6 +617,10 @@ public class WpsPinTest {
         ok("HALF_OK → 标记候选前 4 位", sh2.halfPrefixHit, "");
 
         WpsEngine.Session sh3 = new WpsEngine.Session();
+
+        sh3.taskTargetSsid = "TARGET-AP";
+
+        sh3.taskTargetBssid = "a4:2b:b0:11:22:33";
         sh3.halfPhase = 1;
         for (int i = 0; i < 50; i++) {
             WpsEngine.observe(sh3, new WpsEngine.Attempt(

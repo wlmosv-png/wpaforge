@@ -231,11 +231,39 @@ public final class WpsHitJudge {
         boolean ssidMatch = logicalIdentityMatches(in);     // 逻辑身份（按 SSID）
         boolean bssidMatch = physicalIdentityMatches(in);   // 物理身份（按 BSSID）
 
-        // ④ 归属冲突（逻辑身份已知且不一致，或逻辑身份未知而物理身份不一致）
+        /* ④ 归属冲突。
+         *
+         * 2026-12-03 独立对抗审计修复（攻击 ③）：
+         * 原逻辑是「SSID 匹配就放行，BSSID 不符也当漫游」——
+         * 对普通联网是对的（同一张网多个 AP 漫游），
+         * **但对 WPS 是错的**：PIN 是发给某一台具体 AP 的，
+         * 在 B 台上被接受不能证明 A 台的 PIN 正确。
+         *
+         * 攻击复现：目标 a4:2b:…:33，helper 连到了 ff:ff:…:ff，
+         * 只因 SSID 同为 TARGET-AP 就被判命中。
+         *
+         * 现在：**双方 BSSID 都已知时必须一致**；
+         * 只要不一致就 NOT_TARGET，不再用 SSID 兜底放行。
+         * BSSID 读不到时才退回 SSID 判定（那是「归属无法证实」，
+         * 后面会判 UNVERIFIED 而不是命中）。 */
         if (haveConnSsid && haveTargetSsid && !ssidMatch) return C_NOT_TARGET;
         if (!haveConnSsid && haveConnBssid && haveTargetBssid && !bssidMatch) {
             return C_NOT_TARGET;
         }
+        /* 2026-12-03 独立对抗审计（攻击 ③）：
+         * **同 SSID 但 BSSID 不同 → UNVERIFIED，不是命中。**
+         *
+         * 旧逻辑把这种情况当「漫游」直接放行（见下方历史注释）。
+         * 对「手机连上同一张网」这个目标是对的，但对 WPS 是错的：
+         * PIN 是发给某一台具体 AP 的，在 B 台被接受不能证明 A 台的 PIN 正确。
+         *
+         * 但它也不是 NOT_TARGET —— 同一张网的另一个 AP 仍然是「目标网络」。
+         * 所以正确的档位是 UNVERIFIED：观察到相关事件，但无法证明
+         * 「本次 PIN 被目标 BSSID 接受」。
+         *
+         * 攻击复现：目标 a4:2b:…:33，helper 连到 a4:2b:…:2c（同 SSID），
+         * 旧逻辑判 HIT；现在判 UNVERIFIED。 */
+        if (haveConnBssid && haveTargetBssid && !bssidMatch) return C_UNVERIFIED;
 
         // ⑤ 归属缺失：连自己连到哪个网都读不出来，就不能把结论抬成命中
         if (!ssidMatch && !bssidMatch) return C_UNVERIFIED;
@@ -245,6 +273,27 @@ public final class WpsHitJudge {
 
         // ⑦ 600ms 复核（三态：只有明确 FAIL 才降级；UNKNOWN 不降级也不抬升）
         if (in.confirm == CONFIRM_FAIL) return C_UNVERIFIED;
+
+        /* ⑧ 2026-12-03 独立对抗审计修复：**两条硬证据必须是 CONFIRMED 的前提**。
+         *
+         * 攻击复现（WpsAdversarialAuditTest ①②）：
+         *   helper 报 CONFIRMED，但 CRED=0 / TERM=0 —— 仍然判 HIT。
+         * 原因：judge() 此前完全不看这两项，它们只在 level() 的
+         * missingEvidence 里出现（那只是「可信等级」展示，不影响命中判定）。
+         *
+         * 后果：只要 helper 把 VERDICT 写成 HIT_CONFIRMED，即使它自己
+         * 明确回传「没有凭据证据」「没有协议终局」，App 也会认。
+         *
+         * 现在把两者提升为**命中的必要条件**：
+         *   · sawWpsTerminalSuccess —— 协议层确实收到了 WPS-SUCCESS/M8；
+         *   · credentialMatchesPin —— 系统里读到的口令恰好是本次 PIN。
+         * 任一缺失 → UNVERIFIED（保留为待验证，不判命中）。
+         *
+         * 注意：这两项仍由 helper 采集（App 无 root 读不到 WifiConfigStore），
+         * 所以本修复解决的是「helper 自相矛盾时 App 仍照单全收」，
+         * 而不是「helper 被完全替换」。后者见报告「仍无法证明」。 */
+        if (!in.sawWpsTerminalSuccess) return C_UNVERIFIED;
+        if (!in.credentialMatchesPin) return C_UNVERIFIED;
 
         return C_CONFIRMED;
     }

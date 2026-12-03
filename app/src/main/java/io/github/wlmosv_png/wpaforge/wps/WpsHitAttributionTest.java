@@ -41,6 +41,8 @@ public final class WpsHitAttributionTest {
         in.connIp = ip;
         in.confirm = 1;
         in.sawTargetWpsSession = true;
+        in.sawWpsTerminalSuccess = true;
+        in.credentialMatchesPin = true;
         return in;
     }
 
@@ -59,6 +61,8 @@ public final class WpsHitAttributionTest {
         st.hitIp = ip;
         st.hitConfirm = confirm;
         st.sawTargetWpsSession = true;
+        st.sawWpsTerminalSuccess = true;
+        st.credentialMatchesPin = true;
         WpsHitJudge.In ev = WpsHelper.evidenceOf(st);
         st.hitVerdict = WpsHitJudge.judge(ev);
         st.hitFacts = WpsHitJudge.facts(ev);
@@ -81,10 +85,17 @@ public final class WpsHitAttributionTest {
                 "", "aa:bb:cc:dd:ee:01", ""));
         ok("BSSID 不一致 → NOT_TARGET", WpsHitJudge.C_NOT_TARGET.equals(v2), v2);
 
-        info("③ 同 SSID 不同 BSSID（漫游）= 仍是目标");
+        /* 2026-12-03 契约变更（独立对抗审计）：
+         * 旧断言「同 SSID 漫游 → 仍判命中」对普通联网成立，对 WPS 不成立 ——
+         * PIN 是发给某一台具体 AP 的，在 B 台被接受不能证明 A 台的 PIN 正确。
+         * 但它也不是「别的网络」，所以正确档位是 UNVERIFIED。 */
+        info("③ 同 SSID 不同 BSSID（漫游）→ 不能证明目标 AP 接受了本 PIN");
         String v3 = WpsHitJudge.judge(hit("TARGET-AP", "a4:2b:b0:11:22:33",
                 "TARGET-AP", "a4:2b:b0:11:22:2c", "192.168.1.7"));
-        ok("同 SSID 漫游 → 仍判命中", WpsHitJudge.isHit(v3), v3);
+        ok("同 SSID 不同 BSSID → UNVERIFIED（不判命中）",
+                WpsHitJudge.C_UNVERIFIED.equals(v3), v3);
+        ok("同 SSID 不同 BSSID → 也不是 NOT_TARGET（仍是目标网络）",
+                !WpsHitJudge.C_NOT_TARGET.equals(v3), v3);
 
         info("④ 归属读不到（SSID/BSSID 都空）→ 只能记疑似");
         String v4 = WpsHitJudge.judge(hit("TARGET-AP", "a4:2b:b0:11:22:33", "", "", ""));
@@ -188,6 +199,8 @@ public final class WpsHitAttributionTest {
         // ---------------------------------------------------------------- 5 引擎侧守卫
         info("⑫ 引擎：证据说「不是目标」时，状态说 SUCCESS 也不许判命中");
         WpsEngine.Session sOtherEv = new WpsEngine.Session();
+        sOtherEv.taskTargetSsid = "TARGET-AP";
+        sOtherEv.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sOtherEv, new WpsEngine.Attempt(rOther));
         ok("有证据且为 NOT_TARGET → 不判 HIT",
                 !WpsEngine.V_HIT.equals(sOtherEv.verdict), sOtherEv.verdict);
@@ -199,6 +212,8 @@ public final class WpsHitAttributionTest {
          * 证据行丢失时用户会拿到一条未经验证的 PIN。
          * 新契约：SUCCESS 只是状态描述，判命中必须有 HIT_CONFIRMED 判词。 */
         WpsEngine.Session sLegacy = new WpsEngine.Session();
+        sLegacy.taskTargetSsid = "TARGET-AP";
+        sLegacy.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sLegacy, new WpsEngine.Attempt("12345670", "SUCCESS", 8000, 1, 5000));
         ok("无证据的 SUCCESS 不判 HIT", !WpsEngine.V_HIT.equals(sLegacy.verdict),
                 sLegacy.verdict);
@@ -209,6 +224,8 @@ public final class WpsHitAttributionTest {
 
         info("⑭ 引擎：确认命中后证据落到会话上（可写台账）");
         WpsEngine.Session sHit = new WpsEngine.Session();
+        sHit.taskTargetSsid = "TARGET-AP";
+        sHit.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(sHit, new WpsEngine.Attempt(r));
         ok("判 HIT", WpsEngine.V_HIT.equals(sHit.verdict), sHit.verdict);
         ok("命中 PIN", "12345670".equals(sHit.hitPin), sHit.hitPin);

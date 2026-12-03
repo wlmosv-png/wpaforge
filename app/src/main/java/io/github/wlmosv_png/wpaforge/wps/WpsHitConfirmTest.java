@@ -34,6 +34,8 @@ public final class WpsHitConfirmTest {
         in.connIp = "192.168.1.5";
         in.confirm = confirm;
         in.sawTargetWpsSession = true;
+        in.sawWpsTerminalSuccess = true;
+        in.credentialMatchesPin = true;
         return in;
     }
 
@@ -50,6 +52,8 @@ public final class WpsHitConfirmTest {
         st.hitIp = "192.168.1.5";
         st.hitConfirm = confirm;
         st.sawTargetWpsSession = true;
+        st.sawWpsTerminalSuccess = true;
+        st.credentialMatchesPin = true;
         WpsHitJudge.In ev = WpsHelper.evidenceOf(st);
         st.hitVerdict = WpsHitJudge.judge(ev);
         st.hitFacts = WpsHitJudge.facts(ev);
@@ -107,6 +111,8 @@ public final class WpsHitConfirmTest {
 
         info("⑤ 引擎：疑似命中不得判 HIT、不得停任务、不得占 hitPin");
         WpsEngine.Session s = new WpsEngine.Session();
+        s.taskTargetSsid = "TARGET-AP";
+        s.taskTargetBssid = "a4:2b:b0:11:22:33";
         WpsEngine.observe(s, new WpsEngine.Attempt(r0));
         ok("不判 HIT", !WpsEngine.V_HIT.equals(s.verdict), s.verdict);
         ok("不停任务", !WpsEngine.shouldStop(s), s.verdict);

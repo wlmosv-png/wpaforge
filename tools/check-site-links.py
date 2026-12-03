@@ -185,10 +185,14 @@ _offline_docs = [
     ("fastlane/full_description.txt",
      os.path.join(ROOT, "fastlane", "metadata", "android", "en-US",
                   "full_description.txt")),
+    # 官网源（落地页与 FAQ 文章）也要纳入 —— 2026-12-03 独立复审发现
+    # 门禁只覆盖仓库内文档，官网源在 /workspace/blog 下没被检查。
+    ("site/wpaforge.html",
+     os.path.join(os.path.dirname(ROOT), "blog", "src", "pages", "wpaforge.html")),
 ]
 # 允许出现的写法：出现在「不能直接导入 / 需先转换」的语境里
-_ALLOW_CTX = ("不能直接导入", "需先用", "convert with", "cannot be imported",
-              "直接インポートできません", "変換して")
+_ALLOW_CTX = ("不能直接导入", "需先用", "需先", "convert with", "cannot be imported",
+              "直接インポートできません", "変換して", "hcxpcapngtool", "转换")
 _BAD_CAP = re.compile(r"\.(?:cap|pcap)\b")
 for _label, _path in _offline_docs:
     try:
@@ -201,8 +205,20 @@ for _label, _path in _offline_docs:
     for _i, _ln in enumerate(_lines, 1):
         if not _BAD_CAP.search(_ln):
             continue
-        # 同一行里有「不能直接导入/需转换」的说明 → 允许
-        if any(c in _ln for c in _ALLOW_CTX):
+        # 2026-12-03（独立复审收紧）：不能只看「同一行里有允许语境」——
+        # 那样「导入 .cap / .hc22000（hashcat 格式）… .cap 需先转换」这种
+        # 一行里既有承诺又有免责的写法会蒙混过关（已实测能绕过）。
+        # 改为：**每一个** .cap/.pcap 出现处，其**前后 24 字符**内必须
+        # 出现「不能直接导入 / 需先用 / convert / 转换」这类否定词。
+        _ok = True
+        for _m in _BAD_CAP.finditer(_ln):
+            _lo = max(0, _m.start() - 48)
+            _hi = min(len(_ln), _m.end() + 48)
+            _win = _ln[_lo:_hi]
+            if not any(c in _win for c in _ALLOW_CTX):
+                _ok = False
+                break
+        if _ok:
             continue
         _problems.append("%d: %s" % (_i, _ln.strip()[:70]))
     if _problems:

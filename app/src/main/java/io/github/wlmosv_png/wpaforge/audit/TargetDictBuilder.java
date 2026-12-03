@@ -56,15 +56,113 @@ public final class TargetDictBuilder {
 
     private TargetDictBuilder() {}
 
+    /**
+     * 一个桶的**实际执行状态**（2026-12-03 新增）。
+     *
+     * <p>为什么需要它：审计发现 {@code explain} 把 14 个分类全列出来，
+     * 而 {@code budget=120} 时后 8 个 SSID 桶<b>一条都没进池</b>
+     * （桶 cap 累加 222 > 120）。用户以为 14 类特征在干活，实际只有 6 类。
+     * 这是执行层与解释层脱节。
+     *
+     * <p>现在每个桶必须能回答「我产出了几条 / 为什么没产出」，
+     * {@code explain} 只读这里的真实数字，不再照抄声明清单。
+     */
+    public static final class BucketStat {
+        /** 桶名（界面展示用） */
+        public final String name;
+        /** 该桶声称能产出多少条（去重前的原始条数） */
+        public final int available;
+        /** 该桶的上限 */
+        public final int cap;
+        /** **实际进池**的条数（去重后、受预算与 cap 双重限制） */
+        public int used;
+        /** 该桶是否属于 SSID 派生族 */
+        public final boolean ssidFamily;
+
+        public Status status;
+
+        BucketStat(String name, int available, int cap, boolean ssidFamily) {
+            this.name = name;
+            this.available = available;
+            this.cap = cap;
+            this.ssidFamily = ssidFamily;
+            this.used = 0;
+            this.status = Status.PENDING;
+        }
+
+        /** 是否真的产出了东西 */
+        public boolean contributed() { return used > 0; }
+    }
+
+    /** 桶的处置结果。**必须能区分"没东西"和"被预算挤掉"**。 */
+    public enum Status {
+        /** 还没轮到 */
+        PENDING,
+        /** 完整取满（该桶的内容全部进池） */
+        COMPLETE,
+        /** 取到 cap 上限（该桶还有剩余没进） */
+        CAPPED,
+        /** 预算耗尽，一条都没进 */
+        BUDGET_EXHAUSTED,
+        /** 预算耗尽，只进了一部分 */
+        BUDGET_TRUNCATED,
+        /** 桶本身为空（没有可用特征） */
+        EMPTY,
+        /** 被开关关闭（SSID 派生默认关） */
+        DISABLED
+    }
+
     public static final class Result {
         public final List<Candidate> candidates;
-        /** 生成说明，用于界面展示 */
+        /** 生成说明，用于界面展示。**只描述实际发生了什么**。 */
         public final String explanation;
+        /** 每个桶的真实执行状态（按桶序）。 */
+        public final List<BucketStat> buckets;
+        /** 请求的预算 */
+        public final int budget;
+        /** 是否因预算不足而丢弃了本来能产出的候选 */
+        public final boolean budgetLimited;
 
         Result(List<Candidate> c, String e) {
+            this(c, e, new ArrayList<>(), 0, false);
+        }
+
+        Result(List<Candidate> c, String e, List<BucketStat> b, int budget, boolean limited) {
             this.candidates = c;
             this.explanation = e;
+            this.buckets = b == null ? new ArrayList<>() : b;
+            this.budget = budget;
+            this.budgetLimited = limited;
+        }
+
+        /** 实际参与生成（产出了至少 1 条）的桶数 */
+        public int contributingBuckets() {
+            int n = 0;
+            for (BucketStat b : buckets) if (b.contributed()) n++;
+            return n;
+        }
+
+        /**
+         * explain 的**第一行**（"按目标派生: A / B / C"）。
+         *
+         * <p>为什么单独给：第一行是「实际参与了哪些分类」的权威陈述；
+         * 后面的「未参与」「只取前若干条」是补充说明。
+         * 测试要能分别断言这两部分，所以拆出来。
+         */
+        public String explainFirstLine() {
+            int nl = explanation == null ? -1 : explanation.indexOf('\n');
+            return nl < 0 ? (explanation == null ? "" : explanation)
+                    : explanation.substring(0, nl);
+        }
+
+        /** 因预算耗尽而完全没进池的桶名（界面必须说出来） */
+        public List<String> starvedBuckets() {
+            List<String> out = new ArrayList<>();
+            for (BucketStat b : buckets) {
+                if (b.status == Status.BUDGET_EXHAUSTED) out.add(b.name);
             }
+            return out;
+        }
     }
 
     /**
@@ -396,18 +494,60 @@ public final class TargetDictBuilder {
         }
         if (!vi.isEmpty()) { buckets.add(vi); caps.add(12); categories.add(L.s("厂商词元", "vendor token")); }
 
-        // ── 顺序直出：按桶序，每桶按自己的上限取满，再进下一个桶 ──
-        // 不做轮转：轮转等于"把密度平均化"，而密度差着一两个数量级。
+        /* ── 顺序直出：按桶序，每桶按自己的上限取满，再进下一个桶 ──
+         * 不做轮转：轮转等于"把密度平均化"，而密度差着一两个数量级。
+         *
+         * 2026-12-03：**边生成边记录每个桶的真实状态**。
+         * 旧实现只把桶名塞进 categories，然后 explain 直接把 categories 拼出来 ——
+         * 于是 budget=120 时后 8 个桶一条都没进，explain 却照列。
+         * 现在每个桶都有一个 BucketStat，explain 只读 used > 0 的那些。 */
         boolean useSsid = seeds != null && seeds.useSsid;
+        List<BucketStat> stats = new ArrayList<>();
+        boolean budgetLimited = false;
         for (int bi = 0; bi < buckets.size(); bi++) {
-            if (bi >= ssidStart && !useSsid) continue;   // SSID 派生：默认不进
-            if (pool.size() >= limit) break;
+            String nm = bi < categories.size() ? categories.get(bi) : ("#" + bi);
+            boolean ssidFam = bi >= ssidStart;
             int cap = bi < caps.size() ? caps.get(bi) : 12;
+            List<String> src = buckets.get(bi);
+            BucketStat st = new BucketStat(nm, src.size(), cap, ssidFam);
+
+            if (ssidFam && !useSsid) {
+                st.status = Status.DISABLED;
+                stats.add(st);
+                continue;
+            }
+            if (src.isEmpty()) {
+                st.status = Status.EMPTY;
+                stats.add(st);
+                continue;
+            }
+            if (pool.size() >= limit) {
+                st.status = Status.BUDGET_EXHAUSTED;
+                budgetLimited = true;
+                stats.add(st);
+                continue;
+            }
+
             int n = 0;
-            for (String v : buckets.get(bi)) {
-                if (n >= cap || pool.size() >= limit) break;
+            boolean hitBudget = false;
+            for (String v : src) {
+                if (n >= cap) break;
+                if (pool.size() >= limit) { hitBudget = true; break; }
                 if (add(pool, v, limit)) n++;
             }
+            st.used = n;
+            if (hitBudget) {
+                st.status = Status.BUDGET_TRUNCATED;
+                budgetLimited = true;
+            } else if (n >= cap && src.size() > n) {
+                st.status = Status.CAPPED;
+            } else if (n == 0) {
+                // 桶里有东西但一条都没进（全部长度不符 / 全部重复）
+                st.status = Status.EMPTY;
+            } else {
+                st.status = Status.COMPLETE;
+            }
+            stats.add(st);
         }
 
         // 来源标注：画像派生 / 中文高频 各自打标，审计报告里能看出命中来自哪一层
@@ -427,16 +567,49 @@ public final class TargetDictBuilder {
             if (out.size() >= limit) break;
         }
 
-        List<String> shown = new ArrayList<>(categories.subList(0, Math.min(catSsidStart, categories.size())));
-        if (useSsid && categories.size() > catSsidStart) {
-            shown.addAll(categories.subList(catSsidStart, categories.size()));
-        } else if (!useSsid) {
-            shown.add(L.s("SSID 派生: 关", "SSID derivation: off"));
+        /* ── explain 只描述**实际发生了什么** ────────────────────────
+         * 规则（对应审计 P1-2）：
+         *   ① 只列 used > 0 的桶 —— 没进池的分类不写；
+         *   ② 被预算挤掉的桶单独说明，让用户知道"不是没有，是没轮到"；
+         *   ③ SSID 派生关闭时明确写「关」，不再把它混进清单。 */
+        List<String> shown = new ArrayList<>();
+        for (BucketStat bs : stats) if (bs.contributed()) shown.add(bs.name);
+
+        StringBuilder ex = new StringBuilder();
+        if (shown.isEmpty()) {
+            ex.append(L.s("没有可用特征，未产出任何候选",
+                    "No usable features; nothing produced"));
+        } else {
+            ex.append(L.s("按目标派生: ", "Derived from target: "))
+              .append(String.join(" / ", shown));
         }
-        String explain = shown.isEmpty()
-                ? L.s("没有可用特征，仅生成通用弱口令", "No usable features; common weak passphrases only")
-                : L.s("按目标派生: ", "Derived from target: ") + String.join(" / ", shown);
-        return new Result(out, explain);
+
+        List<String> starved = new ArrayList<>();
+        List<String> capped = new ArrayList<>();
+        for (BucketStat bs : stats) {
+            if (bs.status == Status.BUDGET_EXHAUSTED) starved.add(bs.name);
+            else if (bs.status == Status.CAPPED || bs.status == Status.BUDGET_TRUNCATED) {
+                capped.add(bs.name);
+            }
+        }
+        if (!starved.isEmpty()) {
+            ex.append("\n").append(L.s("预算 " + limit + " 条已用尽，以下分类**未参与**：",
+                    "Budget of " + limit + " exhausted; these were NOT included: "))
+              .append(String.join(" / ", starved));
+        }
+        if (!capped.isEmpty()) {
+            ex.append("\n").append(L.s("以下分类只取了前若干条（受单桶上限）：",
+                    "These were only partially taken (per-bucket cap): "))
+              .append(String.join(" / ", capped));
+        }
+        boolean ssidOff = false;
+        for (BucketStat bs : stats) if (bs.status == Status.DISABLED) ssidOff = true;
+        if (ssidOff) {
+            ex.append("\n").append(L.s("SSID 派生: 关（默认）",
+                    "SSID derivation: off (default)"));
+        }
+
+        return new Result(out, ex.toString(), stats, limit, budgetLimited);
     }
 
     /**

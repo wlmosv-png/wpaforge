@@ -71,9 +71,15 @@ public class DictListUiTest {
                 "" + countOf(inFilterRow, "filterChip("));
         // 注意数的是「加进这一排的那一次调用」：短片的尾部还包含 sortButton() 的**定义**，
         // 直接数 "sortButton()" 会数成 2 —— 门禁自己先踩过这个坑。
+        /* 2026-12-05：排序入口从「与筛选同一行」改成「独立一行靠右」。
+         * 原因是英文标签超宽被切（真机截图：▾ 落在 x=1146 / 屏宽 1080）。
+         * 断言改成查它仍在 filterRow 返回的视图树里，且只加一次。 */
         ok("filterRow 里恰好 1 个排序入口",
-                countOf(inFilterRow, "row.addView(sortButton())") == 1,
-                "" + countOf(inFilterRow, "row.addView(sortButton())"));
+                countOf(inFilterRow, "sortRow.addView(sortButton())") == 1,
+                "" + countOf(inFilterRow, "sortRow.addView(sortButton())"));
+        ok("排序入口与筛选分成两行（不再挤在一排）",
+                inFilterRow.contains("outer.addView(row)")
+                        && inFilterRow.contains("outer.addView(sortRow)"));
 
         System.out.println("== 体积单位跟着量级走 ==");
         ok("统计行不再写死 MB", !code.contains("(totalBytes / 1024 / 1024)"));

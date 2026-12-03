@@ -1445,13 +1445,31 @@ public class DictActivity extends Activity {
         row.addView(filterChip(L.s("未跑 " + (total - triedN), "Untried " + (total - triedN)),
                 Filter.UNTRIED), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 排序不再和筛选并排：排 4 个同形 chip 会让「这是筛还是排」变得不可判。
-        // 收成一个按钮（右侧对齐），点开只列排序方式 —— 选项一个没少。
+        /* 排序按钮换到独立一行（2026-12-05，P1）。
+         *
+         * 旧实现把它塞进同一行、用一个 weight=1 的空白 TextView 往右推。
+         * 中文三个 chip（全部/跑过/未跑）+「排序：命中率 ▾」刚好挤下；
+         * 英文（All 15 / Tried 1 / Untried 14 / Sort: hit rate ▾）就超宽了，
+         * 排序按钮右半被屏幕边缘切掉 —— 真机截图实测「Sort: hit rate ▾」
+         * 的 ▾ 落在 x=1146（屏宽 1080）。
+         *
+         * 分成两行：筛选一行、排序一行靠右。任何语言都不会溢出。
+         */
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setPadding(0, px(2), 0, px(8));
+        row.setPadding(0, 0, 0, px(4));
+        outer.addView(row);
+
+        LinearLayout sortRow = new LinearLayout(this);
+        sortRow.setOrientation(LinearLayout.HORIZONTAL);
+        sortRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         TextView sp = new TextView(this);
         sp.setText("");
-        row.addView(sp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(sortButton());
-        return row;
+        sortRow.addView(sp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sortRow.addView(sortButton());
+        outer.addView(sortRow);
+        return outer;
     }
 
     /** 排序入口按钮：显示当前排序方式，点开换一种。 */

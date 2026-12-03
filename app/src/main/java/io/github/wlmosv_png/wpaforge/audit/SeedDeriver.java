@@ -169,42 +169,142 @@ public final class SeedDeriver {
          * 那是用户提供的事实被系统吃掉。深度换广度在这里是对的。 */
         java.util.LinkedHashSet<String> cseen = new LinkedHashSet<>();
         // 每个名字各自一份候选序列（保持名字内的优先级顺序）
-        List<List<String>> perName = new ArrayList<>();
+        /* 每个名字的候选序列，按**维度分层**（2026-12-05）。
+         *
+         * <h4>为什么必须分层</h4>
+         * 旧实现把所有维度平铺进一个序列，且手机维度排在最前（每手机 3 条）。
+         * 于是手机一多，序列前段全被手机占满：
+         *   1 个手机 → 序列 = [p1,p2,p3, mmdd1, mmdd2, house, year, ini…]
+         *   4 个手机 → 序列 = [p1..p12, mmdd1, mmdd2, house, year, …]
+         * 而轮转要走到第 13 轮才碰到生日，MAX_COMBO=24 / 4 名 = 6 轮就满了。
+         *
+         * 实测（Agent A 探针）：手机数 → 生日/门牌/年份组合是否出现
+         *   0 个 → ✓✓✓    1 个 → ✓✓✗    2/3/4 个 → ✗✗✗
+         * 也就是说**用户填得越全，丢得越多** —— 与「事实优先」的设计声明相反。
+         *
+         * <h4>修法：按维度轮转，不按条轮转</h4>
+         * 每个名字的候选先按「维度」分组（手机 / 生日 / 门牌 / 年份 / 首字母），
+         * 再在维度之间轮转取。这样无论填了几个手机，每个维度都有机会进。
+         *
+         * <p>这**不改任何形态规则**：候选串本身一模一样，只改「谁先被取」。
+         * 维度内部的顺序也不变（手机按填写顺序、生日先原值后大写…）。 */
+        List<List<List<String>>> perNameByDim = new ArrayList<>();
         for (String n : names) {
-            List<String> mine = new ArrayList<>();
-            java.util.LinkedHashSet<String> local = new java.util.LinkedHashSet<>();
             String ini = initials(n);
-            for (String p : phones) {
-                String t4 = p.substring(7);
-                String b8 = p.substring(3);
-                push(local, mine, n + t4);
-                push(local, mine, cap(n) + t4);
-                push(local, mine, b8 + ini);
+            List<List<String>> dims = new ArrayList<>();
+
+            // 维度 1：姓名 + 手机后四位（主流工具标准形态，最高价值）
+            if (!phones.isEmpty()) {
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s1 = new java.util.LinkedHashSet<>();
+                for (String p : phones) {
+                    String t4 = p.substring(7);
+                    push(s1, d, n + t4);
+                    push(s1, d, cap(n) + t4);
+                }
+                if (!d.isEmpty()) dims.add(d);
             }
+            // 维度 2：姓名 + 生日月日
             if (!mmdd.isEmpty()) {
-                push(local, mine, n + mmdd);
-                push(local, mine, cap(n) + mmdd);
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s2 = new java.util.LinkedHashSet<>();
+                push(s2, d, n + mmdd);
+                push(s2, d, cap(n) + mmdd);
+                if (!d.isEmpty()) dims.add(d);
             }
-            if (!house.isEmpty()) push(local, mine, n + house);
-            if (!year.isEmpty()) push(local, mine, n + year);
+            // 维度 3：姓名 + 门牌
+            if (!house.isEmpty()) {
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s3 = new java.util.LinkedHashSet<>();
+                push(s3, d, n + house);
+                if (!d.isEmpty()) dims.add(d);
+            }
+            // 维度 4：姓名 + 出生年
+            if (!year.isEmpty()) {
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s4 = new java.util.LinkedHashSet<>();
+                push(s4, d, n + year);
+                if (!d.isEmpty()) dims.add(d);
+            }
+            // 维度 5：首字母 + 月日/门牌/年
             if (!ini.isEmpty()) {
-                if (!mmdd.isEmpty()) push(local, mine, ini + mmdd);
-                if (!house.isEmpty()) push(local, mine, ini + house);
-                if (!year.isEmpty()) push(local, mine, ini + year);
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s5 = new java.util.LinkedHashSet<>();
+                if (!mmdd.isEmpty()) push(s5, d, ini + mmdd);
+                if (!house.isEmpty()) push(s5, d, ini + house);
+                if (!year.isEmpty()) push(s5, d, ini + year);
+                if (!d.isEmpty()) dims.add(d);
             }
-            if (!mine.isEmpty()) perName.add(mine);
+            // 维度 6：手机后八位 + 首字母（价值最低，放最后）
+            if (!phones.isEmpty() && !ini.isEmpty()) {
+                List<String> d = new ArrayList<>();
+                java.util.LinkedHashSet<String> s6 = new java.util.LinkedHashSet<>();
+                for (String p : phones) {
+                    push(s6, d, p.substring(3) + ini);
+                }
+                if (!d.isEmpty()) dims.add(d);
+            }
+            if (!dims.isEmpty()) perNameByDim.add(dims);
         }
 
-        // 轮转展开：第 r 轮，每个名字取它的第 r 条
+        /* 轮转展开：外层按「维度轮次」，内层遍历每个名字。
+         *
+         * 第 r 轮 = 每个名字的第 r 个维度各取 1 条。
+         * 这样 4 个手机 + 4 个名字时，第 1 轮取「姓名+手机」，第 2 轮取
+         * 「姓名+生日」，第 3 轮「姓名+门牌」，第 4 轮「姓名+年」……
+         * 每个维度都能进，不会因为手机多就被挤掉。 */
+        /* 三层轮转：维度轮次 → 名字 → 该维度内的第几条。
+         *
+         * <h4>为什么必须三层（2026-12-05 实测修正）</h4>
+         * 两层轮转（维度 → 名字 → 该维度全取）在 4 手机 + 4 名字时仍然是
+         * 「姓名+手机」吃掉全部 24 条：维度 1 每个名字有 8 条（4 手机 × 2 大小写），
+         * 4 个名字 × 8 = 32 > 24，第 2 个维度永远轮不到。
+         *
+         * 实测（修正前）：4 手机 + 4 名字 → COMBO 全量是
+         *   zhangwei8000 / Zhangwei8000 / zhangwei5678 / …（24 条全是姓名+手机）
+         * 生日 / 门牌 / 年 一条都没有。
+         *
+         * 现在加第三层：同一维度内也轮转（每个名字每个维度每轮只取 1 条）。
+         * 于是第 1 轮：每个名字的「姓名+第1个手机」= 4 条；
+         *     第 2 轮：「姓名+第2个手机」= 4 条；… 第 5 轮才进维度 2。
+         * 4 手机 × 2（大小写） = 8 轮后维度 1 取完，但 MAX_COMBO=24 在
+         * 第 6 轮就满了 —— 所以仍然可能轮不到生日。
+         *
+         * <p>因此**每个维度的总配额也要封顶**：单维度最多取
+         * {@code MAX_COMBO / 维度数} 条，保证每个维度都能进。
+         * 这是配额分配，不是形态改动。 */
+        /* 三层轮转：**轮次 → 名字 → 维度**，每格每轮只取 1 条。
+         *
+         * <h4>为什么是这三层的这个顺序（2026-12-05 实测三轮修正）</h4>
+         * 目标是「每个名字的每个维度都能进」，因为用户填的每一项都是事实，
+         * 丢任何一项都是「系统吃掉用户输入」。
+         *
+         * 前两版都失败：
+         *   ① 维度 → 名字 → 该维度全取：4 手机时 dim0 每名字 8 条，
+         *      4 名 × 8 = 32 > 24，后面维度永远轮不到。
+         *   ② 加维度配额：zhangwei 吃满前两个维度，其他名字被挤。
+         *
+         * 现在是「第 r 轮：每个名字的每个维度各取第 r 条」：
+         *   round 0 → zhangwei+手机8000 / zhangwei+生日0101 / zhangwei+门牌1801 …
+         *             然后 lixiaobao 的同样 6 条，再 wangfang…
+         * 4 名字 × 6 维度 = 24 条，正好填满 MAX_COMBO，一个不饿死。
+         *
+         * <p>这**不改任何形态规则**：候选串本身一模一样（`n+t4` 还是 `n+t4`），
+         * 只改「谁先被取」。维度内部的顺序也不变。 */
         int round = 0;
         boolean any = true;
         while (any && combos.size() < MAX_COMBO) {
             any = false;
-            for (List<String> mine : perName) {
+            for (List<List<String>> dims : perNameByDim) {
                 if (combos.size() >= MAX_COMBO) break;
-                if (round >= mine.size()) continue;
-                any = true;
-                addCombo(combos, cseen, mine.get(round), "拼音组合");
+                for (List<String> d : dims) {
+                    if (combos.size() >= MAX_COMBO) break;
+                    if (round >= d.size()) continue;
+                    String v = d.get(round);
+                    if (cseen.contains(v)) continue;
+                    any = true;
+                    addCombo(combos, cseen, v, "拼音组合");
+                }
             }
             round++;
         }

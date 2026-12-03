@@ -296,6 +296,38 @@ public final class DictStore {
     }
 
     /** 扫描目录下的所有字典文件 */
+    /**
+     * 扫**两个目录**：公共目录 + 私有目录。
+     *
+     * <h3>为什么必须扫两处（2026-12-04）</h3>
+     * 上一轮把「含画像的派生产物」改成写 {@link #privateDir}（应用私有
+     * {@code files/WPAForge-dict}），因为它里面有手机号/拼音+生日/门牌组合，
+     * 不能躺在公共存储里。但 {@code scan} 只扫 {@link #defaultDir} ——
+     * 于是**用户刚派生的字典在字典管理页里看不见**：
+     * 破解页显示「定向派生 · 2.4G-3 · 120 条」，进字典管理却只有 14 本内置表。
+     *
+     * <p>真机实测确认（2026-12-04）：私有目录有 1 个派生文件，
+     * 字典管理页显示「共 14 本」，那个派生文件完全不可见。
+     *
+     * <p>现在两处都扫；同名的以公共目录为准（用户在公共目录手动放的文件优先）。
+     */
+    public static List<Entry> scanBoth(Context ctx) {
+        List<Entry> pub = scan(defaultDir(ctx));
+        File priv = privateDir(ctx);
+        if (priv == null || priv.equals(defaultDir(ctx))) return pub;
+        List<Entry> pri = scan(priv);
+        if (pri.isEmpty()) return pub;
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (Entry e : pub) names.add(e.name);
+        List<Entry> all = new ArrayList<>(pub);
+        for (Entry e : pri) {
+            if (names.contains(e.name)) continue;    // 公共目录那份优先
+            all.add(e);
+        }
+        all.sort((a, b) -> Long.compare(b.sizeBytes, a.sizeBytes));
+        return all;
+    }
+
     public static List<Entry> scan(File dir) {
         List<Entry> out = new ArrayList<>();
         if (dir == null || !dir.isDirectory()) return out;

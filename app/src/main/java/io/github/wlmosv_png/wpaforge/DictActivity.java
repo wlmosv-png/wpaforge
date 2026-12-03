@@ -488,11 +488,11 @@ public class DictActivity extends Activity {
         // 匹配用 File 身份（绝对路径），不能拿 Entry 跟 String 比 —— 那会恒 false。
         List<DictStore.Entry> src = new ArrayList<>();
         if (!selected.isEmpty()) {
-            for (DictStore.Entry e : DictStore.scan(DictStore.defaultDir(this))) {
+            for (DictStore.Entry e : DictStore.scanBoth(this)) {
                 if (isSelected(e)) src.add(e);
             }
         } else {
-            src.addAll(DictStore.scan(DictStore.defaultDir(this)));
+            src.addAll(DictStore.scanBoth(this));
         }
         addEntriesToPlan(src);
     }
@@ -799,7 +799,7 @@ public class DictActivity extends Activity {
 
     /** 搜索入口：先选一本字典 */
     private void showSearchPicker() {
-        final List<DictStore.Entry> all = DictStore.scan(DictStore.defaultDir(this));
+        final List<DictStore.Entry> all = DictStore.scanBoth(this);
         if (all.isEmpty()) {
             Toast.makeText(this, L.s("还没有字典", "no dictionaries yet"), Toast.LENGTH_SHORT).show();
             return;
@@ -1132,7 +1132,7 @@ public class DictActivity extends Activity {
                         "Moves every dictionary file into the trash; nothing is permanently deleted."));
         d.setNegative(L.s("取消", "Cancel"), null);
         d.setDanger(L.s("全部移入回收站", "Move all to trash"), dd -> {
-            java.util.List<DictStore.Entry> list = DictStore.scan(DictStore.defaultDir(this));
+            java.util.List<DictStore.Entry> list = DictStore.scanBoth(this);
             int n = 0;
             for (DictStore.Entry e : list) {
                 if (DictTrash.trash(DictStore.defaultDir(this), e.file) != null) n++;
@@ -1173,7 +1173,14 @@ public class DictActivity extends Activity {
         listBox.removeAllViews();
         renderPlanCard();
 
-        List<DictStore.Entry> entries = DictStore.scan(dir);
+        /* 必须扫两处（2026-12-04）：
+         * 含画像的派生产物写在应用私有目录（不在公共 Download），
+         * 只扫 defaultDir 会让用户刚派生的字典在列表里完全消失。
+         * 真机实测过：私有目录有 1 个派生文件，这里显示「共 14 本」。
+         *
+         * 路径行仍然显示公共目录（那是用户能自己放文件的地方），
+         * 但列表要把私有目录那份也列出来 —— 并在下面给它标一个来源徽标。 */
+        List<DictStore.Entry> entries = DictStore.scanBoth(this);
         loadRankStatsIfStale();
         pruneSelection(entries);
         loadProgressIfStale();
@@ -1333,7 +1340,8 @@ public class DictActivity extends Activity {
     /** 一键清理临时产物：先算清「能删几份、有几份正被任务占着」，再让用户确认 */
     private void confirmCleanDerived() {
         File dir = DictStore.defaultDir(this);
-        List<DictStore.Entry> all = DictStore.scan(dir);
+        // 两个目录的派生产物都要算进来（否则"临时产物 N 份"与实际可删数不符）
+        List<DictStore.Entry> all = DictStore.scanBoth(this);
         java.util.Set<String> prot;
         try {
             prot = DerivedDicts.protectedPaths(TaskQueue.load(this));

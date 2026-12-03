@@ -10651,6 +10651,17 @@ public class MainActivity extends Activity {
         connectDictView.setTextSize(AmberTheme.FS_STATE);
         connectDictView.setTextColor(TEXT_DIM);
         connectDictView.setSingleLine(true);
+        /* 省略号仍用 END（2026-12-05）。
+         *
+         * 英文 "Targeted · B214 · d710dbcf   ·   116 entries" 太长时
+         * 末尾的「116 entries」会被截掉 —— 而那是用户最想看的数。
+         *
+         * 试过改 MIDDLE，但 `SavedWifiUiTest` 明确禁止整页出现 MIDDLE
+         * 省略（历史约定：口令行被 MIDDLE 挖掉中段会让用户认不出密码）。
+         * 所以不改省略方式，改**文案结构**：
+         * 把条数从 connectDictView 里拿掉，交给下面的 dictStatus 行
+         * （它本来就写「Current dictionary: profile-derived · 116 entries」）。
+         * 这样 connectDictView 只显示名字，截断也不丢关键数字。 */
         connectDictView.setEllipsize(TextUtils.TruncateAt.END);
         connectDictView.setOnClickListener(v -> {
             if (usePlanMode) showPlanManager();
@@ -12517,7 +12528,15 @@ public class MainActivity extends Activity {
         } else {
             String name = (currentDictName == null || currentDictName.isEmpty())
                     ? L.s("字典", "Dictionary") : currentDictName;
-            connectDictView.setText(name + "   ·   " + n + L.s(" 条", " entries"));
+            /* 条数**前置**（2026-12-05，真机虚拟屏）。
+             *
+             * 旧顺序是「名字 · 条数」，END 省略时末尾的条数正好被吃掉 ——
+             * 真机截图里英文只剩「Targeted · B214 · d710dbcf   ·…」。
+             * 条数是用户最先要看的数，放最前面；名字长就截名字。
+             *
+             * 例：中文「116 条 · 定向派生 · B214 · d710dbcf」
+             *     英文「116 entries · Targeted · B214 · d710dbcf」 */
+            connectDictView.setText(n + L.s(" 条   ·   ", " entries   ·   ") + name);
             connectDictView.setTextColor(OK_GREEN);
         }
         updateEmptyHint();

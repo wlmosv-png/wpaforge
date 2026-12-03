@@ -28,6 +28,9 @@ import java.util.List;
  *       （见 {@link BirthdayTable}）。</li>
  * </ul>
  *
+ * <p><b>证据等级：RECORDED</b>（见 {@link DesignEvidence}）——
+ * 只有 HANDOFF 汇总，仓库内无逐条记录，不可复核。
+ *
  * <p>判据不是「表大不大」，是**本机的真实战绩**：18 个目标、107 次命中里
  * 95% 发生在前 20 条以内，中位数是第 2 条，0 次来自 1000 条以后
  * （见 {@link SourceRank}）。所以留下的都是「有出处 + 本机命中过」的小表。

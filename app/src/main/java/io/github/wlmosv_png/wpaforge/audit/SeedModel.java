@@ -49,6 +49,11 @@ public final class SeedModel {
      * 默认关：本机 107 次真实命中里没有一次来自 SSID 派生，
      * 而它现在是候选量最大的一块，把前排位置挤掉了。
      * 想试的人可以打开，打开后它排在所有画像候选之后。
+     *
+     * <p><b>证据等级：RECORDED</b>（见 {@link DesignEvidence}）——
+     * 只有 HANDOFF 的汇总记录，仓库内无逐条原始数据，**不可复核**。
+     * 这个默认值仍保持「关」，因为它是保守方向（少生成候选），
+     * 改动风险大于收益；但请勿把它当成已证实的结论继续引用。
      */
     public boolean useSsid = false;
 

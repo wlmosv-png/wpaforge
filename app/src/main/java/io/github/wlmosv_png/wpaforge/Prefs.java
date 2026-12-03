@@ -42,6 +42,8 @@ public final class Prefs {
      *
      * 为什么是 120：实测单条 ~3.6 秒，120 条约 7 分钟；
      * 而本机 107 次真实命中里 104 次落在前 50 条内 —— 120 已经是两倍余量。
+     * <b>证据等级：RECORDED</b>（见 {@link io.github.wlmosv_png.wpaforge.audit.DesignEvidence}）
+     * —— 仅汇总记录，不可复核。120 这个值仍保留（保守方向）。
      * 旧版按 20000 上限生成、实际出到 1500 条，等于白跑一小时。
      */
     private static final String K_BUDGET = "derive_budget";

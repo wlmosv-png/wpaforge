@@ -254,6 +254,8 @@ public final class DictGenerator {
      * 出厂默认用 MAC 是真实的，但形态是完整 12 位十六进制，
      * 不是「尾 6 位 + 00 / 111 / 12345」——后者是为凑长度而造串，
      * 本机 107 次命中里一次都没来自那一族。
+     * <b>证据等级：RECORDED</b>（见 {@link DesignEvidence}）—— 不可复核；
+     * 但删减方向是**减少**候选，风险低于新增。
      */
     public DictGenerator vendorRules(String bssid, String ssidHint) {
         if (bssid == null) return this;

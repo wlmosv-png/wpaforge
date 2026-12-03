@@ -47,20 +47,39 @@ public final class LogFilter {
         if (t.startsWith(CAND_FAIL)) return Kind.REASON;
         if (t.startsWith(CAND_HIT)) return Kind.MILESTONE;
 
-        // ② 任务级节点
-        if (has(t, "===== 开始任务") || has(t, "开始任务:")) return Kind.MILESTONE;
-        if (has(t, "密钥命中") || has(t, "★ HIT") || has(t, "⚡")) return Kind.MILESTONE;
-        if (has(t, "已暂停，进度") || has(t, "已停止，进度")
-                || has(t, "已中止（现场") || has(t, "任务完成，未命中")) return Kind.MILESTONE;
-        if (has(t, "队列已结束") || has(t, "条继续") || has(t, "处于暂停，跳过")) return Kind.MILESTONE;
+        /* ② 任务级节点
+         *
+         * 2026-12-05：**中英双语关键字**。
+         *
+         * 旧实现只用中文字面量匹配，而日志文本本身是走 {@code L.s()} 的 ——
+         * 英文模式下日志行是英文，这些匹配**全部失效**，
+         * 结果是「关键」视图里什么都筛不出来、日志分类与标色整体失灵。
+         *
+         * 现在每个关键字都成对给：任一命中即算。中文侧保持原样，
+         * 英文侧取日志文本里真实出现的那几个词（见 L.s 的英文参数）。 */
+        if (hasAny(t, "===== 开始任务", "Task started")) return Kind.MILESTONE;
+        if (has(t, "开始任务:") || has(t, "Task started:")) return Kind.MILESTONE;
+        if (hasAny(t, "密钥命中", "key matched", "★ HIT", "⚡")) return Kind.MILESTONE;
+        if (hasAny(t, "已暂停，进度", "Paused at", "已停止，进度", "Stopped at")) {
+            return Kind.MILESTONE;
+        }
+        if (hasAny(t, "已中止（现场", "Aborted (at")) return Kind.MILESTONE;
+        if (hasAny(t, "任务完成，未命中", "finished, no match")) return Kind.MILESTONE;
+        if (hasAny(t, "队列已结束", "Queue finished")) return Kind.MILESTONE;
+        if (hasAny(t, "条继续", "entries left off")) return Kind.MILESTONE;
+        if (hasAny(t, "处于暂停，跳过", "paused, skipped")) return Kind.MILESTONE;
 
         // ③ 失败/异常原因
-        if (has(t, "早期失败") || has(t, "快速失败") || has(t, "命令超时")) return Kind.REASON;
+        if (hasAny(t, "早期失败", "early failure")) return Kind.REASON;
+        if (hasAny(t, "快速失败", "fast failure")) return Kind.REASON;
+        if (hasAny(t, "命令超时", "command timed out")) return Kind.REASON;
         // 「不可信」只出现在真正的判定说明里；不再拿「无法确认 / 没有结论」当关键词 ——
         // 它们也出现在开跑前那段解释文案里，会把整段说明染成「关键」。
-        if (has(t, "不可信")) return Kind.REASON;
-        if (has(t, "旧配置未清除") || has(t, "通道可能没真正生效")) return Kind.REASON;
-        if (has(t, "已退回逐条 su") || has(t, "常驻 shell 会话不可用")) return Kind.REASON;
+        if (hasAny(t, "不可信", "not trustworthy")) return Kind.REASON;
+        if (hasAny(t, "旧配置未清除", "old config not cleared")) return Kind.REASON;
+        if (hasAny(t, "通道可能没真正生效", "channel may not be effective")) return Kind.REASON;
+        if (hasAny(t, "已退回逐条 su", "fell back to per-call su")) return Kind.REASON;
+        if (hasAny(t, "常驻 shell 会话不可用", "persistent shell unavailable")) return Kind.REASON;
 
         return Kind.DETAIL;
     }
@@ -89,5 +108,13 @@ public final class LogFilter {
 
     private static boolean has(String line, String needle) {
         return line.contains(needle);
+    }
+
+    /** 任一关键字命中即算（中英双语匹配用）。 */
+    private static boolean hasAny(String line, String... needles) {
+        for (String n : needles) {
+            if (n != null && !n.isEmpty() && line.contains(n)) return true;
+        }
+        return false;
     }
 }

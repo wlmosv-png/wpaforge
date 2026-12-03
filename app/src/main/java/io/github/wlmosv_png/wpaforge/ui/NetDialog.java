@@ -90,7 +90,16 @@ public final class NetDialog {
 
         rowButtons = new LinearLayout(ctx);
         rowButtons.setOrientation(LinearLayout.HORIZONTAL);
-        rowButtons.setGravity(Gravity.END);
+        /* 按钮等分整行（2026-12-05，英文界面专项）。
+         *
+         * 旧实现 gravity=END + 每个按钮 WRAP_CONTENT → 按钮只按文字撑开、
+         * 永不收缩。英文两个按钮加起来超过弹窗宽度时，最右侧的 positive
+         * 被硬裁在弹窗外（Agent C 实测：334dp vs 360dp 屏只有 287dp）。
+         *
+         * 改成 CENTER_VERTICAL 让 weight=1 的等分生效；
+         * 每个按钮自己 setSingleLine + ellipsize(END)，
+         * 文本过长出现「…」而不是整个按钮消失。 */
+        rowButtons.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.topMargin = px(16);
@@ -413,10 +422,46 @@ public final class NetDialog {
      * <p>改前这里自己拼底色/字色/圆角：危险操作是**实心红**，而页面上的危险按钮
      * 是「暗底 + 红字 + 极淡红描边」。同一个「清空记录」在两处长得不一样。
      */
+    /**
+     * 建按钮 —— 只选**语义**，外观由 {@link AmberTheme#action} 一处定义。
+     *
+     * <h4>2026-12-05：按钮必须能收缩（英文界面专项）</h4>
+     *
+     * 旧实现是 {@code WRAP_CONTENT} —— 按钮只按文字撑开、**永不收缩**。
+     * 中文 3~6 字时刚好；英文动辄 2~3 倍宽，两个按钮加起来就超过弹窗宽度
+     * （{@code 0.92 × 屏宽 - 44dp}），最右侧的 positive 被硬裁在弹窗外。
+     *
+     * <p>Agent C 静态测量实测会炸的：
+     * <pre>
+     *   "Clear this network's tried record" + "Got it"  → 334dp（360dp 屏只有 287）
+     *   "Clear and restart" + "Keep and continue"        → 307dp
+     *   "Cancel" + "Open dictionary management"          → 298dp
+     * </pre>
+     * 全是「两个 WRAP_CONTENT 谁也不让」造成的。
+     *
+     * <p>现在改成 {@code weight=1}：多个按钮等分可用宽度，
+     * 每个都 {@code setSingleLine + ellipsize(END)} —— 文本过长时出现「…」，
+     * 而不是整个按钮消失。{@code minWidth=0} 防止系统给按钮加最小宽度。
+     *
+     * <p>只有一个按钮时它占满整行（比原来「贴右对齐的小按钮」更好按，
+     * 也是 Android 设计规范推荐的做法）。
+     *
+     * <p><b>为什么不用 setAutoSizeText</b>：它要求固定高度，且 API 26+ 的
+     * 行为在不同 ROM 上不一致；而「等分 + 省略号」在任何设备上都是确定的。
+     */
     private Button button(String label, int kind) {
         Button b = AmberTheme.action(ctx, dp, label, kind);
-        b.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMarginStart(px(4));
+        lp.setMarginEnd(px(4));
+        b.setLayoutParams(lp);
+        b.setSingleLine(true);
+        b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        // 文字过长时不要把按钮撑高：保持单行，靠省略号
+        b.setMaxLines(1);
         return b;
     }
 

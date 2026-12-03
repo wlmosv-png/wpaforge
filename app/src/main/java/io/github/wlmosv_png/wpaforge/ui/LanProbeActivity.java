@@ -95,7 +95,7 @@ public class LanProbeActivity extends Activity {
         bar.setPadding(dp(16), dp(14), dp(16), dp(10));
 
         TextView title = new TextView(this);
-        title.setText("网络侦察");
+        title.setText(L.s("网络侦察", "LAN recon"));
         title.setTextSize(AmberTheme.FS_TITLE);
         title.setTextColor(TEXT);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -106,7 +106,7 @@ public class LanProbeActivity extends Activity {
         statusChip.setTextColor(TEXT_DIM);
         statusChip.setPadding(dp(10), dp(4), dp(10), dp(4));
         statusChip.setBackground(round(SURFACE_2, 10));
-        statusChip.setText("待扫描");
+        statusChip.setText(L.s("待扫描", "Idle"));
         bar.addView(statusChip);
 
         root.addView(bar);

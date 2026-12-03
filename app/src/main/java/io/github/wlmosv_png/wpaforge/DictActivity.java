@@ -2616,7 +2616,7 @@ public class DictActivity extends Activity {
                 ui.post(() -> {
                     String msg = tok
                             ? L.s("已创建 ", "Created ") + fn + "（" + DictRule.formatCount(en)
-                              + L.s(" 条，", " entries, ") + PhoneSegs.estimateText(en) + "）"
+                              + L.s(" 条，", " entries, ") + PhoneSegs.estimateText(en) + L.s("）", ")")
                               + (PhoneSegs.onlineFeasible(en) ? ""
                                  : L.s(" —— 在线跑不完，用导出交给 PC", " — export it for a PC"))
                             : L.s("创建失败", "Create failed");
@@ -2721,7 +2721,7 @@ public class DictActivity extends Activity {
             final int n = ok;
             final String rep = report.toString();
             ui.post(() -> {
-                Toast.makeText(this, L.s("导入 ", "Imported ") + n + " 个文件", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, L.s("导入 ", "Imported ") + n + L.s(" 个文件", " file(s)"), Toast.LENGTH_SHORT).show();
                 if (!rep.isEmpty()) android.util.Log.i("WPAForge", L.s("导入结果:\n", "Import result:\n") + rep);
                 refresh();
             });
@@ -2767,7 +2767,7 @@ public class DictActivity extends Activity {
                     + L.s("大小: ", "Size: ") + e.sizeLabel() + "\n"
                     + L.s("条数: ", "Entries: ") + n + "\n"
                     + L.s("类型: ", "Type: ") + (e.isRule ? L.s("规则字典", "Rule dictionary") : L.s("普通字典", "Plain dictionary")) + "\n\n"
-                    + L.s("抽样 ", "Sampled ") + sample.size() + " 条:\n"
+                    + L.s("抽样 ", "Sampled ") + sample.size() + L.s(" 条:\n", " entries:\n")
                     + L.s("  纯数字: ", "  digits only: ") + digits + "\n"
                     + L.s("  纯字母: ", "  letters only: ") + letters + "\n"
                     + L.s("  混合: ", "  mixed: ") + mixed + "\n"

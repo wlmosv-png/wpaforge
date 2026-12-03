@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.ui;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.util.Locale;
 
 /**
@@ -65,12 +67,19 @@ public final class CrackHud {
         return thousands(tested) + " / " + thousands(total);
     }
 
-    /** 速率：条/分。perSec <= 0 时返回空串（由调用方决定是否拼这一节）。 */
+    /**
+     * 速率：条/分。perSec &lt;= 0 时返回空串（由调用方决定是否拼这一节）。
+     *
+     * <p>2026-12-05：这里原来硬编码中文「条/分」，英文界面下破解页的
+     * 速率永远是中文。改走 {@code L.s}。
+     */
     public static String ratePerMin(double perSec) {
         if (perSec <= 0) return "";
         double perMin = perSec * 60d;
-        if (perMin < 10d) return String.format(Locale.US, "%.1f 条/分", perMin);
-        return String.format(Locale.US, "%.0f 条/分", perMin);
+        if (perMin < 10d) {
+            return L.f("%.1f 条/分", "%.1f/min", perMin);
+        }
+        return L.f("%.0f 条/分", "%.0f/min", perMin);
     }
 
     /**
@@ -90,16 +99,30 @@ public final class CrackHud {
      * @param etaMs 负数＝还不知道（刚开始跑，样本不够）
      * @return 拿不到剩余时间时返回空串，调用方据此不显示这一行
      */
+    /**
+     * 剩余时间（毫秒）→ 「剩 2 小时 09 分」。
+     *
+     * <p>2026-12-05：整段原来硬编码中文，而它被
+     * {@code MainActivity:12742} 直接喂给进度条那行 18sp 主视觉 ——
+     * 英文界面下这里永远是中文。改走 {@code L.s/L.f}。
+     *
+     * @param etaMs 负数＝还不知道（刚开始跑，样本不够）
+     * @return 拿不到剩余时间时返回空串，调用方据此不显示这一行
+     */
     public static String etaLabel(long etaMs) {
         if (etaMs < 0) return "";
         long s = etaMs / 1000;
-        if (s < 60) return "剩 " + s + " 秒";
+        if (s < 60) return L.s("剩 " + s + " 秒", s + "s left");
         long m = s / 60;
-        if (m < 60) return "剩 " + m + " 分";
+        if (m < 60) return L.s("剩 " + m + " 分", m + "min left");
         long h = m / 60;
         // 超过一天就说天数：二十万条字典跑起来 ETA 是 200 小时往上，
         // 「剩 211 小时 36 分」既读不出量级，也让整行数字长得离谱。
-        if (h >= 24) return "剩 " + (h / 24) + " 天 " + (h % 24) + " 小时";
-        return "剩 " + h + " 小时 " + (m % 60) + " 分";
+        if (h >= 24) {
+            return L.s("剩 " + (h / 24) + " 天 " + (h % 24) + " 小时",
+                    (h / 24) + "d " + (h % 24) + "h left");
+        }
+        return L.s("剩 " + h + " 小时 " + (m % 60) + " 分",
+                h + "h " + (m % 60) + "m left");
     }
 }

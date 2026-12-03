@@ -11591,7 +11591,7 @@ public class MainActivity extends Activity {
         }
         if (!lastRestoreSummary.isEmpty()) {
             why.append("\n").append(L.s("收尾完成 · 原来的网络已写回（", "Wrap-up done \u00b7 previous network restored (")
-                    + lastRestoreSummary + "）");
+                    + lastRestoreSummary + L.s("）", ")"));
         }
         resultWhy.setText(why.toString());
 
@@ -12854,7 +12854,7 @@ public class MainActivity extends Activity {
                     // 暂停也不能让用户断网等着 —— 之前只有「中止」才恢复
                     restoreWifiAfterRun();
                 } else if ("STOPPED".equals(outcome)) {
-                    appendStreamColored(L.s("已中止（现场 ", "Stopped (progress ") + task.offset + "/" + task.dictSize + "）", DANGER);
+                    appendStreamColored(L.s("已中止（现场 ", "Stopped (progress ") + task.offset + "/" + task.dictSize + L.s("）", ")"), DANGER);
                     restoreWifiAfterRun();
                 } else {
                     appendStream(L.s("任务结束: ", "Task finished: ") + task.ssid + " 未命中");
@@ -15626,12 +15626,23 @@ public class MainActivity extends Activity {
                                 + "This is a preference reset, not a data wipe."));
         d.setDanger(L.s("恢复默认", "Restore defaults"), dd -> {
             boolean ok = Prefs.resetToDefaults(this);
+            final boolean languageChanged = L.getMode() != L.AUTO;
             L.resetToAuto(this);
             try { io.github.wlmosv_png.wpaforge.audit.DictStore.clearDir(this); }
             catch (Throwable ignored) {}
             refreshConnOptions();
             refreshBudgetRow();
             refreshLanguageRow();
+            /* 2026-12-05：语言可能已被重置（resetToAuto），必须整页重建。
+             *
+             * 旧实现只调 refreshLanguageRow() 改「语言 · 当前 …」那一个按钮的字，
+             * 而页面是「建一次就不重建」（pageBuilt[] 只置一次），
+             * 于是设置页其余卡片 + 另外 4 个已构建页面**全部保持旧语言**，
+             * 要等下次进页面或重启才对。 */
+            if (languageChanged) {
+                recreate();
+                return;
+            }
             Toast.makeText(this, ok
                             ? L.s("已恢复默认设置", "Defaults restored")
                             : L.s("恢复失败（写入被拒）", "Restore failed (write rejected)"),
@@ -16283,7 +16294,7 @@ public class MainActivity extends Activity {
                     + L.f("   试了 %d 条 / %s", "   tried %d / %s", r.tested, r.durationLabel());
             d.addItem(line, null);
         }
-        if (list.size() > show) d.addHint(L.s("只显示最近 ", "Showing most recent ") + show + " 条。");
+        if (list.size() > show) d.addHint(L.s("只显示最近 ", "Showing most recent ") + show + L.s(" 条。", " entries."));
         d.setDanger(L.s("清空记录", "Clear records"), dd -> {
             HistStore.clear(this);
             histSummary = null;

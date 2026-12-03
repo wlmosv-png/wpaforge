@@ -686,6 +686,71 @@ public final class WpsController {
         return sb.toString();
     }
 
+    /**
+     * 在 **root helper 进程**里做一次环境自检，返回结构化结果（2026-12-03）。
+     *
+     * <h3>为什么必须走 helper</h3>
+     * 真机事故（OnePlus PJX110 / Android 15 / ColorOS 15）：
+     * supplicant socket 是 {@code /data/vendor/wifi/wpa/sockets/wlan0}，
+     * 目录权限 {@code 770 wifi:wifi}。App 进程是 u0_a290，
+     * **既不是 root 也不在 wifi 组**，直接调 {@code WpsHelper.resolveSock()}
+     * 必然读不到目录 —— UI 于是报「找不到 supplicant 控制口」，
+     * 而同一条命令在 root 下跑是 CHANNEL_OK / COMPLETED。
+     *
+     * <p>所以探测必须在 root helper 里做：App 只负责解析 helper 的输出。
+     *
+     * @return 三项探测结果；任何一项拿不到都按「未通过」处理（fail-closed）
+     */
+    public static final class EnvProbe {
+        public boolean rootOk;
+        public String sockPath = "";
+        public boolean socketReplies;
+        public String diag = "";
+        /** helper 侧给出的通道结论（CHANNEL_OK / CH_SOCKET_MISSING / ...）。 */
+        public String channel = "";
+        /** helper 侧读到的 wpa_state。 */
+        public String state = "";
+    }
+
+    /** 在 root helper 里跑 selftest 并解析结果。 */
+    public static EnvProbe probeEnv(android.content.Context ctx) {
+        EnvProbe out = new EnvProbe();
+        try {
+            String raw = run(ctx, 30, null, "selftest");
+            if (raw == null) {
+                out.diag = "helper 无输出";
+                return out;
+            }
+            for (String line : raw.split("\n")) {
+                String t = line.trim();
+                if (t.startsWith("SOCK_EXISTS=")) {
+                    out.rootOk = "1".equals(t.substring(12).trim());
+                } else if (t.startsWith("SOCK_PATH=")) {
+                    String v = t.substring(10).trim();
+                    out.sockPath = "-".equals(v) ? "" : v;
+                } else if (t.startsWith("SOCK_DIAG=")) {
+                    out.diag = t.substring(10).trim();
+                } else if (t.startsWith("CHANNEL=")) {
+                    out.channel = t.substring(8).trim();
+                } else if (t.startsWith("CHANNEL_STATE=")) {
+                    out.state = t.substring(14).trim();
+                } else if (t.startsWith("CHANNEL_ERR=")) {
+                    out.diag = t.substring(12).trim();
+                }
+            }
+            /* socket 能回话 = helper 给出了 CHANNEL_OK（它内部真的发过 STATUS
+             * 并校验了回复形态）。只看 SOCK_EXISTS 不够 —— 那只是文件存在。 */
+            out.socketReplies = "CHANNEL_OK".equals(out.channel);
+            /* rootOk 用 SOCK_EXISTS 不够严谨：helper 本身能跑起来就说明 su 通了。
+             * 但若 SOCK_EXISTS=0 也可能是 root 通而 socket 缺失，
+             * 所以 root 判定用「helper 有没有给出任何一行结果」。 */
+            out.rootOk = raw.contains("SOCK_EXISTS=") || raw.contains("CHANNEL=");
+        } catch (Throwable t) {
+            out.diag = String.valueOf(t);
+        }
+        return out;
+    }
+
     static String run(android.content.Context ctx, int timeoutSec,
                       Listener listener, String... args) {
         Process p = null;

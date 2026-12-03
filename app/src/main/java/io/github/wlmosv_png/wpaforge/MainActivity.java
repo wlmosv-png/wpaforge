@@ -1982,32 +1982,22 @@ public class MainActivity extends Activity {
     private void runWpsEnvCheck() {
         new Thread(() -> {
             try {
-                boolean hasRoot = false;
-                try {
-                    String id = io.github.wlmosv_png.wpaforge.audit.RootProber
-                            .exec(null, new String[]{"su", "-c", "id"}, 8000);
-                    hasRoot = id != null && id.contains("uid=0");
-                } catch (Throwable ignored) {
-                }
-                String sockPath = null;
-                boolean replies = false;
-                String diag = "";
-                if (hasRoot) {
-                    try {
-                        io.github.wlmosv_png.wpaforge.wps.WpsHelper.resetSockProbe();
-                        sockPath = io.github.wlmosv_png.wpaforge.wps.WpsHelper.resolveSock();
-                        diag = io.github.wlmosv_png.wpaforge.wps.WpsHelper.sockDiagnosis();
-                        replies = sockPath != null
-                                && io.github.wlmosv_png.wpaforge.wps.WpsHelper
-                                        .probeSock(sockPath);
-                    } catch (Throwable t) {
-                        diag = String.valueOf(t);
-                    }
-                }
-                final boolean fRoot = hasRoot;
-                final String fSock = sockPath;
-                final boolean fReply = replies;
-                final String fDiag = diag;
+                /* 2026-12-03 真机修复（OnePlus PJX110 / Android 15）：
+                 * 原实现在 **App 进程**里直接调 WpsHelper.resolveSock()，
+                 * 而 supplicant socket 目录是 770 wifi:wifi，
+                 * App 是 u0_a290，既非 root 也不在 wifi 组 → 必然读不到。
+                 * 真机表现：环境检查报「找不到 supplicant 控制口」，
+                 * 但同一条命令在 root 下跑是 CHANNEL_OK / COMPLETED。
+                 *
+                 * 现在改为在 **root helper 进程**里探测（probeEnv），
+                 * App 只解析 helper 输出 —— 这才是 WPS 实际执行时用的通道。 */
+                io.github.wlmosv_png.wpaforge.wps.WpsController.EnvProbe probe =
+                        io.github.wlmosv_png.wpaforge.wps.WpsController
+                                .probeEnv(getApplicationContext());
+                final boolean fRoot = probe.rootOk;
+                final String fSock = probe.sockPath;
+                final boolean fReply = probe.socketReplies;
+                final String fDiag = probe.diag;
                 runOnUiThread(() -> {
                     try {
                         io.github.wlmosv_png.wpaforge.wps.WpsEnvCheck.Result r =

@@ -71,6 +71,26 @@ public final class WpsFalseHitRegressionTest {
         return s;
     }
 
+    /** 复制一份判定输入（便于对同一基线构造多个反例）。 */
+    private static WpsHitJudge.In cloneIn(WpsHitJudge.In src) {
+        WpsHitJudge.In d = new WpsHitJudge.In();
+        d.targetBssid = src.targetBssid;
+        d.targetSsid = src.targetSsid;
+        d.baseId = src.baseId;
+        d.curId = src.curId;
+        d.state = src.state;
+        d.keyMgmt = src.keyMgmt;
+        d.connBssid = src.connBssid;
+        d.connSsid = src.connSsid;
+        d.connIp = src.connIp;
+        d.confirm = src.confirm;
+        d.sawTargetWpsSession = src.sawTargetWpsSession;
+        d.sawWpsSessionElsewhere = src.sawWpsSessionElsewhere;
+        d.sawWpsTerminalSuccess = src.sawWpsTerminalSuccess;
+        d.credentialMatchesPin = src.credentialMatchesPin;
+        return d;
+    }
+
     private static boolean isHit(WpsEngine.Session s) {
         return WpsEngine.V_HIT.equals(s.verdict);
     }
@@ -454,6 +474,101 @@ public final class WpsFalseHitRegressionTest {
             ok("数字实体 &#65; → A",
                     "A".equals(WpsHelper.unescapeXml("&#65;")),
                     WpsHelper.unescapeXml("&#65;"));
+        }
+
+        // ---------- 16. 独立复审反例：证据行 PIN 归属（双层校验） ----------
+        info("⑯ 证据行必须自带 PIN 且与结果 PIN 一致（applyEvidence 内层校验）");
+        {
+            WpsController.Result r = WpsController.parseBatchLine("PIN=11111118 RESULT=SUCCESS");
+            WpsController.applyEvidence(r, "HIT PIN=20172527 VERDICT=HIT_CONFIRMED");
+            ok("PIN 不一致的证据行被丢弃", !r.hasHitEvidence(), r.hitVerdict);
+            ok("标记 evidenceUnpaired", r.evidenceUnpaired);
+            ok("不判命中", !r.isSuccess(), r.status);
+
+            WpsController.Result r2 = WpsController.parseBatchLine("PIN=11111118 RESULT=SUCCESS");
+            WpsController.applyEvidence(r2, "HIT VERDICT=HIT_CONFIRMED TSSID=T");
+            ok("证据行缺 PIN 字段被丢弃", !r2.hasHitEvidence(), r2.hitVerdict);
+
+            WpsController.Result r3 = WpsController.parseBatchLine("PIN=11111118 RESULT=SUCCESS");
+            WpsController.applyEvidence(r3, "HIT PIN=11111118 VERDICT=HIT_CONFIRMED");
+            ok("PIN 一致时正常采纳", "HIT_CONFIRMED".equals(r3.hitVerdict), r3.hitVerdict);
+        }
+
+        // ---------- 17. 已确认不得被后续证据行覆盖 ----------
+        info("⑰ HIT_CONFIRMED 是终态，后续 NO_HIT 不得覆盖");
+        {
+            WpsController.Result r = WpsController.parseBatchLine("PIN=20172527 RESULT=SUCCESS");
+            WpsController.applyEvidence(r, "HIT PIN=20172527 VERDICT=HIT_CONFIRMED");
+            WpsController.applyEvidence(r, "HIT PIN=20172527 VERDICT=NO_HIT");
+            ok("仍为 HIT_CONFIRMED", "HIT_CONFIRMED".equals(r.hitVerdict), r.hitVerdict);
+
+            WpsController.Result r2 = WpsController.parseBatchLine("PIN=20172527 RESULT=SUCCESS");
+            WpsController.applyEvidence(r2, "HIT PIN=20172527 VERDICT=NO_HIT");
+            WpsController.applyEvidence(r2, "HIT PIN=20172527 VERDICT=HIT_CONFIRMED");
+            ok("允许从 NO_HIT 升级为 CONFIRMED",
+                    "HIT_CONFIRMED".equals(r2.hitVerdict), r2.hitVerdict);
+        }
+
+        // ---------- 18. L_CONFIRMED 只在两条硬证据同时成立且归属正确时可达 ----------
+        info("⑱ L_CONFIRMED 的准入条件（同任务/同 BSSID/同 PIN）");
+        {
+            WpsHitJudge.In base = new WpsHitJudge.In();
+            base.targetBssid = TARGET_BSSID;
+            base.targetSsid = TARGET_SSID;
+            base.baseId = 1;
+            base.curId = 2;
+            base.state = "COMPLETED";
+            base.keyMgmt = "WPA2-PSK";
+            base.connSsid = TARGET_SSID;
+            base.connBssid = TARGET_BSSID;
+            base.connIp = "192.168.1.5";
+            base.confirm = WpsHitJudge.CONFIRM_PASS;
+            base.sawTargetWpsSession = true;
+
+            ok("无证据 → 待验证",
+                    WpsHitJudge.L_PENDING.equals(WpsHitJudge.level(base)),
+                    WpsHitJudge.level(base));
+
+            WpsHitJudge.In onlyTerm = cloneIn(base);
+            onlyTerm.sawWpsTerminalSuccess = true;
+            ok("仅协议终局 → 待验证",
+                    WpsHitJudge.L_PENDING.equals(WpsHitJudge.level(onlyTerm)),
+                    WpsHitJudge.level(onlyTerm));
+
+            WpsHitJudge.In onlyCred = cloneIn(base);
+            onlyCred.credentialMatchesPin = true;
+            ok("仅凭据匹配（可能旧配置）→ 待验证",
+                    WpsHitJudge.L_PENDING.equals(WpsHitJudge.level(onlyCred)),
+                    WpsHitJudge.level(onlyCred));
+
+            WpsHitJudge.In both = cloneIn(base);
+            both.sawWpsTerminalSuccess = true;
+            both.credentialMatchesPin = true;
+            ok("两条都成立 → 已确认",
+                    WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(both)),
+                    WpsHitJudge.level(both));
+
+            // 旁路 1：会话在别处
+            WpsHitJudge.In elsewhere = cloneIn(both);
+            elsewhere.sawWpsSessionElsewhere = true;
+            ok("会话在别处 → 不得已确认",
+                    !WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(elsewhere)),
+                    WpsHitJudge.level(elsewhere));
+
+            // 旁路 2：连到别的网络
+            WpsHitJudge.In other = cloneIn(both);
+            other.connSsid = "OTHER";
+            other.connBssid = "ff:ff:ff:ff:ff:ff";
+            ok("连到别的网络 → 不得已确认",
+                    !WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(other)),
+                    WpsHitJudge.level(other));
+
+            // 旁路 3：复核明确失败
+            WpsHitJudge.In fail = cloneIn(both);
+            fail.confirm = WpsHitJudge.CONFIRM_FAIL;
+            ok("复核失败 → 不得已确认",
+                    !WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(fail)),
+                    WpsHitJudge.level(fail));
         }
 
         System.out.println();

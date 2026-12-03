@@ -93,6 +93,48 @@ public final class WpsHelper {
         return null;
     }
 
+    /** 目标 SSID 兜底：优先用 SSID，空则用 BSSID 记录（只用于日志，不参与判定）。 */
+    static String targetSsidOr(String ssid, String bssid) {
+        return (ssid != null && !ssid.isEmpty()) ? ssid : (bssid == null ? "" : bssid);
+    }
+
+    /**
+     * 系统里是否已保存该 SSID 的配置（不管口令是什么）。
+     *
+     * <p>用于「同任务关联」的基线判断：任务开始前若已有配置，
+     * 后面读到的口令就不能当成本次 WPS 下发的。
+     */
+    static boolean hasSavedConfig(String ssid) {
+        if (ssid == null || ssid.isEmpty()) return false;
+        try {
+            for (String path : new String[]{
+                    "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml",
+                    "/data/misc/wifi/WifiConfigStore.xml",
+                    "/data/misc/wifi/WifiConfigStore.xml.bak"}) {
+                java.io.File f = new java.io.File(path);
+                if (!f.canRead()) continue;
+                String xml = readFile(f);
+                if (xml == null || xml.isEmpty()) continue;
+                if (pskOf(xml, ssid) != null) return true;
+                /* 开放网络没有 PreSharedKey，但仍有配置 —— 也要算「已存在」。
+                 * 这里用 SSID 标签出现次数粗判即可（保守：宁可多判已存在）。 */
+                String needle = "name=\"SSID\"";
+                int i = xml.indexOf(needle);
+                while (i >= 0) {
+                    int gt = xml.indexOf('>', i);
+                    int close = gt < 0 ? -1 : xml.indexOf("</string>", gt);
+                    if (gt > 0 && close > gt) {
+                        String v = unescapeXml(unquote(xml.substring(gt + 1, close)));
+                        if (ssid.equals(v)) return true;
+                    }
+                    i = xml.indexOf(needle, i + 1);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     /**
      * 大小写无关的 indexOf，**不改变原串偏移**。
      *
@@ -930,6 +972,7 @@ public final class WpsHelper {
             System.out.println("HIT_TARGET_SSID=" + enc(st.targetSsid));
             System.out.println("HIT_TERMINAL=" + (st.sawWpsTerminalSuccess ? "1" : "0"));
             System.out.println("HIT_CREDMATCH=" + (st.credentialMatchesPin ? "1" : "0"));
+            System.out.println("HIT_CREDPRE=" + (st.credentialPreexisting ? "1" : "0"));
             System.out.println("LOG_TEXT=" + st.logText);
         } catch (Throwable t) {
             System.out.println("RESULT=ERROR");
@@ -1070,6 +1113,14 @@ public final class WpsHelper {
          * 保持「待验证」，绝不因此判失败。
          */
         boolean credentialMatchesPin;
+        /**
+         * 本次尝试**之前**，系统里是否已经存着目标网络的配置（2026-12-03）。
+         *
+         * <p>这是「同任务关联」的关键：如果任务开始前目标网络就已经有一条
+         * 已保存配置，那么「读到的 PSK 恰好等于本次 PIN」可能是**旧配置**，
+         * 而不是本次 WPS 下发的。这种情况必须降级，不能算 DIRECT。
+         */
+        boolean credentialPreexisting;
         /** 命中时 supplicant 报的 SSID / IP（供人工核对，也是「真拿到配置」的证据） */
         String hitSsid = "";
         String hitIp = "";
@@ -1129,6 +1180,12 @@ public final class WpsHelper {
         in.confirm = st.hitConfirm;
         in.sawTargetWpsSession = st.sawTargetWpsSession;
         in.sawWpsSessionElsewhere = st.sawWpsSessionElsewhere;
+        /* 2026-12-03（独立复审修复）：这两条证据此前**没有**传进 evidenceOf，
+         * 导致 facts() 里 F_WPS_TERMINAL_SUCCESS 永不产生、命中详情看不到
+         * 协议终局与凭据事实。level() 走的是 Session 链路（另有一份），
+         * 但 facts 是用户可见的证据摘要，必须一致。 */
+        in.sawWpsTerminalSuccess = st.sawWpsTerminalSuccess;
+        in.credentialMatchesPin = st.credentialMatchesPin;
         return in;
     }
 
@@ -1293,6 +1350,14 @@ public final class WpsHelper {
         String before = c.cmd("STATUS");
         int baseId = parseInt(field(before, "id"), -1);
         st.baseNetId = baseId;
+        /* 2026-12-03：任务前基线 —— 目标网络此刻是否**已经**有已保存配置。
+         * 这是「同任务关联」的必要条件：如果它本来就在，那么后面读到的
+         * 「PSK == PIN」可能来自旧配置，不能当成本次 WPS 下发的证据。
+         * 只读文件，不发任何命令。 */
+        try {
+            st.credentialPreexisting = hasSavedConfig(st.targetSsid);
+        } catch (Throwable ignored) {
+        }
         long t0 = System.currentTimeMillis();
         logClear();
         // WPS_PIN 是同步命令：正常时回显 PIN，失败时首字符是 FAIL
@@ -1414,7 +1479,18 @@ public final class WpsHelper {
                  * 这是唯一能证明「这个 PIN 被 AP 接受」的直接证据：
                  * WPS 把口令下发进系统配置，我们把它读回来比对。 */
                 try {
-                    st.credentialMatchesPin = credentialIs(pin, st.hitSsid, st.targetSsid);
+                    /* 2026-12-03（独立复审修复）：同任务关联。
+                     *
+                     * 原实现只判断「读到的 PSK 是否等于本次 PIN」，这不足以
+                     * 证明「本次 WPS 下发了它」：若任务开始前目标网络就已经
+                     * 保存着同一条口令（例如用户之前手动连过），读回来的值
+                     * 自然相等，会误判为 DIRECT 级证据。
+                     *
+                     * 现在要求：**任务开始前没有该网络的配置**，且**本次之后
+                     * 读到的口令恰好等于本次 PIN**。两者同时成立才认。
+                     * 做不到就保持 false（诚实 UNKNOWN），等级停在「待验证」。 */
+                    boolean nowMatches = credentialIs(pin, st.hitSsid, st.targetSsid);
+                    st.credentialMatchesPin = nowMatches && !st.credentialPreexisting;
                 } catch (Throwable ignored) {
                 }
                 WpsHitJudge.In ev = evidenceOf(st);

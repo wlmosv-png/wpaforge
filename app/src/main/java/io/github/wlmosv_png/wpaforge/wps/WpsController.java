@@ -562,7 +562,19 @@ public final class WpsController {
                 String next = lines[i + 1].trim();
                 if (next.startsWith("HIT ")) {
                     String evPin = pinOfEvidenceLine(next);
-                    if (evPin.isEmpty() || evPin.equals(r.pin)) {
+                    /* 2026-12-03（独立复审修复）：**证据行必须带 PIN，且必须相同**。
+                     *
+                     * 修复前是 `evPin.isEmpty() || evPin.equals(r.pin)` ——
+                     * evPin 为空时直接放行。而证据行被截断（进程被杀、stdout
+                     * 截断）恰恰会丢掉 PIN= 字段，于是「没有 PIN 的证据行」
+                     * 会被安到当前这条候选上 —— 那正是嫁接通道。
+                     *
+                     * 独立复审用反例复现：
+                     *   PIN=11111118 RESULT=SUCCESS
+                     *   HIT PIN=20172527 VERDICT=HIT_CONFIRMED   ← 属于别的 PIN
+                     * 若校验宽松，第二条会盖到第一条上。现在两侧都必须有 PIN
+                     * 且逐字相等，否则记 evidenceUnpaired、不采纳。 */
+                    if (!evPin.isEmpty() && evPin.equals(r.pin)) {
                         applyEvidence(r, next);
                     } else {
                         r.evidenceUnpaired = true;
@@ -620,6 +632,26 @@ public final class WpsController {
      */
     static void applyEvidence(Result r, String hitLine) {
         if (r == null || hitLine == null) return;
+        /* 2026-12-03（独立复审加固）：已确认的判词不得被后续证据行覆盖。
+         *
+         * 反例：同一 PIN 若收到两条证据行（重复行 / 日志混入 / 未来某处
+         * 重复调用），后一条 NO_HIT 会把前一条 HIT_CONFIRMED 冲掉 ——
+         * 表现为「明明命中了却变成未命中」。反向（先 NO_HIT 后 CONFIRMED）
+         * 则应允许升级。所以规则是：一旦是 HIT_CONFIRMED，就不再接受覆盖。 */
+        if (WpsHitJudge.isHit(r.hitVerdict)) return;
+        /* 2026-12-03（独立复审加固第二层）：**在函数内部**也校验 PIN 归属。
+         *
+         * batch() 里已经校验过一次，但那是调用方的责任。如果将来有人新增
+         * 调用点而忘了校验，证据就会被嫁接到别的候选上 —— 独立复审用
+         * 「PIN=11111118 的结果 + PIN=20172527 的证据行」复现过这条路径。
+         * 现在把校验下沉到这里：证据行必须自带 PIN，且与 r.pin 逐字相等；
+         * 否则整行丢弃（不改任何字段）。
+         */
+        String evPin = pinOfEvidenceLine(hitLine);
+        if (evPin.isEmpty() || r.pin == null || !evPin.equals(r.pin)) {
+            r.evidenceUnpaired = true;
+            return;
+        }
         for (String tok : hitLine.split("\\s+")) {
             int i = tok.indexOf('=');
             if (i <= 0) continue;

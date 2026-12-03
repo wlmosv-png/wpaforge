@@ -5723,7 +5723,7 @@ public class MainActivity extends Activity {
          * 加数字共 7~8 字符，59dp 够用；语义与中文「很弱/偏弱/一般/良好/极强」
          * 一一对应。中文侧完全不变。 */
         String[] names = {L.s("很弱", "Poor"), L.s("偏弱", "Weak"), L.s("一般", "Fair"),
-                L.s("良好", "Good"), L.s("极强", "Strong")};
+                L.s("良好", "Good"), L.s("极强", "Great")};
         /* 信号分布 5 个 chip（2026-12-05，真机虚拟屏实测修正）。
          *
          * 旧实现 5 个都是 WRAP_CONTENT 横排。中文「很弱 3 / 偏弱 3 / …」总宽 267dp
@@ -5740,7 +5740,8 @@ public class MainActivity extends Activity {
             chip.setText(names[lv] + " " + bands[lv]);
             chip.setTextSize(AmberTheme.FS_LABEL);
             chip.setTextColor(AmberTheme.signalColor(lv));
-            chip.setPadding(px(4), px(4), px(4), px(4));
+            // 内边距 4→2：真机第三轮实测 "Great 7" 仍差几 dp，收到 2 刚好放下
+            chip.setPadding(px(2), px(4), px(2), px(4));
             chip.setBackground(roundBg(AmberTheme.SUNKEN, AmberTheme.RADIUS_CHIP));
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);

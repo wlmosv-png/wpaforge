@@ -8840,14 +8840,16 @@ public class MainActivity extends Activity {
                                 "Stored on device only, never uploaded."));
 
         final android.widget.EditText phone = d.addField(
-                L.s("手机号，多个用逗号分开（最多 4）", "Phone number(s), comma separated (max 4)"),
+                L.s("手机号（最多 4 个，逗号分开）", "Phone number(s), max 4, comma separated"),
+                L.s("13812345678,13987654321", "13812345678,13987654321"),
                 joinComma(cur.phones));
         final android.widget.EditText names = d.addField(
-                L.s("姓名/昵称拼音，多个用逗号（zhangwei,xiaobao）",
-                        "Name/nickname pinyin, comma separated"),
+                L.s("姓名拼音（最多 4 个）", "Name pinyin (max 4)"),
+                L.s("zhangwei,xiaobao", "zhangwei,xiaobao"),
                 joinComma(cur.names));
         final android.widget.EditText bday = d.addField(
-                L.s("生日 19900101 / 900101 / 0101", "Birthday 19900101 / 900101 / 0101"),
+                L.s("生日", "Birthday"),
+                L.s("19900101 / 900101 / 0101", "19900101 / 900101 / 0101"),
                 cur.birthday);
         /* 生日格式必须写清（P0-4）。
          *
@@ -8858,15 +8860,19 @@ public class MainActivity extends Activity {
         d.addHint(io.github.wlmosv_png.wpaforge.audit.SeedModel.birthdayHint());
         final android.widget.EditText house = d.addField(
                 L.s("门牌 / 楼层 / 房间号", "House / floor / room no."),
+                L.s("802", "802"),
                 cur.houseNo);
         final android.widget.EditText landline = d.addField(
-                L.s("宽带账号或固话", "Broadband account / landline"),
+                L.s("宽带账号 / 固话", "Broadband account / landline"),
+                L.s("02512345678", "02512345678"),
                 cur.landline);
         final android.widget.EditText oldPw = d.addField(
                 L.s("这个网以前用过的口令", "This network's previous password"),
+                L.s("zhangwei2019", "zhangwei2019"),
                 cur.oldPassword);
         final android.widget.EditText custom = d.addField(
-                L.s("其他常出现的词，逗号分开", "Other words you'd expect, comma separated"),
+                L.s("其他常出现的词（逗号分开）", "Other words you'd expect, comma separated"),
+                L.s("woaini520,taobao", "woaini520,taobao"),
                 joinComma(cur.customs));
         d.addHint(L.s("留空即只按通用弱口令+中文高频派生。",
                 "Leave blank to derive from common + Chinese weak lists only."));

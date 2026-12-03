@@ -165,6 +165,34 @@ public final class NetDialog {
 
     /** 加一个输入框，返回它便于取值 */
     public EditText addField(String hint, String defaultValue) {
+        return addField(null, hint, defaultValue);
+    }
+
+    /**
+     * 加一个输入框，带**常驻标签**。
+     *
+     * @param label 输入框上方的字段名；null / 空串表示不加标签
+     * @param hint  placeholder（示例值）
+     *
+     * <p>为什么需要（2026-12-05，P1）：{@code addField} 的 hint 只是
+     * EditText 的 placeholder —— **一旦填了值就消失**。定向线索表有 7 个框
+     * （手机号/姓名/生日/门牌/宽带/旧口令/自由词），用户填完再回头看，
+     * 只剩一串值，分不清哪个是哪个。真机验收明确指出这一点。
+     *
+     * <p>标签与 placeholder 分开：标签说"这是什么字段"，placeholder 给示例值。
+     * 填了值之后标签仍在。
+     */
+    public EditText addField(String label, String hint, String defaultValue) {
+        if (label != null && !label.isEmpty()) {
+            TextView lab = new TextView(ctx);
+            lab.setText(label);
+            lab.setTextSize(AmberTheme.FS_SMALL);
+            lab.setTextColor(TEXT_DIM);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = px(10);
+            body.addView(lab, llp);
+        }
         EditText et = new EditText(ctx);
         et.setHint(hint);
         if (defaultValue != null) et.setText(defaultValue);

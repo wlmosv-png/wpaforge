@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.wps;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -185,12 +187,13 @@ public final class WpsIeParser {
     public static Result parseIeHex(String ieHex) {
         Result r = new Result();
         if (ieHex == null || ieHex.trim().isEmpty()) {
-            r.issues.add("IE 为空");
+            r.issues.add(L.s("IE 为空", "IE is empty"));
             return r;
         }
         byte[] b = hexToBytes(ieHex.trim());
         if (b == null) {
-            r.issues.add("IE 十六进制串非法（含非 hex 字符或长度为奇数）");
+            r.issues.add(L.s("IE 十六进制串非法（含非 hex 字符或长度为奇数）",
+                    "IE hex string is invalid (non-hex character or odd length)"));
             return r;
         }
         r.ieBytesTotal = b.length;
@@ -204,7 +207,7 @@ public final class WpsIeParser {
     public static Result parseWpsAttributes(byte[] wps) {
         Result r = new Result();
         if (wps == null || wps.length == 0) {
-            r.issues.add("WPS 属性区为空");
+            r.issues.add(L.s("WPS 属性区为空", "WPS attribute area is empty"));
             return r;
         }
         r.wpsIeFound = true;
@@ -221,7 +224,8 @@ public final class WpsIeParser {
         while (i < b.length) {
             if (i + 2 > b.length) {
                 r.truncated = true;
-                r.issues.add("IE 头截断：偏移 " + i + " 处不足 id+len 两字节");
+                r.issues.add(L.s("IE 头截断：偏移 ", "IE header truncated: offset ") + i
+                        + L.s(" 处不足 id+len 两字节", " has fewer than the two id+len bytes"));
                 break;
             }
             int id = b[i] & 0xFF;
@@ -229,8 +233,10 @@ public final class WpsIeParser {
             int dataStart = i + 2;
             if (dataStart + len > b.length) {
                 r.truncated = true;
-                r.issues.add("IE(id=" + id + ") 声明长度 " + len
-                        + " 超出剩余数据（偏移 " + i + "），按截断处理");
+                r.issues.add(L.s("IE(id=", "IE(id=") + id
+                        + L.s(") 声明长度 ", ") declares length ") + len
+                        + L.s(" 超出剩余数据（偏移 ", " beyond the remaining data (offset ") + i
+                        + L.s("），按截断处理", "), treated as truncated"));
                 // 尽量解析已有的部分（若这是 WPS IE）
                 int avail = b.length - dataStart;
                 if (id == EID_VENDOR_SPECIFIC && avail >= 4) {
@@ -253,7 +259,8 @@ public final class WpsIeParser {
     private static void maybeParseWpsVendor(byte[] data, Result r, boolean complete) {
         if (data.length < 4) {
             if (r.wpsIeCount > 0) {
-                r.issues.add("WPS vendor IE 头不足 4 字节（OUI+type），无法确认");
+                r.issues.add(L.s("WPS vendor IE 头不足 4 字节（OUI+type），无法确认",
+                    "WPS vendor IE header is under 4 bytes (OUI+type); cannot confirm"));
             }
             return;
         }
@@ -265,11 +272,14 @@ public final class WpsIeParser {
         r.wpsIeFound = true;
         r.wpsIeCount++;
         if (r.wpsIeCount > 1) {
-            r.issues.add("发现 " + r.wpsIeCount + " 个 WPS vendor IE（重复 IE，数据可能异常）");
+            r.issues.add(L.s("发现 ", "found ") + r.wpsIeCount
+                        + L.s(" 个 WPS vendor IE（重复 IE，数据可能异常）",
+                        " WPS vendor IEs (duplicate IEs; the data may be abnormal)"));
         }
         if (!complete) {
             r.truncated = true;
-            r.issues.add("WPS vendor IE 声明长度超出数据，属性区可能不完整");
+            r.issues.add(L.s("WPS vendor IE 声明长度超出数据，属性区可能不完整",
+                    "WPS vendor IE declares more length than the data; the attribute area may be incomplete"));
         }
         int attrLen = data.length - 4;
         r.wpsAttrBytesTotal = attrLen;
@@ -291,8 +301,10 @@ public final class WpsIeParser {
                 take = avail;
                 trunc = true;
                 r.truncated = true;
-                r.issues.add("属性 0x" + Integer.toHexString(type) + " 声明长度 " + alen
-                        + " 超出剩余 " + avail + " 字节，按截断取值");
+                r.issues.add(L.s("属性 0x", "attribute 0x") + Integer.toHexString(type)
+                        + L.s(" 声明长度 ", " declares length ") + alen
+                        + L.s(" 超出剩余 ", " beyond the remaining ") + avail
+                        + L.s(" 字节，按截断取值", " bytes; read as truncated"));
             }
             byte[] value = new byte[take];
             if (take > 0) System.arraycopy(buf, vStart, value, 0, take);
@@ -307,7 +319,9 @@ public final class WpsIeParser {
             int leftover = end - i;
             if (leftover > 0) {
                 r.truncated = true;
-                r.issues.add("属性区尾部残留 " + leftover + " 字节（不足一个 TLV 头），已忽略");
+                r.issues.add(L.s("属性区尾部残留 ", "trailing ") + leftover
+                    + L.s(" 字节（不足一个 TLV 头），已忽略",
+                    " bytes at the end of the attribute area (under one TLV header); ignored"));
             }
         }
     }
@@ -326,7 +340,8 @@ public final class WpsIeParser {
                     if (r.configMethods == UNKNOWN) {
                         r.configMethods = u16(a.value);
                     } else {
-                        r.issues.add("重复的 config_methods 属性，已保留首个（0x"
+                        r.issues.add(L.s("重复的 config_methods 属性，已保留首个（0x",
+                    "duplicate config_methods attribute; kept the first (0x")
                                 + Integer.toHexString(r.configMethods) + "）");
                     }
                 }

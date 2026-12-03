@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.wps;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 /**
  * 拆半攻击的断点（纯数据 + 编解码，<b>永不抛异常</b>）。
  *
@@ -45,7 +47,7 @@ public final class WpsCheckpoint {
     public static final String HEADER = "WPS_CP";
 
     /** 无法识别（没有版本行 / 版本号不是数字）。 */
-    public static final String E_FORMAT = "断点格式无法识别";
+    public static final String E_FORMAT = L.s("断点格式无法识别", "checkpoint format unrecognised");
 
     public int schema = SCHEMA;
     /** 与台账 {@code Task.taskId} 对应。 */
@@ -172,7 +174,8 @@ public final class WpsCheckpoint {
                 return out;
             }
             if (version > SCHEMA) {
-                out.error = "断点由更新的版本写入（v=" + version + "），本版本不识别";
+                out.error = L.s("断点由更新的版本写入（v=", "checkpoint written by a newer version (v=")
+                    + version + L.s("），本版本不识别", "); this version cannot read it");
                 return out;
             }
 
@@ -208,10 +211,12 @@ public final class WpsCheckpoint {
                         Integer iv = tryInt(v);
                         if (iv == null) {
                             cp.phase = 1;
-                            notes.append("阶段值无法解析，已按阶段 1 处理; ");
+                            notes.append(L.s("阶段值无法解析，已按阶段 1 处理; ",
+                    "phase value unparsable, treated as phase 1; "));
                         } else if (iv != 1 && iv != 2) {
                             cp.phase = 1;
-                            notes.append("阶段值非法（").append(iv).append("），已按阶段 1 处理; ");
+                            notes.append(L.s("阶段值非法（", "illegal phase value (")).append(iv)
+                    .append(L.s("），已按阶段 1 处理; ", "), treated as phase 1; "));
                         } else {
                             cp.phase = iv;
                         }
@@ -221,10 +226,11 @@ public final class WpsCheckpoint {
                         Integer iv = tryInt(v);
                         if (iv == null) {
                             cp.cursor = 0;
-                            notes.append("游标无法解析，已归零; ");
+                            notes.append(L.s("游标无法解析，已归零; ", "cursor unparsable, reset to 0; "));
                         } else if (iv < 0) {
                             cp.cursor = 0;
-                            notes.append("游标为负（").append(iv).append("），已归零; ");
+                            notes.append(L.s("游标为负（", "negative cursor (")).append(iv)
+                    .append(L.s("），已归零; ", "), reset to 0; "));
                         } else {
                             cp.cursor = iv;
                         }
@@ -234,10 +240,11 @@ public final class WpsCheckpoint {
                         Integer iv = tryInt(v);
                         if (iv == null) {
                             cp.cursor1 = 0;
-                            notes.append("阶段 1 游标无法解析，已归零; ");
+                            notes.append(L.s("阶段 1 游标无法解析，已归零; ", "phase-1 cursor unparsable, reset to 0; "));
                         } else if (iv < 0) {
                             cp.cursor1 = 0;
-                            notes.append("阶段 1 游标为负（").append(iv).append("），已归零; ");
+                            notes.append(L.s("阶段 1 游标为负（", "negative phase-1 cursor (")).append(iv)
+                    .append(L.s("），已归零; ", "), reset to 0; "));
                         } else {
                             cp.cursor1 = iv;
                         }
@@ -279,7 +286,9 @@ public final class WpsCheckpoint {
         try {
             String b = normBssid(bssid);
             if (b.isEmpty()) {
-                out.error = "旧版断点没有记录目标 BSSID，无法确定这段进度属于哪个目标";
+                out.error = L.s("旧版断点没有记录目标 BSSID，无法确定这段进度属于哪个目标",
+                    "the legacy checkpoint recorded no target BSSID; "
+                            + "cannot tell which target this progress belongs to");
                 return out;
             }
             WpsCheckpoint cp = new WpsCheckpoint();
@@ -292,19 +301,22 @@ public final class WpsCheckpoint {
             StringBuilder notes = new StringBuilder();
             if (phase != 1 && phase != 2) {
                 cp.phase = 1;
-                notes.append("旧版阶段值非法（").append(phase).append("），已按阶段 1 处理; ");
+                notes.append(L.s("旧版阶段值非法（", "legacy illegal phase value (")).append(phase)
+                    .append(L.s("），已按阶段 1 处理; ", "), treated as phase 1; "));
             } else {
                 cp.phase = phase;
             }
             if (cursor < 0) {
                 cp.cursor = 0;
-                notes.append("旧版游标为负（").append(cursor).append("），已归零; ");
+                notes.append(L.s("旧版游标为负（", "legacy negative cursor (")).append(cursor)
+                    .append(L.s("），已归零; ", "), reset to 0; "));
             } else {
                 cp.cursor = cursor;
             }
             if (cursor1 < 0) {
                 cp.cursor1 = 0;
-                notes.append("旧版阶段 1 游标为负（").append(cursor1).append("），已归零; ");
+                notes.append(L.s("旧版阶段 1 游标为负（", "legacy negative phase-1 cursor ("))
+                    .append(cursor1).append(L.s("），已归零; ", "), reset to 0; "));
             } else {
                 cp.cursor1 = cursor1;
             }
@@ -314,11 +326,12 @@ public final class WpsCheckpoint {
             out.cp = cp;
             out.fromLegacy = true;
             String extra = trimNote(notes.toString());
-            out.note = "已从旧版断点迁移" + (extra.isEmpty() ? "" : "（" + extra + "）");
+            out.note = L.s("已从旧版断点迁移", "migrated from a legacy checkpoint")
+                    + (extra.isEmpty() ? "" : L.s("（", " (") + extra + L.s("）", ")"));
             return out;
         } catch (Throwable t) {
             Parse q = new Parse();
-            q.error = "旧版断点无法迁移";
+            q.error = L.s("旧版断点无法迁移", "the legacy checkpoint cannot be migrated");
             return q;
         }
     }

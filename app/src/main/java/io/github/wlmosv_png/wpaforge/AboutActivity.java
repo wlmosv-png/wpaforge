@@ -100,7 +100,7 @@ public class AboutActivity extends Activity {
         content.addView(section(L.s("关于我", "About me")));
         content.addView(block(L.s("写 Android 工具，做 Xposed 模块，折腾逆向。", "I build Android tools, write Xposed modules, and dig into reverse engineering.")
                 + L.s("只写能复现的东西 —— 每个结论都配得上一条命令、一段日志，", "I only write down things I can reproduce — every claim comes with a command, a log,")
-                + "或者一个能跑的用例。\n\n"
+                + L.s("或者一个能跑的用例。\n\n", "or a runnable case.\n\n")
                 + "TG：@wlmosv_bunny"));
 
         // ---- 项目 ----
@@ -292,14 +292,22 @@ public class AboutActivity extends Activity {
     private void showTgAutoSign() {
         io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this, "TGAutoSign",
-                        "Telegram 自动签到的 Xposed 模块。\n\n"
-                        + "· 管理入口：任意聊天发 /jmb\n"
-                        + "· 多账号槽位，每个账号独立配置\n"
-                        + "· 群签到判定：6 类互斥归类\n"
-                        + "· 定时计划：可设每天几点跑，跨天窗口也对\n"
-                        + "· 面板新鲜度检测：按钮过期会自动取最新的重发\n"
-                        + "· 多主题（Prism）、按钮学习、中英双语\n\n"
-                        + "适配官方 Telegram、NagramX、NekoX 等宿主。");
+                        L.s("Telegram 自动签到的 Xposed 模块。\n\n",
+                                "An Xposed module for automated Telegram check-ins.\n\n")
+                        + L.s("· 管理入口：任意聊天发 /jmb\n",
+                                "· Entry point: send /jmb in any chat\n")
+                        + L.s("· 多账号槽位，每个账号独立配置\n",
+                                "· Multi-account slots, each configured independently\n")
+                        + L.s("· 群签到判定：6 类互斥归类\n",
+                                "· Group check-in verdict: six mutually exclusive classes\n")
+                        + L.s("· 定时计划：可设每天几点跑，跨天窗口也对\n",
+                                "· Schedules: pick a daily time; cross-midnight windows handled\n")
+                        + L.s("· 面板新鲜度检测：按钮过期会自动取最新的重发\n",
+                                "· Panel freshness: a stale button is refetched and re-sent\n")
+                        + L.s("· 多主题（Prism）、按钮学习、中英双语\n\n",
+                                "· Multi-theme (Prism), button learning, bilingual\n\n")
+                        + L.s("适配官方 Telegram、NagramX、NekoX 等宿主。",
+                                "Works on official Telegram, NagramX, NekoX and similar hosts."));
         d.addHint(L.s("需要 LSPosed 环境。", "Requires an LSPosed environment."));
         d.setNegative(L.s("关闭", "Close"), null);
         d.setPositive(L.s("去 GitHub", "Open GitHub"), dd -> open(GH));

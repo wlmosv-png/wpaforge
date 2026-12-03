@@ -76,6 +76,13 @@ public class UiTextI18nGateTest {
         {"io/github/wlmosv_png/wpaforge/audit/Adjudicator.java", "audit/Adjudicator.java"},   // 待整改：审计/恢复链路文案未全量双语，2 处
         {"io/github/wlmosv_png/wpaforge/audit/AttemptLedger.java", "audit/AttemptLedger.java"},   // 待整改：审计/恢复链路文案未全量双语，1 处
         {"io/github/wlmosv_png/wpaforge/audit/BuiltinMerge.java", "audit/BuiltinMerge.java"},   // 待整改：审计/恢复链路文案未全量双语，1 处
+        /* 2026-12-05 阶段 C：RESTORE_SUFFIX = "-恢复" 是**磁盘文件名后缀**，
+         * 不是 UI 文案。与 BuiltinDicts.Item.fileName()「磁盘标识不随语言变」同一原则：
+         * 同一份文件在中文/英文界面下恢复，必须得到同一个文件名，
+         * 否则又会造出「同一内容两个名字」的重复资产。
+         * 这是**合理保留**，不是待整改项。 */
+        {"io/github/wlmosv_png/wpaforge/audit/AssetLifecycle.java",
+         "恢复时的磁盘文件名后缀，不随界面语言变（同 BuiltinDicts.fileName 原则）"},
         {"io/github/wlmosv_png/wpaforge/audit/ConfigRestorer.java", "audit/ConfigRestorer.java"},   // 待整改：审计/恢复链路文案未全量双语，8 处
         {"io/github/wlmosv_png/wpaforge/audit/CostMeter.java", "audit/CostMeter.java"},   // 待整改：审计/恢复链路文案未全量双语，1 处
         {"io/github/wlmosv_png/wpaforge/audit/CrackEngine.java", "audit/CrackEngine.java"},   // 待整改：审计/恢复链路文案未全量双语，6 处

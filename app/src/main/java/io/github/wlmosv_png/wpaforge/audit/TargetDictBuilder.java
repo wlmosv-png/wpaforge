@@ -76,6 +76,15 @@ public final class TargetDictBuilder {
         public final int cap;
         /** **实际进池**的条数（去重后、受预算与 cap 双重限制） */
         public int used;
+        /**
+         * 被闸门拒掉的条数（长度不在 8–63，或含非 ASCII 字符）。
+         *
+         * <p>这些值**物理上不可能是 WPA 口令**，不是"损失"，但必须能被看见 ——
+         * 否则 {@code available} 会显得很大，用户以为能产出那么多。
+         */
+        public int rejected;
+        /** 池里已有（跨桶重复）的条数。不算损失，但也不该算进 used。 */
+        public int duplicated;
         /** 该桶是否属于 SSID 派生族 */
         public final boolean ssidFamily;
 
@@ -347,6 +356,19 @@ public final class TargetDictBuilder {
                     }
                 }
             }
+            /* 源头去掉太短的形态（2026-12-05）。
+             *
+             * `tplink`(6) + "0" = `tplink0`(7) / `tplink`+"1"=`tplink1`(7) ——
+             * 都短于 WPA 最短长度 8，物理上不可能。旧实现照样把它们塞进桶，
+             * 到 add() 才被拒（实测 rej=4）。虽然最终没进池，
+             * 但它们占用了桶的 cap=12 名额，把 tplink2026 这类真形态往后挤。
+             *
+             * 只做长度过滤，不增删任何形态规则。 */
+            List<String> usable = new ArrayList<>();
+            for (String v : vi) {
+                if (isUsablePassphrase(v)) usable.add(v);
+            }
+            vi = usable;
             if (!vi.isEmpty()) { buckets.add(vi); caps.add(12); categories.add(L.s("厂商词元", "vendor token")); }
         }
 
@@ -575,22 +597,60 @@ public final class TargetDictBuilder {
                 continue;
             }
 
+            /* 桶执行（2026-12-05，P0 修状态不实）。
+             *
+             * 旧实现只数「add() 成功的次数」n，然后拿 n 跟 cap 比：
+             *   n >= cap && src.size() > n  → CAPPED
+             *   n == 0                      → EMPTY
+             *   否则                        → COMPLETE
+             *
+             * 问题：`COMPLETE` 的定义是「该桶内容全部进池」，
+             * 但 add() 会因**长度不符 / 非 ASCII / 池内已存在**返回 false，
+             * 这些条既没进池、也不计入 n —— 于是 n < src.size() 时照样报 COMPLETE。
+             * 实测（4 手机 + 4 名字）：画像·互拼 available=24 used=19 却标 COMPLETE，
+             * 用户看到「全部进池」，实际丢了 5 条。这是解释层骗人。
+             *
+             * 现在把三种未进池的原因分开数：
+             *   rejected  —— 被闸门挡下（长度 / 字符集），**物理上不可能是密码**
+             *   duplicated —— 池里已有（跨桶重复，不算损失）
+             * 只有「既不 rejected 也不 duplicated 却没进」才是真的被 cap 截断。
+             */
             int n = 0;
+            int rejected = 0;
+            int duplicated = 0;
             boolean hitBudget = false;
             for (String v : src) {
                 if (n >= cap) break;
                 if (pool.size() >= limit) { hitBudget = true; break; }
-                if (add(pool, v, limit)) n++;
+                int before = pool.size();
+                if (add(pool, v, limit)) {
+                    n++;
+                } else if (pool.size() == before) {
+                    // 没进池：要么被闸门拒（值本身不可用），要么池里已有
+                    if (isUsablePassphrase(v) && pool.contains(v.trim())) duplicated++;
+                    else rejected++;
+                }
             }
             st.used = n;
+            st.rejected = rejected;
+            st.duplicated = duplicated;
+            /* 有效待入池数 = 声称可产出 - 闸门拒掉的。
+             * 与 used 比较才说明「该进的是否都进了」。 */
+            int eligible = src.size() - rejected;
             if (hitBudget) {
                 st.status = Status.BUDGET_TRUNCATED;
                 budgetLimited = true;
-            } else if (n >= cap && src.size() > n) {
-                st.status = Status.CAPPED;
-            } else if (n == 0) {
-                // 桶里有东西但一条都没进（全部长度不符 / 全部重复）
+            } else if (n == 0 && eligible <= 0) {
+                // 桶里所有值都被闸门拒了 —— 这才是真的"没有可用内容"
                 st.status = Status.EMPTY;
+            } else if (n == 0) {
+                // 有可用值但一条都没进（全是重复）
+                st.status = Status.EMPTY;
+            } else if (n >= cap && eligible > n) {
+                st.status = Status.CAPPED;
+            } else if (eligible > n + duplicated) {
+                // 还有该进却没进的（既不是重复也不是被闸门拒）—— 不该发生，保守报 CAPPED
+                st.status = Status.CAPPED;
             } else {
                 st.status = Status.COMPLETE;
             }
@@ -716,6 +776,23 @@ public final class TargetDictBuilder {
      *
      * @return true 表示确实新加进去了（用于按桶计上限）
      */
+    /**
+     * 值本身是否可能成为 WPA 口令（长度 8–63、全部 ASCII 可打印）。
+     *
+     * <p>与 {@link #add} 的闸门同一口径，单独抽出来是为了在不改动 pool 的
+     * 前提下判断「这条为什么没进池」。
+     */
+    private static boolean isUsablePassphrase(String pw) {
+        if (pw == null) return false;
+        String p = pw.trim();
+        if (p.length() < 8 || p.length() > 63) return false;
+        for (int i = 0; i < p.length(); i++) {
+            char ch = p.charAt(i);
+            if (ch < 0x20 || ch > 0x7E) return false;
+        }
+        return true;
+    }
+
     private static boolean add(LinkedHashSet<String> pool, String pw, int limit) {
         if (pool.size() >= limit) return false;
         if (pw == null) return false;

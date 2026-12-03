@@ -1429,7 +1429,13 @@ public class CrackService extends Service {
             io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus ls =
                     io.github.wlmosv_png.wpaforge.audit.DictStore.lastLoadStatus();
             if (ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.MISSING
-                    || ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.IO_ERROR) {
+                    || ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.IO_ERROR
+                    /* 2026-12-05：新增 NOT_UTF8。旧实现漏了这一档 ——
+                     * 编码闸门刚拦下时 load 返回空列表、状态 NOT_UTF8，
+                     * 而这里只认 MISSING/IO_ERROR，于是落到下面
+                     * 「候选为空，跳过」分支，被当成「这本字典跑完了没命中」。
+                     * 与 P0-1 同一类假结论：没跑却报「跑完」。 */
+                    || ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.NOT_UTF8) {
                 log(L.f("字典文件读不出来（%s: %s）—— 本轮未执行任何候选，"
                                 + "不算作「未命中」。请重新选择字典。",
                         "Dictionary file unreadable (%s: %s) - no candidate was executed; "

@@ -353,22 +353,54 @@ public final class SeedDeriver {
                 }
             }
         }
+        /* 词根选取（2026-12-05，P1）。
+         *
+         * 旧实现：先把 names 填满 MANGLE_BASES=3 个槽，再轮到 customs。
+         * 于是 names >= 3 个时，**自由词一条都进不来**（实测 4 名字 +
+         * 1 自由词：MANGLE 全是 zhangwei/lina，woaini520 零条）。
+         * 更糟的是 bases 里前两个名字各吃满 10 条 APPEND，
+         * 第 3、4 个名字拿到 0 条 —— 用户填的 4 个家人名字只用了 2 个。
+         *
+         * 修法与 COMBO 层同一思路：**按词根轮转**，每个词根每轮取 1 条，
+         * 直到 MAX_MANGLE。词根池 = names + customs（都算用户事实，
+         * 不因为它是"自由词"就排后面）。
+         *
+         * 这**不改任何形态规则**：`b + ap` 还是 `b + ap`，只改"谁先被取"。 */
         List<String> bases = new ArrayList<>();
         for (String n : names) {
-            bases.add(n);
-            if (bases.size() >= MANGLE_BASES) break;
+            if (!bases.contains(n)) bases.add(n);
         }
         for (String c : s.customs) {
-            if (bases.size() >= MANGLE_BASES) break;
             String v = SeedModel.t(c);
-            if (!v.isEmpty()) bases.add(v);
+            if (!v.isEmpty() && !bases.contains(v)) bases.add(v);
         }
-        for (String b : bases) {
-            for (String ap : APPEND) {
-                if (mangles.size() >= MAX_MANGLE) break;
-                addMangle(mangles, mseen, b + ap, "追加");
+        if (!bases.isEmpty()) {
+            int mround = 0;
+            boolean progressed = true;
+            while (progressed && mangles.size() < MAX_MANGLE) {
+                progressed = false;
+                for (String b : bases) {
+                    if (mangles.size() >= MAX_MANGLE) break;
+                    if (mround >= APPEND.length) continue;
+                    progressed = true;
+                    /* 词根已带数字尾巴时不追加数字（2026-12-05）。
+                     *
+                     * 自由词常常本身就带数字（woaini520、qwerty123）。
+                     * 旧实现对它照样 `b + ap`，产出 woaini520520、
+                     * woaini5201234、woaini5201314 —— 同一段数字叠两遍，
+                     * 没人会这么设，纯占预算。
+                     *
+                     * 处理：如果 APPEND[mround] 是纯数字且词根已以数字结尾，
+                     * 跳过该组合；标点/字母后缀（"!"、"a"）仍然追加，
+                     * 因为 woaini520! 是真实存在的形态。
+                     *
+                     * 这**不删任何词根**，只是不再生成"数字叠数字"。 */
+                    String ap = APPEND[mround];
+                    if (isAllDigits(ap) && endsWithDigit(b)) continue;
+                    addMangle(mangles, mseen, b + ap, "追加");
+                }
+                mround++;
             }
-            if (mangles.size() >= MAX_MANGLE) break;
         }
         out.addAll(mangles);
 
@@ -477,6 +509,20 @@ public final class SeedDeriver {
         if (out.size() >= MAX_COMBO) return;
         String s = SeedModel.t(v);
         if (s.isEmpty() || tooLongForCombining(s)) return;
+        /* 下限闸门（2026-12-05，P1）。
+         *
+         * WPA passphrase 最短 8 位。旧实现只查上限，于是 COMBO 层会先造出
+         * zw0101(6) / lina802(7) / la0101(6) / wf0101(6) / lq0101(6)
+         * 这类物理上不可能的串，**占掉 MAX_COMBO 的轮转名额**，
+         * 最后在 TargetDictBuilder.add() 才被长度闸门丢掉。
+         *
+         * 后果不是"多几条垃圾"这么轻：轮转按 round 取，被拒的串占了一轮，
+         * 下一轮才轮到别的维度 —— 相当于用废串把真候选往后挤。
+         * 实测 4 名字场景：COMBO available=24、rejected=5，全是太短的。
+         *
+         * 现在在源头就不生成。这**不删任何形态规则**，只是不产出
+         * "长度上不可能成立"的串。 */
+        if (!isPassphraseLength(s)) return;
         if (seen.add(s)) out.add(new Item(s, Tier.COMBO, from));
     }
 
@@ -491,6 +537,17 @@ public final class SeedDeriver {
      * <p>纯数字的天花板按真实形态定：手机号 11、宽带账号 12~13。
      * 注意**只约束组合/追加层**；用户自己填的原值不受限（见 TargetDictBuilder 的闸门）。
      */
+    /**
+     * 长度是否落在 WPA passphrase 允许区间（8–63）。
+     *
+     * <p>字符集由 {@code TargetDictBuilder.add()} 统一把关（它要拦中文 /
+     * 全角 / emoji），但**长度必须在源头就拦** —— 太短的串会占掉
+     * COMBO/MANGLE 的轮转名额，等于用废串把真候选往后挤。
+     */
+    static boolean isPassphraseLength(String s) {
+        return s != null && s.length() >= 8 && s.length() <= 63;
+    }
+
     static boolean tooLongForCombining(String s) {
         boolean digits = true;
         for (int i = 0; i < s.length(); i++) {
@@ -504,6 +561,9 @@ public final class SeedDeriver {
         if (out.size() >= MAX_MANGLE) return;
         String s = SeedModel.t(v);
         if (s.isEmpty() || tooLongForCombining(s)) return;
+        // 与 addCombo 同一道下限闸门（见那里的说明）。MANGLE 层同样会产出
+        // lina1(5) / lina123(7) / lina520(7) 这种不可能成立的串。
+        if (!isPassphraseLength(s)) return;
         if (seen.add(s)) out.add(new Item(s, Tier.MANGLE, from));
     }
 
@@ -512,6 +572,22 @@ public final class SeedDeriver {
      * 旧口令换尾时用它：{@code zhangwei2023 → zhangwei}。
      * 全是数字的输入会返回空串（调用方据此退回"追加"策略）。
      */
+    /** 是否全为 ASCII 数字。 */
+    private static boolean isAllDigits(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
+    /** 末字符是否 ASCII 数字。 */
+    private static boolean endsWithDigit(String s) {
+        return s != null && !s.isEmpty()
+                && s.charAt(s.length() - 1) >= '0' && s.charAt(s.length() - 1) <= '9';
+    }
+
     static String stripTrailingDigits(String s) {
         if (s == null) return "";
         int i = s.length();

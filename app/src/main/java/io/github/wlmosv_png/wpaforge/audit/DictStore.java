@@ -528,12 +528,38 @@ public final class DictStore {
         }
         int limit = max <= 0 ? 200_000 : max;
 
+        /* 编码闸门（2026-12-05，P0）。
+         *
+         * 旧实现里编码探测只存在于 readLines()，而 load() 自己另起一条
+         * BufferedReader 逐行读 —— 完全绕过了探测。实测（GBK 字典 8 条）：
+         *   probeEncoding → utf8=false「不是 UTF-8（续字节非法）」
+         *   readLines     → size=0 + 明确报错
+         *   load          → size=8 status=OK，其中 4 条是 [�屿国...] 这种乱码
+         *
+         * 那 4 条会真的被拿去连 AP —— 既不可能命中，又白花 3.6 秒/条，
+         * 还会进 TriedSet 污染「已试过」。同一份文件两条读路径结论相反，
+         * 是「管理页说这本是坏的，破解页照跑不误」。
+         *
+         * 现在 load() 与 readLines() 用同一个闸门。
+         */
+        EncodingProbe probe = probeEncoding(f);
+        if (!probe.utf8) {
+            lastLoadStatus = LoadStatus.NOT_UTF8;
+            lastLoadNote = probe.note;
+            /* 不在这里打 Log：状态与 note 本身就是上报通道，
+             * 调用方（CrackService / MainActivity）会把它们显示出来。
+             * 也避免桌面单测踩到 android.util.Log 的 stub。 */
+            return out;
+        }
+
         if (detectRule(f)) {
             List<String> lines = readLines(f);
             StringBuilder sb = new StringBuilder();
             for (String l : lines) sb.append(l).append('\n');
             DictRule rule = DictRule.parse(sb.toString());
             if (rule.isValid()) {
+                lastLoadStatus = LoadStatus.OK;
+                lastLoadNote = "";
                 return rule.expand(limit);
             }
         }
@@ -549,6 +575,13 @@ public final class DictStore {
                 String t = line.replace("\uFEFF", "").trim();
                 if (t.isEmpty() || t.startsWith("#")) continue;
                 if (t.length() < 8 || t.length() > 63) continue;  // WPA 合法长度
+                /* 字符集闸门（与 TargetDictBuilder.add 同一口径）。
+                 *
+                 * 即便文件是合法 UTF-8，里面仍可能有中文 / 全角 / emoji ——
+                 * 那是「合法 UTF-8」但**不是合法 WPA passphrase**。
+                 * WPA passphrase 规范是 8–63 个 ASCII 可打印字符（0x20–0x7E）。
+                 */
+                if (!isAsciiPassphrase(t)) continue;
                 seen.add(t);
             }
         } catch (Exception e) {
@@ -581,7 +614,9 @@ public final class DictStore {
         /** 读的过程中出错（返回的是残缺内容） */
         IO_ERROR,
         /** 读成功但没有任何一条通过长度闸门 */
-        EMPTY
+        EMPTY,
+        /** 文件不是合法 UTF-8（或含非 ASCII 字符），已整体拒读 */
+        NOT_UTF8
     }
 
     private static volatile LoadStatus lastLoadStatus = LoadStatus.OK;
@@ -590,6 +625,21 @@ public final class DictStore {
     public static LoadStatus lastLoadStatus() { return lastLoadStatus; }
 
     public static String lastLoadNote() { return lastLoadNote; }
+
+    /**
+     * 是否全部落在 WPA passphrase 允许的字符范围内（0x20–0x7E）。
+     *
+     * <p>与 {@code TargetDictBuilder.add()} 的字符集闸门同一口径 ——
+     * 两处各写一遍会漂移，所以这里显式点名对齐。
+     */
+    static boolean isAsciiPassphrase(String p) {
+        if (p == null || p.isEmpty()) return false;
+        for (int i = 0; i < p.length(); i++) {
+            char c = p.charAt(i);
+            if (c < 0x20 || c > 0x7E) return false;
+        }
+        return true;
+    }
 
     /** 统计行数（普通字典）或估算条数（规则字典） */
     public static long count(File f) {

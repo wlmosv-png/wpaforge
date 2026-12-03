@@ -9856,6 +9856,55 @@ public class MainActivity extends Activity {
                             .show();
                     return;
                 }
+                /* 空结果**不得**替换当前字典（2026-12-05，P0）。
+                 *
+                 * 旧实现无条件 applyDict(rl, ...)：选中一本读不出内容的字典
+                 * （被删、被截断、不是 UTF-8、或全是非法字符）时，
+                 * applyDict 对空列表走 clearDictionary() + DictSnapshotStore.clear()
+                 * —— 用户点一下「选这本字典」，界面报「已清空」，
+                 * 原来那本可用字典连同持久化快照一起没了。
+                 *
+                 * 与 deriveFromTarget / buildGenericDict 同一纪律：
+                 * 拿不到内容就不动现状，并把真实原因说清楚。
+                 */
+                if (rl == null || rl.isEmpty()) {
+                    io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus ls =
+                            io.github.wlmosv_png.wpaforge.audit.DictStore.lastLoadStatus();
+                    String why = io.github.wlmosv_png.wpaforge.audit.DictStore.lastLoadNote();
+                    String detail;
+                    switch (ls) {
+                        case NOT_UTF8:
+                            detail = L.s("这本字典不是合法 UTF-8（或含非 ASCII 字符），"
+                                            + "没有任何一条能用作 WPA 口令。\n\n" + why,
+                                    "This dictionary is not valid UTF-8 (or contains non-ASCII "
+                                            + "characters); no entry can be a WPA passphrase.\n\n" + why);
+                            break;
+                        case IO_ERROR:
+                            detail = L.s("读取中途出错，没拿到完整内容。\n\n" + why,
+                                    "Reading failed midway; the content is incomplete.\n\n" + why);
+                            break;
+                        case MISSING:
+                            detail = L.s("文件已经不在了（可能被删除或改名）。\n\n" + why,
+                                    "The file is gone (deleted or renamed).\n\n" + why);
+                            break;
+                        case EMPTY:
+                        default:
+                            detail = L.s("文件能读，但没有任何一条满足 WPA 口令要求"
+                                            + "（8–63 个 ASCII 可打印字符）。\n\n"
+                                            + "当前字典保持不变。",
+                                    "The file is readable, but no entry meets the WPA passphrase "
+                                            + "rule (8-63 printable ASCII characters).\n\n"
+                                            + "The current dictionary is unchanged.");
+                            break;
+                    }
+                    appendLog(L.f("未加载 %s：%s", "Not loaded %s: %s", e.name, ls));
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(L.s("这本字典没有可用内容", "This dictionary has no usable entries"))
+                            .setMessage(detail)
+                            .setPositiveButton(L.s("知道了", "Got it"), null)
+                            .show();
+                    return;
+                }
                 // 统一走 applyDict：显示 + 工作台快照 + 持久化 一处收口。
                 applyDict(rl, e.name, e.file.getAbsolutePath(), SRC_FILE);
                 if (rl.size() >= DICT_LOAD_LIMIT) {

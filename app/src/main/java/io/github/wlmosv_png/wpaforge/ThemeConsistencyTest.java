@@ -167,6 +167,37 @@ public class ThemeConsistencyTest {
         ok("弹窗按钮走 AmberTheme.action（不再自己拼色）",
                 net.contains("AmberTheme.action(") && !net.contains("Color.WHITE"));
 
+        System.out.println("== T6b WPS 页按钮必须与破解页同源（2026-12-03）==");
+        /* 事故背景：WPS 页曾自己 new Button 并手写一套参数
+         * （20×14dp 内边距、24dp 胶囊圆角），而破解页走 AmberTheme.action
+         * （14×11dp、12dp 圆角）。同一应用出现两种按钮语言。
+         * 这条门禁钉死：WPS 页的按钮工厂必须委托 AmberTheme.action，
+         * 不允许再出现页内自造的按钮样式。 */
+        ok("makeButton 委托 AmberTheme.action（与破解页同源）",
+                maCode.contains("AmberTheme.action(this, dp, label, kind)"));
+        ok("makeButton 不再自写 RADIUS_BTN 胶囊圆角",
+                !maCode.contains("roundBg(color, AmberTheme.RADIUS_BTN)"));
+        ok("btnSecondary 不再二次 setBackground（会覆盖禁用态）",
+                !maCode.contains("roundBgStroked(BTN_2ND_BG, BTN_2ND_EDGE, AmberTheme.RADIUS_BTN, 0.8f)"));
+        // WPS 页内不允许再有 new Button(this) 的自造按钮
+        {
+            int wpsStart = maCode.indexOf("private void buildWpsTab()");
+            int wpsEnd = maCode.indexOf("private void runWpsEnvCheck()");
+            String wpsBody = (wpsStart > 0 && wpsEnd > wpsStart)
+                    ? maCode.substring(wpsStart, wpsEnd) : "";
+            ok("WPS 页内无 new Button(this) 自造按钮",
+                    !wpsBody.contains("new Button(this)"));
+        }
+        // 实验性标识必须在 WPS 页存在
+        {
+            int wpsStart = maCode.indexOf("private void buildWpsTab()");
+            int wpsEnd = maCode.indexOf("private void runWpsEnvCheck()");
+            String wpsBody = (wpsStart > 0 && wpsEnd > wpsStart)
+                    ? maCode.substring(wpsStart, wpsEnd) : "";
+            ok("WPS 页有实验性标识",
+                    wpsBody.contains("实验性") || wpsBody.contains("Experimental"));
+        }
+
         System.out.println("== T7 页面分组（卡片化）==");
         String maFull = read(SRC + "MainActivity.java");
         // 2026-11-06（1.9.44）：审计页重做成五步工作台，卡片容器随之改名：

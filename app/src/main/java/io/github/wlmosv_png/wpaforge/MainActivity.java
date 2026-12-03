@@ -4012,7 +4012,7 @@ public class MainActivity extends Activity {
                      * 而状态卡还停在 `判定=RUNNING | 结论=进行中`，与事实不符。
                      *
                      * 现在把它变成一个**说得清的终态**：讲清为什么，并给出可执行的后路。 */
-                    wpsLog(L.s("[!] 阶段 1 已试完全部 10000 个前 4 位，且**未检测到半接受信号**。",
+                    wpsLog(L.s("[!] 阶段 1 已试完全部 10000 个前 4 位，且未检测到半接受信号。",
                             "[!] phase 1 exhausted all 10000 prefixes; no half-accept signal seen."));
                     wpsLog(L.s("[!] 拆半依赖 AP 的半接受反馈；本 AP 未给出 -> 阶段 2 无前缀可用，无法继续。",
                             "[!] half-split needs an AP half-accept signal; none seen -> phase 2 has no prefix."));
@@ -5273,13 +5273,13 @@ public class MainActivity extends Activity {
             + "   · 拆半：先试前 4 位（1 万次）再试后 3 位（1 千次）。次数仍然很大、耗时很长。\n\n"
             + "4. 每种策略的适用条件与局限\n"
             + "   ⚠ 关键区别（两件独立的事）：\n"
-            + "   · 策略能不能跑 = 这条策略**有没有数据**。厂商算法依赖 OUI/序列号规则，"
+            + "   · 策略能不能跑 = 这条策略有没有数据。厂商算法依赖 OUI/序列号规则，"
             + "我的列表依赖你导入的内容 —— 它们可能一上来就说「无数据」；"
-            + "内置弱 PIN 表与拆半**不依赖任何数据**，所以总能跑。\n"
-            + "   · 目标能不能打 = 目标**是否在配对窗口、是否接受 PIN** —— "
+            + "内置弱 PIN 表与拆半不依赖任何数据，所以总能跑。\n"
+            + "   · 目标能不能打 = 目标是否在配对窗口、是否接受 PIN —— "
             + "这跟用哪条策略无关。\n"
-            + "   所以：厂商算法说「无数据」**不代表**目标不可攻击；"
-            + "拆半跑起来**也不代表**目标就能打。\n\n"
+            + "   所以：厂商算法说「无数据」不代表目标不可攻击；"
+            + "拆半跑起来也不代表目标就能打。\n\n"
             + "5. 扫描到 WPS，不代表一定能验证\n"
             + "   “这个路由器广播了 WPS 信息”和“它现在允许我们从外部试 PIN”是两件事。"
             + "很多路由器默认关闭外部 PIN 输入，或只在按下机身上的 WPS 键后的短窗口内开放。\n\n"
@@ -11690,7 +11690,7 @@ public class MainActivity extends Activity {
                             + "new to run. Just pick another dictionary \u2014 tried ones are skipped."));
         } else if (inconclusive > 0) {
             why.append(L.s("没结论 = 路由器没给出明确答复（信号弱、响应慢、或中途换过信道）。"
-                            + "这些**不算被排除**，下次跑同一本会重新试它们。",
+                            + "这些不算被排除，下次跑同一本会重新试它们。",
                     "No verdict means the router gave no clear answer (weak signal, slow reply, "
                             + "or a channel change). These are NOT ruled out and will be retried."));
         } else {
@@ -12024,14 +12024,14 @@ public class MainActivity extends Activity {
         StringBuilder b = new StringBuilder();
 
         b.append(L.s("① 它在干什么\n"
-                        + "把\"人可能设的密码\"按可能性从高到低，一条一条**真的去连一次**。\n"
+                        + "把\"人可能设的密码\"按可能性从高到低，一条一条真的去连一次。\n"
                         + "连上了，那条就是对的。\n\n",
-                "1) What it does\nRanks likely passwords and **really tries them, one by one**. "
+                "1) What it does\nRanks likely passwords and really tries them, one by one. "
                         + "If the join succeeds, that one is right.\n\n"));
 
         b.append(L.s("② 为什么不翻几十万条大字典\n"
                         + "Android 一次只能连一个网络，每条要 2~4 秒。10 万条按 3 秒算 ≈ 83 小时。\n"
-                        + "所以关键不是\"字典多大\"，而是**最可能的那几十条有没有排在最前面**。\n\n",
+                        + "所以关键不是\"字典多大\"，而是最可能的那几十条有没有排在最前面。\n\n",
                 "2) Why not a 100k-entry list\nAndroid can only be on one network at a time, "
                         + "2\u20134s per try. 100k entries \u2248 83 hours.\n"
                         + "So it is not about list size \u2014 it is about putting the most likely "
@@ -12039,16 +12039,16 @@ public class MainActivity extends Activity {
 
         b.append(L.s("③ 候选从哪来（三层）\n"
                         + "· 你填的线索（最准）：手机号 / 生日 / 姓名拼音 / 门牌\n"
-                        + "  —— 这些**不在任何字典里**，只有你知道\n"
+                        + "  —— 这些不在任何字典里，只有你知道\n"
                         + "· 中文高频：5201314、woaini520、zhangwei123\n"
                         + "· 通用短表：12345678、88888888、admin123 —— 跨设备命中率最高\n\n"
                         + "为什么一个手机号只出 3 种形态？\n"
-                        + "人对密码的改动**极小**：一个手机号通常只会写成 全号 / 后 8 位 / 前面加个 1。"
+                        + "人对密码的改动极小：一个手机号通常只会写成 全号 / 后 8 位 / 前面加个 1。"
                         + "主流工具（CUPP、hashcat 规则集）也只做这几种。\n"
-                        + "把它来回变形——截中间几位、补个零、尾号重复——只会造出**没人用过的串**，"
+                        + "把它来回变形——截中间几位、补个零、尾号重复——只会造出没人用过的串，"
                         + "白占一次尝试。\n"
-                        + "所以派生的准则是：**值少但准**（每个线索最多 3 条），靠"
-                        + "**维度之间互拼**扩展（zhangwei + 门牌 → zhangwei802），"
+                        + "所以派生的准则是：值少但准（每个线索最多 3 条），靠"
+                        + "维度之间互拼扩展（zhangwei + 门牌 → zhangwei802），"
                         + "而不是对单个值反复变形。\n\n",
                 "3) Where candidates come from\n"
                         + "\u00b7 Your hints (most accurate): phone / birthday / pinyin / house no.\n"
@@ -12056,37 +12056,37 @@ public class MainActivity extends Activity {
                         + "\u00b7 Chinese high-frequency: 5201314, woaini520, zhangwei123\n"
                         + "\u00b7 Common short list: 12345678, 88888888, admin123\n\n"
                         + "Why only 3 forms per phone number?\n"
-                        + "People modify passwords **very little**. A phone number is usually "
+                        + "People modify passwords very little. A phone number is usually "
                         + "typed as-is, its last 8 digits, or with a leading 1. Established tools "
                         + "do the same.\n"
                         + "Reshaping it (slicing the middle, padding zeros, repeating the tail) "
-                        + "only produces strings **nobody ever used**.\n"
-                        + "So the rule is: **few but right**, expanded by **combining facts** "
+                        + "only produces strings nobody ever used.\n"
+                        + "So the rule is: few but right, expanded by combining facts "
                         + "(name + house no.), not by mangling one value.\n\n"));
 
         b.append(L.s("④ 判断依据（本项目最讲究的地方）\n"
                         + "\"看起来连上了\" ≠ \"这条密码对\"。回连旧网、缓存凭据、旧配置，"
                         + "都能让状态显示 COMPLETED。\n"
-                        + "所以只认一种证据：**SSID 逐字相等 + supplicant COMPLETED + 拿到有效 IP**，"
-                        + "三条必须**来自同一行状态**。\n"
+                        + "所以只认一种证据：SSID 逐字相等 + supplicant COMPLETED + 拿到有效 IP，"
+                        + "三条必须来自同一行状态。\n"
                         + "宁可报\"不确定\"，也不报\"成功\"。\n\n",
                 "4) How success is decided (the strict part)\n"
                         + "\"It looks connected\" \u2260 \"this password is right\". Reconnecting to "
                         + "an old network, cached credentials or stale config can all show COMPLETED.\n"
-                        + "So only one piece of evidence counts: **SSID exact match + supplicant "
-                        + "COMPLETED + a valid IP**, all three **from the same status line**.\n"
+                        + "So only one piece of evidence counts: SSID exact match + supplicant "
+                        + "COMPLETED + a valid IP, all three from the same status line.\n"
                         + "It would rather say \"unknown\" than claim a false success.\n\n"));
 
         StringBuilder miss = new StringBuilder();
         miss.append(L.s("⑤ 没中是怎么回事\n"
-                        + "· 没中是**常态**，不是故障\n"
-                        + "· 三种没中要分开：这本里确实没有 / 有 N 条没结论（**不算排除**）/ 没跑完\n"
-                        + "· 试过的会被记住（**按网络分开**），换字典不会重复跑\n",
+                        + "· 没中是常态，不是故障\n"
+                        + "· 三种没中要分开：这本里确实没有 / 有 N 条没结论（不算排除）/ 没跑完\n"
+                        + "· 试过的会被记住（按网络分开），换字典不会重复跑\n",
                 "5) What \"no match\" means\n"
-                        + "\u00b7 No match is the **normal** outcome, not a failure\n"
+                        + "\u00b7 No match is the normal outcome, not a failure\n"
                         + "\u00b7 Three kinds: truly not in this list / N inconclusive "
-                        + "(**not ruled out**) / not finished\n"
-                        + "\u00b7 Tried candidates are remembered **per network**, so switching "
+                        + "(not ruled out) / not finished\n"
+                        + "\u00b7 Tried candidates are remembered per network, so switching "
                         + "lists does not re-run them\n"));
         String rec = localTrackRecord();
         if (!rec.isEmpty()) miss.append(L.s("\n本机记录：", "\nOn this device: ")).append(rec);
@@ -12098,18 +12098,18 @@ public class MainActivity extends Activity {
         b.append(miss).append("\n\n");
 
         b.append(L.s("⑥ 现实里会让它失效的三件事\n"
-                        + "· 目标开了 **WPA3 / PMF**：靠\"猜密码去连\"打不动，会一直失败\n"
-                        + "· 密码**不在候选集合**里：跑完也没中 → 补线索，或换更大的字典\n"
-                        + "· **信号弱 / 距离远**：会出现大量\"没结论\"——不是密码错，是没拿到证据\n\n",
+                        + "· 目标开了 WPA3 / PMF：靠\"猜密码去连\"打不动，会一直失败\n"
+                        + "· 密码不在候选集合里：跑完也没中 → 补线索，或换更大的字典\n"
+                        + "· 信号弱 / 距离远：会出现大量\"没结论\"——不是密码错，是没拿到证据\n\n",
                 "6) Three real-world blockers\n"
-                        + "\u00b7 Target uses **WPA3 / PMF**: guessing by connecting will just fail\n"
-                        + "\u00b7 The password is **not in the candidate set**: add hints or use "
+                        + "\u00b7 Target uses WPA3 / PMF: guessing by connecting will just fail\n"
+                        + "\u00b7 The password is not in the candidate set: add hints or use "
                         + "a bigger list\n"
-                        + "\u00b7 **Weak signal / far away**: lots of \"inconclusive\" results \u2014 "
+                        + "\u00b7 Weak signal / far away: lots of \"inconclusive\" results \u2014 "
                         + "not a wrong password, just no evidence\n\n"));
 
-        b.append(L.s("⑦ 边界\n只用于**你自己拥有或已获授权**的网络。对别人的网就是违法。",
-                "7) Scope\nFor networks **you own or are explicitly authorised to test** only."));
+        b.append(L.s("⑦ 边界\n只用于你自己拥有或已获授权的网络。对别人的网就是违法。",
+                "7) Scope\nFor networks you own or are explicitly authorised to test only."));
 
         io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
@@ -15642,12 +15642,12 @@ public class MainActivity extends Activity {
         io.github.wlmosv_png.wpaforge.ui.NetDialog d = new io.github.wlmosv_png.wpaforge.ui.NetDialog(
                 this, L.s("清理明文备份", "Purge plaintext backups"),
                 L.s("这两个文件是「明文口令 → 密文」迁移之前留下的整份拷贝，"
-                                + "里面**含明文口令**（应用私有目录 0600，别的应用读不到）。\n\n"
+                                + "里面含明文口令（应用私有目录 0600，别的应用读不到）。\n\n"
                                 + "保留它们的唯一理由是回滚：万一当初的迁移把文件写坏，还能拿它顶回去。"
                                 + "当前的历史与队列已经是「脱敏标签 + Keystore 密文」，功能不受影响。\n\n"
                                 + "删除后不再有回滚依据。注意：删除不等于在闪存层面被彻底抹除 —— "
                                 + "这只是摘掉目录项，物理介质是否残留由主控决定，应用无法保证。",
-                        "These two files are the pre-migration copies and contain **plaintext** "
+                        "These two files are the pre-migration copies and contain plaintext "
                                 + "passphrases (app-private dir, mode 0600).\n\n"
                                 + "They are kept only as a rollback path in case that migration "
                                 + "corrupted a file; the live files are tag + Keystore-sealed now.\n\n"

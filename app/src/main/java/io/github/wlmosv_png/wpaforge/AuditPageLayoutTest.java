@@ -457,6 +457,11 @@ public class AuditPageLayoutTest {
         System.out.println("== M. 文案不许出现 Markdown 星号 / addView 不许传 null ==");
         eq("审计页字符串字面量里没有 Markdown 星号",
                 countStarsInsideStrings(auditSection), 0);
+        // 2026-12-05：原来只查审计页区间，Crack 页帮助弹窗漏网 ——
+        // 真机上确实露出了「**really tries them, one by one**」。
+        // TextView 不渲染 Markdown，星号原样显示。现在全文件查。
+        eq("MainActivity 全文（含帮助弹窗）字符串字面量里没有 Markdown 星号",
+                countStarsInsideStrings(ma), 0);
         int badAdd = 0;
         int from = 0;
         while ((from = ma.indexOf("addView(", from)) >= 0) {

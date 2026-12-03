@@ -268,7 +268,9 @@ public class PlaintextHygieneTest {
                 !read("App.java").contains("purgeIn("));
         ok("清理只在用户点击时发生",
                 ma2.contains("plainBakBtn.setOnClickListener(v -> confirmPurgePlaintextBackups())"));
-        ok("确认文案如实说明「含明文口令」", ma2.contains("里面**含明文口令**"));
+        // 2026-12-05：正文里的 Markdown 星号已全部清掉（TextView 不渲染，
+        // 真机上会原样露出 **）。断言改成查纯文本，不再依赖星号。
+        ok("确认文案如实说明「含明文口令」", ma2.contains("里面含明文口令"));
         ok("确认文案**不承诺**彻底清除（说明闪存层面无法保证）",
                 ma2.contains("删除不等于在闪存层面被彻底抹除"));
         ok("删除按钮用危险样式，默认动作是「保留」",

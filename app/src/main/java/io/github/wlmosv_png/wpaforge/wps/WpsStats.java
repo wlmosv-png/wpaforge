@@ -271,6 +271,51 @@ public final class WpsStats {
      *   <li>其余沿用 {@link #classify(String)}。</li>
      * </ul>
      */
+    /**
+     * 已计过的事件键（2026-12-03 幂等修复）。
+     *
+     * <p>为什么需要：{@code add()} 是纯累加，调用方只要重复回调一次，
+     * 「已确认」「失败」等计数就会多一份。全链路仿真与真机都可能触发
+     * （Activity 重建后重放、批量回调重复、日志重读）。
+     *
+     * <p>键的构成：{@code taskId + "|" + attemptKey}。
+     * attemptKey 由调用方给出（通常是「候选序号」或「PIN+轮次」）；
+     * 拿不到时退化为 {@code status+elapsed}，至少能挡住完全相同的重复。
+     */
+    private final java.util.Set<String> seenKeys =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /**
+     * 幂等记账（推荐入口）。
+     *
+     * @param taskId     任务唯一标识（为空则退化为「无任务」桶）
+     * @param attemptKey 本次尝试的唯一键（如 "12" 或 "12|r2"）
+     * @return true = 本次真的计入；false = 重复事件被丢弃
+     */
+    public synchronized boolean addOnce(String taskId, String attemptKey,
+                                        String status, String hitVerdict, long elapsedMs) {
+        String tk = taskId == null ? "" : taskId;
+        String ak = (attemptKey == null || attemptKey.isEmpty())
+                ? ((status == null ? "" : status) + "#" + elapsedMs)
+                : attemptKey;
+        String key = tk + "|" + ak;
+        if (!seenKeys.add(key)) {
+            return false;   // 重复事件，直接丢弃，不改任何计数
+        }
+        add(status, hitVerdict, elapsedMs);
+        return true;
+    }
+
+    /** 已去重事件数（诊断用）。 */
+    public int dedupCount() {
+        return seenKeys.size();
+    }
+
+    /** 清空去重集合（新任务开始时可调；通常不必，键里带 taskId 已隔离）。 */
+    public synchronized void resetDedup() {
+        seenKeys.clear();
+    }
+
     public synchronized void add(String status, String hitVerdict, long elapsedMs) {
         String s = status == null ? "" : status.trim();
         if (ST_SKIPPED_INVALID.equals(s)) {

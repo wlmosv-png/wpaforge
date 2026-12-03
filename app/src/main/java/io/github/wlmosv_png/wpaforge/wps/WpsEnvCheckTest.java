@@ -45,7 +45,14 @@ public final class WpsEnvCheckTest {
                     true, SOCK, true, "已连接", "11", 30);
             ok("ok = true", r.ok);
             ok("failedKey 为空", r.failedKey.isEmpty(), r.failedKey);
-            ok("title 提到可用", r.title.contains("可用") || r.title.contains("available"),
+            /* 2026-12-03 可信边界整改：标题不再写「WPS 可用」——
+             * 那会让用户以为目标 AP 能打、PIN 一定成功。
+             * 现在只声称「本机控制环境可访问」。 */
+            ok("title 声明的是「控制环境可访问」而非「WPS 可用」",
+                    r.title.contains("控制环境") || r.title.contains("control channel"),
+                    r.title);
+            ok("title 不含「WPS 可用」",
+                    !r.title.contains("WPS 可用") && !r.title.contains("WPS available"),
                     r.title);
         }
 

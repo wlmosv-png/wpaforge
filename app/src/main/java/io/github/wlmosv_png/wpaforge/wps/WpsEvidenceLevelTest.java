@@ -70,8 +70,12 @@ public final class WpsEvidenceLevelTest {
 
         info("③ 证据齐全 → 可达「已确认」");
         String lvl = WpsHitJudge.level(cIp);
-        ok("带 IP 且证据齐全 → 已确认",
-                WpsHitJudge.L_CONFIRMED.equals(lvl), lvl);
+        /* 2026-12-03 可信边界整改：L_CONFIRMED 在当前架构下不可达
+         * （App 无 root，读不到配置与 supplicant 日志）。
+         * 证据齐全时最高只能到「App 复核自洽」。 */
+        ok("带 IP 且证据齐全 → App 复核自洽（非已确认）",
+                WpsHitJudge.L_APP_CONSISTENT.equals(lvl), lvl);
+        ok("不是 L_CONFIRMED", !WpsHitJudge.L_CONFIRMED.equals(lvl), lvl);
 
         info("④ 无 IP → 多缺「连接正常」→ 待验证");
         WpsHitJudge.In noIp = confirmed("");

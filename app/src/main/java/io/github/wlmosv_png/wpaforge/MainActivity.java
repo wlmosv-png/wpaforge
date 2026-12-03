@@ -1436,11 +1436,31 @@ public class MainActivity extends Activity {
     }
 
     /** 计入一条结果并把统计落盘（2026-12-03：带判词，SUCCESS 无证据不算命中）。 */
-    private void wpsStatsAdd(String status, String hitVerdict, long elapsedMs) {
+    /**
+     * 计入一条结果并把统计落盘（2026-12-03：幂等 + 失败可观察）。
+     *
+     * <p>为什么要幂等：{@code WpsStats.add} 是纯累加，Activity 重建重放、
+     * 批量回调重复、日志重读都会让「已确认」多计一份。
+     * 现在用 {@code taskId + 候选序号} 做键，重复事件直接丢弃。
+     *
+     * <p>为什么要可观察：以前 catch 后完全静默，落盘失败用户永远不知道。
+     * 现在至少写一行日志。
+     */
+    private void wpsStatsAdd(String status, String hitVerdict, long elapsedMs,
+                             String candidatePin) {
         try {
-            wpsStats.add(status, hitVerdict, elapsedMs);
-            new io.github.wlmosv_png.wpaforge.wps.WpsStatsStore(wpsStatsFile()).save(wpsStats);
-        } catch (Throwable ignored) {
+            /* 键用 PIN 而不是序号：PIN 在 Activity 重建后仍然稳定，
+             * 序号会随分批变化。同一条 PIN 在同一任务里只应计一次。 */
+            String key = (candidatePin == null ? "" : candidatePin) + "|" + status;
+            boolean counted = wpsStats.addOnce(wpsTaskId, key, status, hitVerdict, elapsedMs);
+            if (!counted) return;   // 重复事件，不重复落盘
+            try {
+                new io.github.wlmosv_png.wpaforge.wps.WpsStatsStore(wpsStatsFile()).save(wpsStats);
+            } catch (Throwable t) {
+                wpsLog(L.s("[统计] 落盘失败：" + t, "[stats] persist failed: " + t));
+            }
+        } catch (Throwable t) {
+            wpsLog(L.s("[统计] 记账失败：" + t, "[stats] record failed: " + t));
         }
     }
     private TextView wpsHistoryBtn;
@@ -4297,7 +4317,7 @@ public class MainActivity extends Activity {
                                 io.github.wlmosv_png.wpaforge.wps.WpsEngine.observe(wpsSession,
                                         new io.github.wlmosv_png.wpaforge.wps.WpsEngine.Attempt(r));
                                 // 统计：每次结果实时累计并原子落盘（跨进程可恢复）
-                                wpsStatsAdd(r.status, r.hitVerdict, r.elapsedMs);
+                                wpsStatsAdd(r.status, r.hitVerdict, r.elapsedMs, r.pin);
                                 // 退避（2026-11-15）：被拒 / 超时 → 记一笔，够了就安排暂停。
                                 // 记在**结果**上而不是「发出去的次数」上 ——
                                 // 发出去但没回来（SKIPPED_INVALID）不算 AP 拒我们。
@@ -4319,8 +4339,18 @@ public class MainActivity extends Activity {
                                 if (r.isSuccess()) {
                                     wpsEvidenceMgr.record(wpsTaskId, r.hitVerdict,
                                             r.hitFacts, r.hitWhy);
-                                    wpsLog(L.s("★★★ 已命中（协议确认 + 目标归属成立）：PIN=" + r.pin,
-                                            "★★★ HIT (confirmed): " + r.pin));
+                                    /* 2026-12-03 可信边界整改：
+                                     * 不再写「已命中（协议确认）」——那是把 helper
+                                     * 的自述当成了客观确认。App 无法独立验证任何一项
+                                     * 证据（无 root，读不到配置与 supplicant 日志）。
+                                     * 现在如实说「helper 报命中，App 复核自洽」，
+                                     * 并提示用户自行验证。 */
+                                    wpsLog(L.s("★★ helper 报命中（App 复核自洽，非独立验证）：PIN=" + r.pin,
+                                            "★★ helper reports HIT (app-consistent, not independently verified): " + r.pin));
+                                    wpsLog(L.s("      建议：用这条 PIN 亲自连一次目标网络确认；"
+                                                    + "App 无法独立证明它在目标 AP 上成立。",
+                                            "      Suggest: try connecting with this PIN yourself; "
+                                                    + "the app cannot independently prove it works on the target AP."));
                                     wpsLog("      " + r.hitWhy + "   facts=" + r.hitFacts);
                                 } else if (r.isUnverified()) {
                                     wpsEvidenceMgr.record(wpsTaskId, r.hitVerdict,

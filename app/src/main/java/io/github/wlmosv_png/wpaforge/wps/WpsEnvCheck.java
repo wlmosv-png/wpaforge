@@ -134,14 +134,36 @@ public final class WpsEnvCheck {
                                     + "Probe detail: " + (diag == null ? "none" : diag)),
                     K_NO_REPLY);
         }
+        /* 2026-12-03 可信边界整改：文案不再写「WPS 可用」。
+         *
+         * 「可用」这个词会让用户以为「这个 AP 能打」「PIN 一定能验」。
+         * 实际这里只验了三件事：root 可用、supplicant 控制口存在、
+         * STATUS 有回复 —— 仅此而已。目标 AP 是否支持 WPS、PIN 能否
+         * 被接受，本检查一无所知。 */
         return new Result(true,
-                L.s("WPS 可用（Android " + androidRelease + " · API " + sdkInt + "）",
-                        "WPS available (Android " + androidRelease + " · API " + sdkInt + ")"),
+                L.s("本机 WPS 控制环境可访问（Android " + androidRelease + " · API " + sdkInt + "）",
+                        "Local WPS control channel reachable (Android " + androidRelease
+                                + " · API " + sdkInt + ")"),
                 L.s("已连上 supplicant 控制口：\n" + socketPath + "\n\n"
-                                + "说明：WPS 走 supplicant 控制口，与「破解」所需的\n"
+                                + "本检查只确认三件事：\n"
+                                + "  · root 可用\n"
+                                + "  · supplicant 控制口存在\n"
+                                + "  · STATUS 有回复\n\n"
+                                + "**这不代表**目标 AP 支持 WPS，\n"
+                                + "**也不代表** PIN 验证一定成功。\n"
+                                + "目标 AP 的能力需要另外探测（扫描阶段的 km=WPS 判据）。\n\n"
+                                + "另：WPS 走 supplicant 控制口，与「破解」所需的\n"
                                 + "`cmd wifi connect-network` 不是同一套机制 ——\n"
                                 + "所以它不要求 Android 11。",
                         "Connected to the supplicant control socket:\n" + socketPath + "\n\n"
+                                + "This check confirms only three things:\n"
+                                + "  · root is available\n"
+                                + "  · the supplicant control socket exists\n"
+                                + "  · STATUS returns a reply\n\n"
+                                + "It does **NOT** mean the target AP supports WPS,\n"
+                                + "nor that PIN verification will succeed.\n"
+                                + "Target AP capability must be probed separately "
+                                + "(km=WPS during scan).\n\n"
                                 + "Note: WPS talks to the supplicant control socket, which is\n"
                                 + "a different mechanism from the `cmd wifi connect-network`\n"
                                 + "used by the crack path — so it does not require Android 11."),

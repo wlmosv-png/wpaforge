@@ -572,8 +572,13 @@ public final class WpsFalseHitRegressionTest {
             WpsHitJudge.In both = cloneIn(base);
             both.sawWpsTerminalSuccess = true;
             both.credentialMatchesPin = true;
-            ok("两条都成立 → 已确认",
-                    WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(both)),
+            /* 2026-12-03 可信边界整改：L_CONFIRMED 不可达。
+             * 两条硬证据都成立时，最高到「App 复核自洽」。 */
+            ok("两条都成立 → App 复核自洽（非已确认）",
+                    WpsHitJudge.L_APP_CONSISTENT.equals(WpsHitJudge.level(both)),
+                    WpsHitJudge.level(both));
+            ok("两条都成立也不到 L_CONFIRMED",
+                    !WpsHitJudge.L_CONFIRMED.equals(WpsHitJudge.level(both)),
                     WpsHitJudge.level(both));
 
             // 旁路 1：会话在别处

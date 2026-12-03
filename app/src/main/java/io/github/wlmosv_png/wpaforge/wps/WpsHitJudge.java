@@ -476,7 +476,43 @@ public final class WpsHitJudge {
 
     // ---------------- 可信等级（供命中详情页三级展示） ----------------
 
-    /** 已确认：必要证据完整，能够证明结果。 */
+    /* ══════════════════════════════════════════════════════════════════
+     * 可信等级（2026-12-03 可信边界整改）
+     *
+     * <h3>为什么要拆成五级</h3>
+     * 旧实现只有「已确认 / 待验证 / 未确认」三档，而「已确认」在真机上
+     * 其实**无法被证明**：App 进程没有 root，读不到 WifiConfigStore，
+     * 也读不到 supplicant 日志。所谓「协议终局」与「凭据匹配」，
+     * 两项证据**全部由 root helper 采集并回传**。
+     *
+     * 也就是说：App 侧做的一切只是「检查 helper 自述是否自洽」，
+     * 不是「独立验证」。把这种结果叫「已确认」，是把 helper 的自报
+     * 包装成了客观事实。
+     *
+     * <h3>五级的含义</h3>
+     * <ol>
+     *   <li>{@link #L_HELPER_REPORTED} —— helper 说成功，App 没做任何校验；</li>
+     *   <li>{@link #L_APP_CONSISTENT} —— helper 说成功，且 App 复核自洽
+     *       （归属/会话/复核/凭据/终局五项都对得上）。
+     *       <b>仍然只是「helper 自述自洽」，不是独立证据。</b></li>
+     *   <li>{@link #L_CREDENTIAL_MATCHED} —— 系统配置里读到的口令等于本次 PIN。
+     *       但该读取也由 helper 完成，且只能按 SSID 匹配，
+     *       无法归属到具体 BSSID。</li>
+     *   <li>{@link #L_PROTOCOL_OBSERVED} —— 日志里出现 WPS-SUCCESS / M8。
+     *       同样由 helper 读日志得到，且日志无 PIN 字段，无法绑定到本次候选。</li>
+     *   <li>{@link #L_CONFIRMED} —— 真正独立确认。
+     *       <b>当前架构下不可达</b>（App 无独立证据源）。</li>
+     * </ol>
+     *
+     * <p>保留 {@code L_CONFIRMED} 这个常量是为了将来接入独立证据源
+     * （例如 App 自身拿到 root 直接读配置 + 读日志）时能直接启用；
+     * 但现在 {@link #level} 永远不会返回它。
+     */
+    public static final String L_HELPER_REPORTED = "helper 自报";
+    public static final String L_APP_CONSISTENT = "App 复核自洽";
+    public static final String L_CREDENTIAL_MATCHED = "凭据匹配";
+    public static final String L_PROTOCOL_OBSERVED = "协议事件已观察";
+    /** 真正独立确认 —— 当前架构不可达，见类注释。 */
     public static final String L_CONFIRMED = "已确认";
     /** 待验证：观察到了相关事件，但还不能证明完整结果。 */
     public static final String L_PENDING = "待验证";
@@ -506,19 +542,57 @@ public final class WpsHitJudge {
      * <p>历史旧记录（无本会话证据）不得自动升级成「已确认」 —— 由
      * {@link #legacyLevel()} 单独处理。
      */
+    /**
+     * 可信等级（2026-12-03 可信边界整改）。
+     *
+     * <h3>核心原则</h3>
+     * **App 无法独立证明「某个 PIN 在指定 BSSID 上成功」** ——
+     * 因为 App 进程没有 root，读不到 WifiConfigStore 与 supplicant 日志，
+     * 所有「凭据证据」「协议终局证据」都只能由 root helper 采集并回传。
+     *
+     * <p>因此本方法**最高只返回 {@link #L_APP_CONSISTENT}**，
+     * 表示「helper 自述成功，且 App 复核未发现自相矛盾」。
+     * 这不是独立验证，是「在 helper 可信前提下的自洽性检查」。
+     *
+     * <p>{@link #L_CONFIRMED} 在当前架构下**不可达**，保留常量供将来
+     * 接入独立证据源时启用。
+     *
+     * <h3>分级依据</h3>
+     * <ul>
+     *   <li>judge 判 CONFIRMED 且两项硬证据齐全 → {@link #L_APP_CONSISTENT}；</li>
+     *   <li>judge 判 CONFIRMED 但缺协议终局 → {@link #L_CREDENTIAL_MATCHED}
+     *       （只有凭据匹配这一项）；</li>
+     *   <li>judge 判 CONFIRMED 但缺凭据 → {@link #L_PROTOCOL_OBSERVED}；</li>
+     *   <li>两项都缺 → {@link #L_HELPER_REPORTED}（只有 helper 自报）；</li>
+     *   <li>judge 判 UNVERIFIED → 待验证；</li>
+     *   <li>其余 → 未确认。</li>
+     * </ul>
+     */
     public static String level(In in) {
         String v = judge(in);
-        if (C_CONFIRMED.equals(v)) {
-            // 协议终局（M8/WPS-SUCCESS）与凭据存在性，是"已确认"的硬门槛。
-            // 若本观测拿不到 → 只能「待验证」，不得硬报已确认。
-            java.util.List<String> missing = missingEvidence(in, true);
-            if (missing.contains(MISS_WPS_SUCCESS) || missing.contains(MISS_CREDENTIAL)) {
-                return L_PENDING;
-            }
-            return L_CONFIRMED;
+        if (!C_CONFIRMED.equals(v)) {
+            if (C_UNVERIFIED.equals(v)) return L_PENDING;
+            return L_UNCONFIRMED;
         }
-        if (C_UNVERIFIED.equals(v)) return L_PENDING;
-        return L_UNCONFIRMED;
+        /* judge 判 CONFIRMED：说明 helper 自述的所有字段彼此自洽。
+         * 但 App 无法独立验证其中任何一项，所以最高只能到「App 复核自洽」。 */
+        boolean hasTerm = in != null && in.sawWpsTerminalSuccess;
+        boolean hasCred = in != null && in.credentialMatchesPin;
+        if (hasTerm && hasCred) return L_APP_CONSISTENT;
+        if (hasCred) return L_CREDENTIAL_MATCHED;
+        if (hasTerm) return L_PROTOCOL_OBSERVED;
+        return L_HELPER_REPORTED;
+    }
+
+    /**
+     * 该等级是否代表「真实命中」。
+     *
+     * <p>当前架构下**恒为 false** —— 因为 {@link #L_CONFIRMED} 不可达。
+     * 所有调用方（UI / 台账 / 统计）都应当据此判断，
+     * 而不是自己判断 {@code V_HIT}。
+     */
+    public static boolean isTrulyConfirmed(String level) {
+        return L_CONFIRMED.equals(level);
     }
 
     /** 旧版 HIT 记录（无本会话观测）：只能「待验证」，不得自动升级成已确认。 */
@@ -587,8 +661,30 @@ public final class WpsHitJudge {
     /** 可信等级 → 中文文案（含说明）。 */
     public static String levelText(String level, boolean zh) {
         if (L_CONFIRMED.equals(level)) {
-            return zh ? "已确认（必要证据完整，能证明结果）"
-                      : "confirmed (necessary evidence complete)";
+            return zh ? "已确认（独立证据完整，能证明结果）"
+                      : "confirmed (independent evidence complete)";
+        }
+        if (L_APP_CONSISTENT.equals(level)) {
+            return zh ? "App 复核自洽（helper 自述成功且无矛盾；"
+                            + "但证据均由 helper 提供，非独立验证）"
+                      : "app-consistent (helper claims success, no contradiction; "
+                            + "all evidence from helper, not independently verified)";
+        }
+        if (L_CREDENTIAL_MATCHED.equals(level)) {
+            return zh ? "凭据匹配（系统配置里的口令等于本次 PIN；"
+                            + "但由 helper 读取，且只能按 SSID 匹配）"
+                      : "credential matched (saved PSK equals this PIN; "
+                            + "read by helper, SSID-only match)";
+        }
+        if (L_PROTOCOL_OBSERVED.equals(level)) {
+            return zh ? "协议事件已观察（日志有 WPS-SUCCESS/M8；"
+                            + "但日志无 PIN 字段，无法绑定到本次候选）"
+                      : "protocol observed (WPS-SUCCESS/M8 in log; "
+                            + "log has no PIN field, cannot bind to this candidate)";
+        }
+        if (L_HELPER_REPORTED.equals(level)) {
+            return zh ? "helper 自报（仅 helper 声称成功，App 无任何独立佐证）"
+                      : "helper-reported (only helper claims success)";
         }
         if (L_PENDING.equals(level)) {
             return zh ? "待验证（观察到相关事件，但还不能证明完整结果）"

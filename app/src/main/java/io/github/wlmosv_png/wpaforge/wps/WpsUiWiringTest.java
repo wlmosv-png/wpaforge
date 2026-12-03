@@ -140,7 +140,15 @@ public final class WpsUiWiringTest {
         ok("批量调用带目标 SSID",
                 ma.contains("this, wpsTargetMgr.selected().bssid, wpsTargetSsidForMatch(), pins,"),
                 "未接线");
-        ok("命中日志走证据文案", ma.contains("已命中（协议确认 + 目标归属成立）"), "无");
+        /* 2026-12-03 可信边界整改：日志不再写「已命中（协议确认）」——
+         * 那是把 helper 自述当成客观确认。现在写「helper 报命中，
+         * App 复核自洽，非独立验证」。 */
+        ok("命中日志声明「非独立验证」",
+                ma.contains("helper 报命中") && ma.contains("非独立验证"), "无");
+        ok("命中日志不再宣称「协议确认」",
+                !ma.contains("已命中（协议确认 + 目标归属成立）"), "旧文案仍在");
+        ok("命中日志建议用户自行验证",
+                ma.contains("亲自连一次"), "无");
         ok("疑似命中在日志里说明不判命中",
                 ma.contains("疑似命中（证据不足，已记录、不判命中）"), "无");
 

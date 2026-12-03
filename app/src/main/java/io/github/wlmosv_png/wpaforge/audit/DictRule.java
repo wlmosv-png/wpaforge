@@ -170,7 +170,19 @@ public final class DictRule {
                     int made = 0;
                     for (long i = s; i <= e && out.size() < limit && made < perCombo;
                          i += Math.max(1, step), made++) {
-                        out.add(new Candidate(p + pad(i, width) + x, Candidate.Origin.DIGITS));
+                        String cand = p + pad(i, width) + x;
+                        /* 长度闸门（2026-12-05，验收发现 P0）。
+                         *
+                         * 旧实现无条件 out.add —— 规则展开完全不看长度。
+                         * 实测设备上的「94 规则-本地号段模板」前缀为空、
+                         * 起始 0000 / 末尾 9999，展开出 0000…9999（4 位），
+                         * 全部短于 WPA 最短 8 位，物理上不可能是口令。
+                         * 用户选这本字典跑，会白花 4 位×N 次尝试。
+                         *
+                         * 这是「不可能成立的字符串」，与派生层的
+                         * isPassphraseLength 同一口径。不增删任何规则。 */
+                        if (!isPassphraseLength(cand)) continue;
+                        out.add(new Candidate(cand, Candidate.Origin.DIGITS));
                     }
                 }
             }
@@ -179,6 +191,11 @@ public final class DictRule {
             expandAlpha(out, pfx, sfx, perCombo, limit);
         }
         return out;
+    }
+
+    /** WPA passphrase 长度区间（8–63）。与 TargetDictBuilder.add 同一口径。 */
+    static boolean isPassphraseLength(String s) {
+        return s != null && s.length() >= 8 && s.length() <= 63;
     }
 
     private static String pad(long v, int width) {

@@ -45,10 +45,20 @@ public class RuleTest {
         ok("拼接正确 = home000188", c3.get(0).password.equals("home000188"), c3.get(0).password);
 
         System.out.println("== 步长 ==");
-        DictRule r4 = DictRule.parse("起始:1000\n末尾:1010\n步长:5");
+        /* 2026-12-05 验收发现：expand() 此前没有长度闸门。
+         * 原来的用例用 起始:1000 / 末尾:1010，展开是 1000/1005/1010 —— 4 位，
+         * 短于 WPA 最短 8 位，物理上不可能是口令。加了闸门后这里应为 0 条。
+         *
+         * 用例改用 8 位区间来测「步长」本身，并保留一条断言钉死
+         * 「4 位区间不得产出」。 */
+        DictRule r4short = DictRule.parse("起始:1000\n末尾:1010\n步长:5");
+        ok("4 位区间不产出任何候选（短于 WPA 最短 8 位）",
+                r4short.expand(100).isEmpty(), "" + r4short.expand(100).size());
+
+        DictRule r4 = DictRule.parse("起始:10000000\n末尾:10000010\n步长:5");
         List<Candidate> c4 = r4.expand(100);
         ok("步长5 生成 3 条", c4.size() == 3, "" + c4.size());
-        ok("第二条 = 1005", c4.get(1).password.equals("1005"), c4.get(1).password);
+        ok("第二条 = 10000005", c4.get(1).password.equals("10000005"), c4.get(1).password);
 
         System.out.println("== 上限保护 ==");
         DictRule big = DictRule.parse("起始:00000000\n末尾:99999999");

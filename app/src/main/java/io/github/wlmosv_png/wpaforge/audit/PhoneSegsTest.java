@@ -216,23 +216,35 @@ public class PhoneSegsTest {
         ok("中文逗号/顿号也能切", p4.prefixes().size() == 3, "" + p4.prefixes());
 
         System.out.println("== 多前缀展开：预算必须均分 ==");
-        DictRule p5 = DictRule.parse("前缀:130,131,138\n起始:0000\n末尾:9999");
+        /* 2026-12-05 验收：expand() 加了长度闸门（WPA 最短 8 位）。
+         * 原用例用 起始:0000/末尾:9999 —— 前缀 3 位 + 4 位 = 7 位，被闸门拦下，
+         * 展开为 0，用例从「验均分」变成「验崩溃」。
+         *
+         * 改用 8 位区间（前缀 3 位 + 5 位数字），仍能验均分算法本身。
+         * 另外补一条断言钉死「7 位区间必须产出 0」。 */
+        DictRule p5short = DictRule.parse("前缀:130,131,138\n起始:0000\n末尾:9999");
+        ok("7 位区间（前缀3+数字4）不产出候选",
+                p5short.expand(30).isEmpty(), "" + p5short.expand(30).size());
+
+        DictRule p5 = DictRule.parse("前缀:130,131,138\n起始:00000\n末尾:99999");
         List<Candidate> c5 = p5.expand(30);
         ok("总数不超上限", c5.size() == 30, "" + c5.size());
         Set<String> pfxSeen = new LinkedHashSet<>();
         for (Candidate c : c5) pfxSeen.add(c.password.substring(0, 3));
         ok("三个前缀都被抽到（不是全挤在第一个）",
                 pfxSeen.size() == 3, "" + pfxSeen);
+
         DictRule p6 = DictRule.parse("前缀:130,131\n后缀:x\n起始:aaa\n末尾:zzz\n进制:字母");
         List<Candidate> c6 = p6.expand(20);
         Set<String> p6Seen = new LinkedHashSet<>();
         for (Candidate c : c6) p6Seen.add(c.password.substring(0, 3));
         ok("字母模式多前缀也均分", p6Seen.size() == 2, "" + p6Seen);
-        DictRule p7 = DictRule.parse("前缀:130,131\n起始:0001\n末尾:0003");
+
+        DictRule p7 = DictRule.parse("前缀:130,131\n起始:000001\n末尾:000003");
         List<Candidate> c7 = p7.expand(100);
         ok("多前缀 × 小区间的全量展开 = 6 条", c7.size() == 6, "" + c7.size());
-        ok("首条 = 1300001", c7.get(0).password.equals("1300001"), c7.get(0).password);
-        ok("末条 = 1310003", c7.get(5).password.equals("1310003"), c7.get(5).password);
+        ok("首条 = 130000001", c7.get(0).password.equals("130000001"), c7.get(0).password);
+        ok("末条 = 131000003", c7.get(5).password.equals("131000003"), c7.get(5).password);
 
         System.out.println("== 序列化往返带多前缀 ==");
         DictRule p8 = DictRule.parse("前缀:130,131\n起始:0\n末尾:9");

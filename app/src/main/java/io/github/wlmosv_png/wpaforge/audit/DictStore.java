@@ -558,9 +558,23 @@ public final class DictStore {
             for (String l : lines) sb.append(l).append('\n');
             DictRule rule = DictRule.parse(sb.toString());
             if (rule.isValid()) {
-                lastLoadStatus = LoadStatus.OK;
-                lastLoadNote = "";
-                return rule.expand(limit);
+                java.util.List<Candidate> expanded = rule.expand(limit);
+                /* 规则展开为空时必须报 EMPTY，不能报 OK（2026-12-05，验收发现）。
+                 *
+                 * 「94 规则-本地号段模板」是出厂自带的一本模板：前缀为空，
+                 * 起始 0000 / 末尾 9999，展开出来全是 4 位串 —— 被长度闸门
+                 * 全部拦下后结果为空。若仍报 OK，界面会显示「已加载 0 条」
+                 * 而没有任何解释，用户不知道是模板没填还是文件坏了。
+                 *
+                 * 报 EMPTY 后，loadDictFile 会走「文件能读但没有可用条目」
+                 * 分支，并保持当前字典不变。 */
+                lastLoadStatus = expanded.isEmpty() ? LoadStatus.EMPTY : LoadStatus.OK;
+                lastLoadNote = expanded.isEmpty()
+                        ? L.s("规则展开后没有满足 8–63 位的条目（前缀可能没填）",
+                                "the rule expands to nothing 8-63 characters long "
+                                        + "(the prefix may be empty)")
+                        : "";
+                return expanded;
             }
         }
 

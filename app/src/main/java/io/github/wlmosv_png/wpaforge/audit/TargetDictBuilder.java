@@ -284,9 +284,77 @@ public final class TargetDictBuilder {
             categories.add(L.s("中文高频", "Chinese common"));
         }
 
-        /* 以下 A~I 全是"按 SSID 猜"。默认关闭 —— 本机 107 次真实命中里
+        /* ── I. 厂商词元（**2026-12-05：移到 ssidStart 之前**）──
+         *
+         * <h4>为什么必须提前</h4>
+         * 旧实现把厂商桶放在 A~H 之后，于是它被 {@code bi >= ssidStart} 判成
+         * 「SSID 派生族」，而 SSID 派生默认关闭 → **厂商桶永远 DISABLED**。
+         * 实测：useSsid=false 时 budget 120/600/2000 全部
+         * {@code 厂商词元 DISABLED used=0}。
+         *
+         * 也就是说 {@code deriveFromTarget} 每次都调
+         * {@code OuiLookup.vendor(bssid)} 查 OUI 表、把 vendorName 传进来，
+         * 结果 100% 被丢弃 —— 这是个死参数。
+         *
+         * <p><b>厂商名不是「按 SSID 猜」</b>：它来自 IEEE OUI 登记表，
+         * 是设备制造商的事实，与 SSID 文本无关。把它关在 SSID 开关后面
+         * 是分类错误。现在它作为一个独立的、默认生效的桶存在。
+         *
+         * <p>依据仍是原来那两条可观察事实（没有新增任何形态规则）：
+         *   · 很多 SSID 直接带厂商名/型号（TP-LINK_xxxx、MERCURY_xxxx）
+         *   · 主人设密码时爱拿品牌名加数字（xiaomi123、huawei2026）
+         * 厂商名查不到时整个桶不生成，绝不编一个。 */
+        {
+            List<String> vi = new ArrayList<>();
+            if (vendorName != null && !vendorName.trim().isEmpty()) {
+                java.util.LinkedHashSet<String> forms = new java.util.LinkedHashSet<>();
+                /* 只用**第一个词**（2026-12-05）。
+                 *
+                 * 旧实现还把「OUI 公司全名去空格」当成一个形态：
+                 *   vendor="TP-LINK Tech CO." → "tplinktechco" / "tplinktechco2026"
+                 * 实测这是它产出的主要垃圾 —— 没有人把公司全名连写成一个口令。
+                 * 真实世界里品牌词是短词：tplink / xiaomi / huawei / mercury / tenda。
+                 *
+                 * 只取第一段（按空格/逗号/点/斜杠/连字符切），限制 3~14 字符
+                 * （tplink=6 OK、mercury=7 OK、"tp"=2 太短没有意义）。
+                 *
+                 * 这是**收紧**不是新增：形态集合从 {全名, 首词} 变成 {首词}，
+                 * 产出的候选只会变少、变真。 */
+                String raw = vendorName.trim();
+                String firstWord = raw.split("[\\s,]+")[0]
+                        .toLowerCase(java.util.Locale.ROOT)
+                        .replaceAll("[^a-z0-9]", "");
+                if (firstWord.length() >= 3 && firstWord.length() <= 14) forms.add(firstWord);
+    
+                int vy = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+                String[] vyrs = new String[]{
+                    String.valueOf(vy), String.valueOf(vy - 1),
+                    String.valueOf(vy - 2), String.valueOf(vy - 3)
+                };
+    
+                for (String vf : forms) {
+                    String cap = capitalize(vf);
+                    vi.add(vf);
+                    vi.add(cap);
+                    if (vf.length() <= 6) vi.add(vf + vf);
+                    for (String yr : vyrs) {
+                        vi.add(vf + yr);
+                        vi.add(cap + yr);
+                    }
+                    for (String sf : NUM_SUFFIX) {
+                        vi.add(vf + sf);
+                        vi.add(cap + sf);
+                    }
+                }
+            }
+            if (!vi.isEmpty()) { buckets.add(vi); caps.add(12); categories.add(L.s("厂商词元", "vendor token")); }
+        }
+
+        /* 以下 A~H 全是"按 SSID 猜"。默认关闭 —— 本机 107 次真实命中里
          * 没有一次来自 SSID 派生，而它却是候选量最大的一块。
-         * 想试的话在画像里打开开关；打开后它排在所有画像候选之后。 */
+         * 想试的话在画像里打开开关；打开后它排在所有画像候选之后。
+         *
+         * 注意：厂商词元（I 桶）**已移到这个开关之前**，不再受它影响。 */
         int ssidStart = buckets.size();
         int catSsidStart = categories.size();
 
@@ -471,44 +539,7 @@ public final class TargetDictBuilder {
         }
         if (!h.isEmpty()) { buckets.add(h); caps.add(12); categories.add(L.s("智能词元扩散", "token matrix")); }
 
-        // I. 厂商词元：OUI 表查到的厂商名本身就是强候选。
-        //    依据不是「厂商默认密码表」（那种表编不准），而是两点可观察的事实：
-        //      · 很多 SSID 直接带厂商名/型号（TP-LINK_xxxx、MERCURY_xxxx）
-        //      · 主人设密码时爱拿品牌名加数字（xiaomi123、huawei2026）
-        //    厂商名来自 IEEE OUI 登记表，查不到就整个桶不生成，绝不编一个。
-        List<String> vi = new ArrayList<>();
-        if (vendorName != null && !vendorName.trim().isEmpty()) {
-            java.util.LinkedHashSet<String> forms = new java.util.LinkedHashSet<>();
-            String raw = vendorName.trim();
-            String all = raw.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
-            if (all.length() >= 3 && all.length() <= 14) forms.add(all);
-            String firstWord = raw.split("[\\s,./-]+")[0].toLowerCase(java.util.Locale.ROOT)
-                    .replaceAll("[^a-z0-9]", "");
-            if (firstWord.length() >= 3 && firstWord.length() <= 14) forms.add(firstWord);
 
-            int vy = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
-            String[] vyrs = new String[]{
-                String.valueOf(vy), String.valueOf(vy - 1),
-                String.valueOf(vy - 2), String.valueOf(vy - 3)
-            };
-
-            for (String vf : forms) {
-                String cap = capitalize(vf);
-                vi.add(vf);
-                vi.add(cap);
-                if (vf.length() <= 6) vi.add(vf + vf);
-                for (String yr : vyrs) {
-                    vi.add(vf + yr);
-                    vi.add(cap + yr);
-                    // 原来这里还有 vf + "@" + yr（tplink@2026）：与上面同一类堆砌，一并删
-                }
-                for (String sf : NUM_SUFFIX) {
-                    vi.add(vf + sf);
-                    vi.add(cap + sf);
-                }
-            }
-        }
-        if (!vi.isEmpty()) { buckets.add(vi); caps.add(12); categories.add(L.s("厂商词元", "vendor token")); }
 
         /* ── 顺序直出：按桶序，每桶按自己的上限取满，再进下一个桶 ──
          * 不做轮转：轮转等于"把密度平均化"，而密度差着一两个数量级。
@@ -690,6 +721,31 @@ public final class TargetDictBuilder {
         if (pw == null) return false;
         String p = pw.trim();
         if (p.length() < 8 || p.length() > 63) return false;
+
+        /* 字符集闸门（2026-12-05，P0）。
+         *
+         * 旧实现只校验**长度**，不校验字符集。于是中文 / 全角 / emoji 的 SSID
+         * 会派生出一批物理上不可能成为任何 AP 口令的候选：
+         *   SSID="测试WiFi"  → 测试wifi00 / 测试wifi123 / 测试wifi520 …（24 条）
+         *   SSID="WiFi８８８" → ８８８８８８８８８ / wifi８８８123 …（20+ 条，全角）
+         *   SSID="📶Home"    → 📶home123 …
+         *
+         * WPA passphrase 的规范是 8–63 个 **ASCII 可打印字符**（0x20–0x7E）；
+         * 超过这个范围的串，路由器连接受都不会接受，不可能是答案。
+         * 它们却照样占预算、写进字典文件、进 TriedSet 记录 ——
+         * 按 3.6 秒/条算，120 条里 24 条（20%）是纯浪费，还污染「已试过」集合。
+         *
+         * 这不是"派生规则"改动（没有增删任何形态），只是把
+         * 「不可能成立的字符串」挡在入池之前 —— 与 CnHot.parse 已有的
+         * 过滤口径一致（那里也剔掉了非 ASCII）。
+         *
+         * 注意：**不做 trim 之外的任何修改**。空格（0x20）是合法的，
+         * 保留；只是不含控制字符与非 ASCII。 */
+        for (int i = 0; i < p.length(); i++) {
+            char ch = p.charAt(i);
+            if (ch < 0x20 || ch > 0x7E) return false;
+        }
+
         boolean allDigits = true;
         for (int i = 0; i < p.length(); i++) {
             char ch = p.charAt(i);

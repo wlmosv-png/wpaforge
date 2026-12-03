@@ -8752,7 +8752,12 @@ public class MainActivity extends Activity {
 
         d.setNegative(L.s("清空本目标", "Clear this target"), dd -> {
             String k = key == null || key.isEmpty() ? currentTargetKey() : key;
-            io.github.wlmosv_png.wpaforge.audit.ProfileStore.clearTarget(this, k);
+            if (!io.github.wlmosv_png.wpaforge.audit.ProfileStore.clearTarget(this, k)) {
+                appendStream(L.s("清空失败：写入受阻，线索可能仍然存在。",
+                        "Clear failed: the write did not go through; hints may still be there."));
+                updateDictStatus();
+                return;
+            }
             appendStream(L.s("已清空本目标的线索（这个网不会再自动套用任何内容）。",
                     "Cleared hints for this target (nothing will be auto-filled here again)."));
             updateDictStatus();
@@ -8761,7 +8766,30 @@ public class MainActivity extends Activity {
             io.github.wlmosv_png.wpaforge.audit.SeedModel m =
                     readSeedForm(phone, names, bday, house, landline, oldPw, custom, ssidOn[0]);
             final String k = key == null || key.isEmpty() ? currentTargetKey() : key;
-            io.github.wlmosv_png.wpaforge.audit.ProfileStore.saveTarget(this, k, m);
+            /* 保存结果必须如实上报（P0-1）。
+             *
+             * 旧实现忽略返回值 —— 加密通道不可用时 saveTarget 返回 FAILED_ENCRYPT
+             * 且**没有写任何东西**，但界面照样打「线索已保存」。
+             * 用户以为存上了，下次打开是空的；更糟的是他以为敏感信息已经落盘受保护。
+             * 所以这里先判结果：失败就明确说失败 + 说明为什么，且**不再继续**往下
+             * 展示「按线索可生成 N 条」—— 那个 N 是基于内存里的 m 算的，
+             * 会让人误以为已经存好了。 */
+            io.github.wlmosv_png.wpaforge.audit.ProfileStore.SaveResult sr =
+                    io.github.wlmosv_png.wpaforge.audit.ProfileStore.saveTarget(this, k, m);
+            if (!sr.ok()) {
+                appendStream(L.s("线索**未保存**：", "Hints NOT saved: ")
+                        + describeSaveFailure(sr));
+                if (sr == io.github.wlmosv_png.wpaforge.audit.ProfileStore.SaveResult.FAILED_ENCRYPT) {
+                    appendStream(L.s("本机加密通道不可用（Keystore 未就绪）。"
+                                    + "为避免明文落盘，本次没有写入任何内容。"
+                                    + "可稍后重试，或重启应用后再保存。",
+                            "The on-device encryption channel is unavailable (Keystore not ready). "
+                                    + "Nothing was written, to avoid storing plaintext. "
+                                    + "Retry later, or restart the app and save again."));
+                }
+                updateDictStatus();
+                return;
+            }
 
             io.github.wlmosv_png.wpaforge.audit.TriedSet tried = triedForCurrentTarget();
             io.github.wlmosv_png.wpaforge.audit.TargetDictBuilder.Result probe =
@@ -8794,6 +8822,37 @@ public class MainActivity extends Activity {
             updateDictStatus();
         });
         d.show();
+    }
+
+    /**
+     * 保存失败原因 → 人能看懂的一句话。
+     *
+     * <p>为什么逐项列：笼统的「保存失败」会让用户反复重试同一个注定失败的动作。
+     * 这里每一种都对应一个不同的处置方向（等 Keystore / 清空间 / 修路径）。
+     */
+    private String describeSaveFailure(
+            io.github.wlmosv_png.wpaforge.audit.ProfileStore.SaveResult r) {
+        switch (r) {
+            case FAILED_ENCRYPT:
+                return L.s("加密通道不可用（没有写入任何内容）",
+                        "encryption unavailable (nothing was written)");
+            case FAILED_WRITE:
+                return L.s("写临时文件失败（可能是存储空间不足）",
+                        "could not write the temp file (storage may be full)");
+            case FAILED_SYNC:
+                return L.s("落盘同步失败（数据未确认写入）",
+                        "sync to disk failed (write not confirmed)");
+            case FAILED_VALIDATION:
+                return L.s("写后回读校验不通过（内容对不上，已保留原档案）",
+                        "post-write verification failed (original kept)");
+            case FAILED_MOVE:
+                return L.s("原子替换失败（原档案保持不变）",
+                        "atomic replace failed (original kept)");
+            case TARGET_NOT_REGULAR:
+                return L.s("目标路径不是普通文件", "target path is not a regular file");
+            default:
+                return L.s("未知错误（原档案保持不变）", "unknown error (original kept)");
+        }
     }
 
     /** 把表单读成一个 SeedModel（保存与"设为模板"共用一份读法，避免两处不一致） */

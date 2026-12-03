@@ -83,6 +83,27 @@ public class App extends Application {
             }
         }, "wpaforge-migrate").start();
 
+        /* 画像档案明文 → 加密迁移（P0-1，2026-12-03）。
+         *
+         * 与上面的 PlaintextMigration 同一形态：**异步 + 幂等 + 不阻塞启动**。
+         * 区别是这里迁移的是 files/profile/<bssid>.seeds（手机号 / 旧口令 / 门牌），
+         * 而上面迁的是 history.csv / queue.json 里的命中口令。
+         *
+         * 纪律（见 ProfileStore.migrate 的注释）：
+         *   · 加密通道不可用 → 一个文件都不动，只记一条日志说明被阻塞；
+         *   · 先备份 *.plain.bak，再原子重写，回读验证通过才算成功；
+         *   · 备份里仍是明文 —— 由设置页的「清除明文备份」入口清掉（用户主动）。
+         * 这里**不打印任何档案内容**，只打印计数。 */
+        new Thread(() -> {
+            try {
+                io.github.wlmosv_png.wpaforge.audit.ProfileStore.Report r =
+                        io.github.wlmosv_png.wpaforge.audit.ProfileStore.migrate(this);
+                Log.i(TAG, "profile migration: " + r.describe());
+            } catch (Throwable t) {
+                Log.w(TAG, "profile migration failed: " + t.getClass().getSimpleName());
+            }
+        }, "wpaforge-profile-migrate").start();
+
         // 启动自证：把环境信息写一份，用户不接电脑也能反馈
         writeStartupLog();
     }

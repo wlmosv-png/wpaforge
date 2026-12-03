@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.scan;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -44,26 +46,36 @@ public final class ProbeReport {
         String ts = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                 .format(new Date());
 
-        sb.append("# WPAForge 网络自查报告\n\n");
-        sb.append("| 项 | 值 |\n|---|---|\n");
-        sb.append("| 生成时间 | ").append(ts).append(" |\n");
-        sb.append("| 当前网络 | ").append(ssid == null || ssid.isEmpty() ? "(未知)" : ssid).append(" |\n");
-        sb.append("| 本机 IP | ").append(selfIp == null ? "(未知)" : selfIp).append(" |\n");
-        sb.append("| 在线设备 | ").append(hosts == null ? 0 : hosts.size()).append(" |\n");
-        sb.append("| 端口结果 | ").append(portsTrustworthy ? "可信" : "不可信（已隐藏）").append(" |\n");
+        sb.append(L.s("# WPAForge 网络自查报告\n\n", "# WPAForge network self-check report\n\n"));
+        sb.append(L.s("| 项 | 值 |\n|---|---|\n", "| Item | Value |\n|---|---|\n"));
+        sb.append(L.s("| 生成时间 | ", "| Generated | ")).append(ts).append(" |\n");
+        sb.append(L.s("| 当前网络 | ", "| Network | "))
+          .append(ssid == null || ssid.isEmpty() ? L.s("(未知)", "(unknown)") : ssid).append(" |\n");
+        sb.append(L.s("| 本机 IP | ", "| Local IP | "))
+          .append(selfIp == null ? L.s("(未知)", "(unknown)") : selfIp).append(" |\n");
+        sb.append(L.s("| 在线设备 | ", "| Online devices | "))
+          .append(hosts == null ? 0 : hosts.size()).append(" |\n");
+        sb.append(L.s("| 端口结果 | ", "| Port results | "))
+          .append(portsTrustworthy
+                  ? L.s("可信", "trustworthy")
+                  : L.s("不可信（已隐藏）", "untrustworthy (hidden)"))
+          .append(" |\n");
         sb.append('\n');
 
         if (!portsTrustworthy) {
-            sb.append("> ⚠ 端口结果不可信：原因通常是本机开了代理/VPN（如 Clash TUN），\n")
-              .append("> 或所在网络对任意目标都回 SYN-ACK。关闭代理后重新扫描。\n\n");
+            sb.append(L.s("> ⚠ 端口结果不可信：原因通常是本机开了代理/VPN（如 Clash TUN），\n",
+                            "> ⚠ Port results are untrustworthy: usually a proxy/VPN (e.g. Clash TUN)\n"))
+              .append(L.s("> 或所在网络对任意目标都回 SYN-ACK。关闭代理后重新扫描。\n\n",
+                            "> or the network SYN-ACKs any target. Turn the proxy off and rescan.\n\n"));
         }
 
         // ---- 设备清单 ----
-        sb.append("## 在线设备\n\n");
+        sb.append(L.s("## 在线设备\n\n", "## Online devices\n\n"));
         if (hosts == null || hosts.isEmpty()) {
-            sb.append("(未发现设备)\n\n");
+            sb.append(L.s("(未发现设备)\n\n", "(no devices found)\n\n"));
         } else {
-            sb.append("| IP | MAC | 厂商 | 角色 |\n|---|---|---|---|\n");
+            sb.append(L.s("| IP | MAC | 厂商 | 角色 |\n|---|---|---|---|\n",
+                    "| IP | MAC | Vendor | Role |\n|---|---|---|---|\n"));
             for (LanProbe.Host h : hosts) {
                 sb.append("| ").append(h.ip)
                   .append(" | ").append(h.mac.isEmpty() ? "—" : h.mac)
@@ -76,12 +88,15 @@ public final class ProbeReport {
 
         // ---- 与上次对比 ----
         if (diff != null && diff.hasBaseline) {
-            sb.append("## 与上次扫描对比\n\n");
-            sb.append("- 新出现：").append(diff.added.size()).append(" 台\n");
-            sb.append("- 已离开：").append(diff.removed.size()).append(" 台\n");
-            sb.append("- 保持不变：").append(diff.kept.size()).append(" 台\n\n");
+            sb.append(L.s("## 与上次扫描对比\n\n", "## Compared with the previous scan\n\n"));
+            sb.append(L.s("- 新出现：", "- New: ")).append(diff.added.size())
+              .append(L.s(" 台\n", "\n"));
+            sb.append(L.s("- 已离开：", "- Gone: ")).append(diff.removed.size())
+              .append(L.s(" 台\n", "\n"));
+            sb.append(L.s("- 保持不变：", "- Unchanged: ")).append(diff.kept.size())
+              .append(L.s(" 台\n\n", "\n\n"));
             if (!diff.added.isEmpty()) {
-                sb.append("### ⚠ 新出现的设备\n\n");
+                sb.append(L.s("### ⚠ 新出现的设备\n\n", "### ⚠ Newly appeared\n\n"));
                 for (ProbeHistory.Dev d : diff.added) {
                     sb.append("- ").append(d.ip);
                     if (!d.mac.isEmpty()) sb.append("  `").append(d.mac).append('`');
@@ -91,7 +106,7 @@ public final class ProbeReport {
                 sb.append('\n');
             }
             if (!diff.removed.isEmpty()) {
-                sb.append("### 本次未出现\n\n");
+                sb.append(L.s("### 本次未出现\n\n", "### Not seen this time\n\n"));
                 for (ProbeHistory.Dev d : diff.removed) {
                     sb.append("- ").append(d.ip);
                     if (!d.mac.isEmpty()) sb.append("  `").append(d.mac).append('`');
@@ -103,8 +118,9 @@ public final class ProbeReport {
 
         // ---- 证据链 ----
         if (claims != null && !claims.isEmpty()) {
-            sb.append("## 判断依据\n\n");
-            sb.append("> ● 决定性证据　○ 辅助信息\n\n");
+            sb.append(L.s("## 判断依据\n\n", "## Evidence\n\n"));
+            sb.append(L.s("> ● 决定性证据　○ 辅助信息\n\n",
+                    "> ● decisive evidence　○ supporting info\n\n"));
             for (Evidence.Claim c : claims) {
                 sb.append("### [").append(c.confidenceLabel()).append("] ")
                   .append(esc(c.statement)).append("\n\n");
@@ -118,14 +134,15 @@ public final class ProbeReport {
         }
 
         sb.append("---\n\n");
-        sb.append("由 WPAForge 生成。仅对自己有授权的网络使用。\n");
+        sb.append(L.s("由 WPAForge 生成。仅对自己有授权的网络使用。\n",
+                "Generated by WPAForge. Use only on networks you are authorised to test.\n"));
         return sb.toString();
     }
 
     private static String roleOf(LanProbe.Host h) {
-        if (h.isGateway && h.isSelf) return "网关/本机";
-        if (h.isGateway) return "网关";
-        if (h.isSelf) return "本机";
+        if (h.isGateway && h.isSelf) return L.s("网关/本机", "gateway / self");
+        if (h.isGateway) return L.s("网关", "gateway");
+        if (h.isSelf) return L.s("本机", "self");
         return "—";
     }
 

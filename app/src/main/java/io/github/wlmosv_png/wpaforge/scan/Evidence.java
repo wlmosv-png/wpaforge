@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.scan;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -83,8 +85,8 @@ public final class Evidence {
 
         /** 可信度标签（用于界面角标） */
         public String confidenceLabel() {
-            if (!supported()) return "推测";
-            return decisiveCount() >= 2 ? "确认" : "判定";
+            if (!supported()) return L.s("推测", "inferred");
+            return decisiveCount() >= 2 ? L.s("确认", "confirmed") : L.s("判定", "verdict");
         }
     }
 
@@ -93,36 +95,45 @@ public final class Evidence {
     /* ============ 常见依据的构造快捷方式 ============ */
 
     public static Item ouiHit(String mac, String vendor) {
-        return new Item("OUI 表", mac + " → " + vendor, true);
+        return new Item(L.s("OUI 表", "OUI table"), mac + " → " + vendor, true);
     }
 
     public static Item ouiMissing(String mac) {
-        return new Item("OUI 表", mac + " 无匹配（15913 条中未收录）", false);
+        return new Item(L.s("OUI 表", "OUI table"),
+                mac + L.s(" 无匹配（15913 条中未收录）", " no match (not in 15913 entries)"), false);
     }
 
     public static Item randomizedMac(String mac) {
-        return new Item("MAC 位判定", mac + " 首字节 bit1=1 → 本地管理位（随机化地址）", true);
+        return new Item(L.s("MAC 位判定", "MAC bit check"),
+                mac + L.s(" 首字节 bit1=1 → 本地管理位（随机化地址）",
+                        " first byte bit1=1 → locally administered (randomised address)"), true);
     }
 
     public static Item pingReply(String ip, String rttHint) {
-        return new Item("ICMP", ip + " 有回应" + (rttHint == null ? "" : "（" + rttHint + "）"), true);
+        return new Item("ICMP", ip + L.s(" 有回应", " replied")
+                + (rttHint == null ? "" : L.s("（", " (") + rttHint + L.s("）", ")")), true);
     }
 
     public static Item arpEntry(String ip, String mac) {
-        return new Item("/proc/net/arp", ip + " → " + mac + "（内核邻居表）", true);
+        return new Item("/proc/net/arp", ip + " → " + mac
+                + L.s("（内核邻居表）", " (kernel neighbour table)"), true);
     }
 
     public static Item tcpOpen(String ip, int port) {
-        return new Item("TCP connect", ip + ":" + port + " 三次握手成功", true);
+        return new Item("TCP connect", ip + ":" + port
+                + L.s(" 三次握手成功", " three-way handshake succeeded"), true);
     }
 
     public static Item banner(String ip, int port, String text) {
-        return new Item("服务响应", ip + ":" + port + " 回 `" + text + "`", true);
+        return new Item(L.s("服务响应", "Service response"),
+                ip + ":" + port + L.s(" 回 `", " returned `") + text + "`", true);
     }
 
     public static Item canaryFailed(String target) {
-        return new Item("canary 探测",
-            target + " 也报 open —— 说明有东西对任意目标代答，端口结论不可信", true);
+        return new Item(L.s("canary 探测", "canary probe"),
+            target + L.s(" 也报 open —— 说明有东西对任意目标代答，端口结论不可信",
+                    " also reports open — something answers for any target, "
+                            + "so the port verdict is untrustworthy"), true);
     }
 
     /**

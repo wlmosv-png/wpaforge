@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.scan;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,7 +41,7 @@ public final class LanProbe {
 
         public String displayVendor() {
             if (!vendor.isEmpty()) return vendor;
-            return isSelf ? "本机" : "未知";
+            return isSelf ? L.s("本机", "self") : L.s("未知", "unknown");
         }
 
         /** 紧凑展示名，给终端行用 */
@@ -49,8 +51,8 @@ public final class LanProbe {
             if (!mac.isEmpty()) sb.append("   ").append(mac);
             String v = displayVendor();
             if (!v.isEmpty()) sb.append("   [").append(v).append("]");
-            if (isGateway) sb.append("   (网关)");
-            if (isSelf) sb.append("   (本机)");
+            if (isGateway) sb.append(L.s("   (网关)", "   (gateway)"));
+            if (isSelf) sb.append(L.s("   (本机)", "   (self)"));
             return sb.toString();
         }
     }

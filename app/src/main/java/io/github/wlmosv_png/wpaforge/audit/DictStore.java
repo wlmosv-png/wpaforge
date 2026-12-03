@@ -100,6 +100,47 @@ public final class DictStore {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * **私有目录**：只给「含用户画像的派生产物」用。
+     *
+     * <h3>为什么必须有这一条（2026-12-04，Agent E 发现）</h3>
+     * {@link #defaultDir} 优先返回 {@code /sdcard/Download/WPAForge-dict} ——
+     * 那是**公共存储**，任何有存储权限的应用、MTP/USB、文件管理器、
+     * {@code adb pull} 都能读，且卸载应用不会删除。
+     *
+     * <p>而「按目标派生」写出的字典就是**画像展开后的候选**：
+     * 手机号全号、后 8 位、拼音+生日、门牌组合……全部在里面。
+     * 于是出现一个荒唐的局面：档案本体被 Keystore 加密保护，
+     * 而它派生出的每一条候选躺在公共目录里，文件名还带着 SSID。
+     * 加密层被整体绕开了 —— 这是与 {@code queue.json} 同一类问题的另一半。
+     *
+     * <p>现在的分流规则：
+     * <ul>
+     *   <li><b>含画像的派生产物</b> → 本方法（应用私有 {@code files/}，其他应用读不到）</li>
+     *   <li><b>内置表 / 用户自备字典</b> → {@link #defaultDir}（可以留在公共目录，
+     *       用户要能自己往里放文件）</li>
+     * </ul>
+     *
+     * <p>私有目录不可写时回落到 {@link #defaultDir}，并把 {@link #lastDirIsPrivate()}
+     * 置 false —— 调用方据此在日志里说明「本次派生产物落在了公共目录」，
+     * 不静默降级。
+     */
+    public static File privateDir(Context ctx) {
+        if (ctx == null) return defaultDir(null);
+        File inner = new File(ctx.getFilesDir(), "WPAForge-dict");
+        if (ensureWritable(inner)) {
+            lastDirPrivate = true;
+            return inner;
+        }
+        lastDirPrivate = false;
+        return defaultDir(ctx);
+    }
+
+    /** 最近一次 {@link #privateDir} 是否真的落在了私有目录（false = 已降级到公共）。 */
+    private static volatile boolean lastDirPrivate = false;
+
+    public static boolean lastDirIsPrivate() { return lastDirPrivate; }
+
     public static File defaultDir(Context ctx) {
         if (userPickedDir != null) return userPickedDir;
         if (cachedDir != null) return cachedDir;
@@ -448,7 +489,11 @@ public final class DictStore {
 
     public static List<Candidate> load(File f, int max) {
         List<Candidate> out = new ArrayList<>();
-        if (f == null || !f.isFile()) return out;
+        if (f == null || !f.isFile()) {
+            lastLoadStatus = LoadStatus.MISSING;
+            lastLoadNote = f == null ? "null" : f.getName();
+            return out;
+        }
         int limit = max <= 0 ? 200_000 : max;
 
         if (detectRule(f)) {
@@ -462,6 +507,8 @@ public final class DictStore {
         }
 
         // 普通字典：逐行读，边读边去重
+        lastLoadStatus = LoadStatus.OK;
+        lastLoadNote = "";
         LinkedHashSet<String> seen = new LinkedHashSet<>();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
                 new FileInputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
@@ -472,11 +519,45 @@ public final class DictStore {
                 if (t.length() < 8 || t.length() > 63) continue;  // WPA 合法长度
                 seen.add(t);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            /* 2026-12-04：读失败不再静默。
+             *
+             * 旧实现 catch (Exception ignored) {} —— 文件被删、被截断、
+             * 存储抖动时返回**已读到的部分**，调用方（CrackService）
+             * 看到空列表就走「候选为空，跳过」，用户以为是"这本都试过了"，
+             * 完全看不出是文件读不出来。
+             *
+             * 现在置状态与原因，由调用方决定怎么报。 */
+            lastLoadStatus = LoadStatus.IO_ERROR;
+            lastLoadNote = e.getClass().getSimpleName();
+            android.util.Log.w("WPAForge", "DictStore.load 读中断: " + lastLoadNote);
+        }
 
         for (String s : seen) out.add(new Candidate(s, Candidate.Origin.USER_DICT));
+        if (out.isEmpty() && lastLoadStatus == LoadStatus.OK) {
+            // 文件在、能读、但一条都没通过闸门 → 这是"空字典"，不是错误
+            lastLoadStatus = LoadStatus.EMPTY;
+        }
         return out;
     }
+
+    /** 最近一次 {@link #load} 的状态。**必须能区分"空"与"读不出来"**。 */
+    public enum LoadStatus {
+        OK,
+        /** 文件不存在 / 不是普通文件 */
+        MISSING,
+        /** 读的过程中出错（返回的是残缺内容） */
+        IO_ERROR,
+        /** 读成功但没有任何一条通过长度闸门 */
+        EMPTY
+    }
+
+    private static volatile LoadStatus lastLoadStatus = LoadStatus.OK;
+    private static volatile String lastLoadNote = "";
+
+    public static LoadStatus lastLoadStatus() { return lastLoadStatus; }
+
+    public static String lastLoadNote() { return lastLoadNote; }
 
     /** 统计行数（普通字典）或估算条数（规则字典） */
     public static long count(File f) {

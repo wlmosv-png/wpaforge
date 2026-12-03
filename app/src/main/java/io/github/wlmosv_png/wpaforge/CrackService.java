@@ -1188,11 +1188,35 @@ public class CrackService extends Service {
                 //
                 // 这里按入队时记录的名字/条数判断，并用完全相同的参数重建 ——
                 // 必须与 startConnect() 里生成时用的参数一致，否则 offset 对不上。
-                if (task.dictSize > 0) {
+                /* 2026-12-04：只有**确实是内置生成器**的任务才允许重建。
+                 *
+                 * 旧实现只要 task.dictSize > 0 就 quick(dictSize) —— 而
+                 * quick(int) 的参数是 maxSize，于是 dictSize=55 会重建出
+                 * 55 条通用弱口令头部，与任何派生内容无关；
+                 * 界面显示的条数却来自当初那份派生列表。
+                 * 这是"跑的不是显示的那本"的一类来源。
+                 *
+                 * 判据：dictName 必须是生成器的规范名（DerivedDicts.generatorName()
+                 * 或历史名）。派生/材料字典落盘失败时 dictPath 会是空串，
+                 * 那种情况必须明确失败，不能拿通用词顶替。 */
+                boolean isGeneratorTask = task.dictName != null
+                        && (task.dictName.equals(
+                                io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName())
+                            || task.dictName.contains("内置生成器")
+                            || task.dictName.toLowerCase(java.util.Locale.ROOT)
+                                    .contains("built-in generator"));
+                if (isGeneratorTask && task.dictSize > 0) {
                     base = DictGenerator.quick(task.dictSize).build();
                     log(L.f("重建内置字典 %s -> %d 条",
                             "Rebuilt built-in dictionary %s -> %d entries",
                             task.dictName, base.size()));
+                } else if (task.dictSize > 0) {
+                    // 非生成器任务却没有路径 → 这是落盘失败留下的坏状态，明确报出来
+                    log(L.s("字典文件路径为空，且不是内置生成器 —— 无法重建候选。"
+                                    + "请重新选择或重新派生字典。",
+                            "Dictionary path is empty and this is not a built-in generator "
+                                    + "- cannot rebuild candidates. Please pick or derive again."));
+                    base = new ArrayList<>();
                 } else {
                     base = new ArrayList<>();
                 }
@@ -1395,6 +1419,27 @@ public class CrackService extends Service {
         }
 
         if (currentDict.isEmpty()) {
+            /* 2026-12-04：**必须区分"字典真空"与"字典读不出来"**。
+             *
+             * 旧实现一律走 DONE_MISS（= 正常跑完但未命中），于是文件被删/
+             * 改名/读失败时，用户看到的是「这本字典跑完了没命中」，
+             * 实际一条都没跑；计划还会据此推进到下一本。
+             *
+             * 这是判定链级别的假结论，不是 UI 瑕疵。 */
+            io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus ls =
+                    io.github.wlmosv_png.wpaforge.audit.DictStore.lastLoadStatus();
+            if (ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.MISSING
+                    || ls == io.github.wlmosv_png.wpaforge.audit.DictStore.LoadStatus.IO_ERROR) {
+                log(L.f("字典文件读不出来（%s: %s）—— 本轮未执行任何候选，"
+                                + "不算作「未命中」。请重新选择字典。",
+                        "Dictionary file unreadable (%s: %s) - no candidate was executed; "
+                                + "this is NOT a miss. Please pick the dictionary again.",
+                        ls, io.github.wlmosv_png.wpaforge.audit.DictStore.lastLoadNote()));
+                restoreAfterRun(task.id, TaskQueue.State.STOPPED.name(), false);
+                // STOPPED 而不是 DONE_MISS：计划不会据此前进，用户也不会被误导
+                finishTaskEarly(task, TaskQueue.State.STOPPED, "字典读不出来");
+                return;
+            }
             if (triedSet != null && triedSet.size() > 0) {
                 log(L.s("这本字典的候选在本目标上都试过了 —— 换一本字典，或到字典页清空已试记录。",
                         "Every candidate here has already been tried on this target \u2014 "

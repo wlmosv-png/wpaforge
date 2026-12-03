@@ -9111,7 +9111,8 @@ public class MainActivity extends Activity {
                 return;
             }
 
-            final String path = saveDictToFile(fresh, nm);
+            // 含画像 → 私有目录
+            final String path = saveDictToFile(fresh, nm, true);
             final int skipN = skipped;
 
             /* 落盘失败**不得**进入「有字典」状态（2026-12-04，P0）。
@@ -9193,7 +9194,8 @@ public class MainActivity extends Activity {
                         stats));
                 return;
             }
-            final String path = saveDictToFile(list, nm);
+            // 内置生成器：不含用户画像 → 可留在公共目录
+            final String path = saveDictToFile(list, nm, false);
             if (path == null || path.isEmpty()) {
                 ui.post(() -> dictReport(toAudit,
                         io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.FAIL,
@@ -9260,8 +9262,34 @@ public class MainActivity extends Activity {
      * @return 落盘后的绝对路径；失败返回空串（调用方**必须**检查）
      */
     private String saveDictToFile(java.util.List<Candidate> list, String baseName) {
+        return saveDictToFile(list, baseName, false);
+    }
+
+    /**
+     * @param sensitive 是否含用户画像派生内容。
+     *                  true → 写**应用私有目录**（其他应用读不到）；
+     *                  false → 走 {@link io.github.wlmosv_png.wpaforge.audit.DictStore#defaultDir}
+     *                  （内置表 / 用户自备字典，可留在公共目录方便用户自己放文件）
+     *
+     * <p>2026-12-04：这个参数是本次整改的核心之一。
+     * 旧实现所有派生产物都写 {@code /sdcard/Download/WPAForge-dict} ——
+     * 那是公共存储，等于把「画像展开后的候选」（手机号全号、拼音+生日、
+     * 门牌组合）连同带 SSID 的文件名一起裸露出去，
+     * 把 ProfileStore 的 Keystore 加密整体绕开。
+     */
+    private String saveDictToFile(java.util.List<Candidate> list, String baseName,
+                                  boolean sensitive) {
         if (list == null || list.isEmpty()) return "";
-        File dir = io.github.wlmosv_png.wpaforge.audit.DictStore.defaultDir(this);
+        File dir = sensitive
+                ? io.github.wlmosv_png.wpaforge.audit.DictStore.privateDir(this)
+                : io.github.wlmosv_png.wpaforge.audit.DictStore.defaultDir(this);
+        if (sensitive && !io.github.wlmosv_png.wpaforge.audit.DictStore.lastDirIsPrivate()) {
+            android.util.Log.w("WPAForge",
+                    "saveDictToFile: 私有目录不可写，含画像的派生产物已降级到公共目录");
+            appendLog(L.s("警告：私有目录不可写，含线索的派生字典落在了公共目录。",
+                    "Warning: private dir unavailable; the hint-derived dictionary "
+                            + "was written to shared storage."));
+        }
         if (dir == null) {
             android.util.Log.w("WPAForge", "saveDictToFile: 字典目录不可用");
             return "";
@@ -10384,7 +10412,8 @@ public class MainActivity extends Activity {
                     new java.util.ArrayList<>(r.candidates);
             final String nm = io.github.wlmosv_png.wpaforge.audit.DerivedDicts
                     .targetedName(ssid, "");
-            final String path = saveDictToFile(fresh, nm);
+            // 材料 SSID 派生同样含画像 → 私有目录
+            final String path = saveDictToFile(fresh, nm, true);
             final int n = fresh.size();
             ui.post(() -> {
                 if (n == 0) {
@@ -10395,6 +10424,15 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, L.s("派生结果为空，字典保持不变",
                             "Derivation produced nothing; dictionary unchanged"),
                             Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (path == null || path.isEmpty()) {
+                    dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.FAIL, ssid,
+                            L.s("派生结果无法写入字典目录，当前字典保持不变。",
+                                    "Derived candidates could not be written; "
+                                            + "dictionary unchanged."), null);
+                    Toast.makeText(this, L.s("写入失败，字典保持不变",
+                            "Write failed; dictionary unchanged"), Toast.LENGTH_LONG).show();
                     return;
                 }
                 applyDict(fresh, nm, path, SRC_PROFILE);

@@ -374,9 +374,59 @@ public class ProfilePrivacyTest {
             ok("掩码不含自由词", !masked.contains(LAB_CUSTOM), masked);
         }
 
+        System.out.println("== 17. purgeAll：清空全部画像 + 汇总 ==");
+        {
+            SecretBox.install(SecretBox.reversibleStub());
+            File dir = new File(files, "profile");
+            deleteRec(dir);
+            dir.mkdirs();
+            ProfileStore.writeFile(new File(dir, "AABBCC112233.seeds"), sample());
+            ProfileStore.writeFile(new File(dir, "AABBCC445566.seeds"), sample());
+            Files.write(new File(dir, "AABBCC112233.seeds" + ProfileStore.BAK_SUFFIX).toPath(),
+                    "plaintext-leak".getBytes(StandardCharsets.UTF_8));
+
+            ProfileStore.Summary before = ProfileStore.summaryIn(dir);
+            ok("汇总：2 个目标", before.targets == 2, "" + before.targets);
+            ok("汇总：1 个备份", before.backups == 1, "" + before.backups);
+            ok("汇总：needsAttention（有备份）", before.needsAttention(), "");
+            ok("汇总：字节 > 0", before.bytes > 0, "" + before.bytes);
+
+            boolean clean = ProfileStore.purgeAllIn(dir);
+            ok("purgeAll 成功", clean, "");
+            ProfileStore.Summary after = ProfileStore.summaryIn(dir);
+            ok("**删除后 0 个目标**", after.targets == 0, "" + after.targets);
+            ok("**删除后 0 个备份**", after.backups == 0, "" + after.backups);
+            ok("删除后不再需要提醒", !after.needsAttention(), "");
+
+            File[] left = dir.listFiles();
+            boolean anyLeft = false;
+            if (left != null) {
+                for (File f : left) {
+                    String n = f.getName();
+                    if (n.endsWith(".seeds") || n.endsWith(ProfileStore.BAK_SUFFIX)) anyLeft = true;
+                }
+            }
+            ok("目录里没有任何 .seeds / .plain.bak", !anyLeft,
+                    left == null ? "null" : java.util.Arrays.toString(left));
+        }
+
+        System.out.println("== 18. 汇总不泄露内容（只给计数）==");
+        {
+            SecretBox.install(SecretBox.reversibleStub());
+            File dir = new File(files, "profile");
+            deleteRec(dir);
+            dir.mkdirs();
+            ProfileStore.writeFile(new File(dir, "AABBCC112233.seeds"), sample());
+            ProfileStore.Summary s2 = ProfileStore.summaryIn(dir);
+            String desc = s2.toString();
+            // Summary 是纯计数对象，toString 是默认的 —— 断言它不含任何敏感串
+            ok("Summary 不含手机号", !desc.contains(LAB_PHONE), desc);
+            ok("Summary 不含旧口令", !desc.contains(LAB_OLD), desc);
+        }
+
         System.out.println();
         System.out.println("== 结果: " + pass + " 通过 / " + fail + " 失败 ==");
-        System.out.println("   覆盖路径: saveTarget / read / pick / clearTarget / purgeTarget");
+        System.out.println("   覆盖路径: saveTarget / read / pick / clearTarget / purgeTarget / purgeAll / summary");
         System.out.println("             hasResidue / migrate / decide / masked");
         System.out.println("   覆盖状态: MISSING / EMPTY_OWNED / OK / LEGACY_PLAIN / DECRYPT_FAILED / CORRUPT");
         deleteRec(root);

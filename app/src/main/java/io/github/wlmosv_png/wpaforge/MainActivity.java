@@ -8847,9 +8847,21 @@ public class MainActivity extends Activity {
             appendStream(m.isEmpty()
                     ? L.s("线索已清空", "Hints cleared")
                     : L.f("线索已保存 %d 项: %s", "Saved %d hint(s): %s", m.count(), m.masked()));
-            appendStream(L.f("按线索可生成 %d 条候选（预算 %d）",
-                    "%d candidates from hints (budget %d)",
-                    probe.candidates.size(), Prefs.deriveBudget(this)));
+            /* 条数必须**拆开说**（P1-4）。
+             *
+             * 只报一个总数会掩盖构成：实测「4 手机+4 姓名+生日+门牌+宽带+旧口令+
+             * 自由词」时 55 条画像里事实只有 20 条，其余是系统拼/加的。
+             * 用户有权知道「这里面有多少是我给的、多少是软件猜的」。 */
+            int facts = 0, spec = 0;
+            for (Candidate c : probe.candidates) {
+                if (c.isUserFact()) facts++;
+                else if (c.isSpeculative()) spec++;
+            }
+            appendStream(L.f("按线索可生成 %d 条候选（预算 %d）：其中你填的事实 %d 条，"
+                            + "系统拼/加 %d 条，其余为内置弱口令",
+                    "%d candidates from hints (budget %d): %d from your input, "
+                            + "%d combined/appended by the app, the rest built-in",
+                    probe.candidates.size(), Prefs.deriveBudget(this), facts, spec));
             if (skipped > 0) {
                 appendStream(L.f("其中 %d 条本目标已试过，跑的时候会自动跳过。",
                         "%d already tried on this target \u2014 skipped automatically.", skipped));
@@ -14983,6 +14995,33 @@ public class MainActivity extends Activity {
         toolsCard.addView(groupDivider(2));
         toolsCard.addView(exp);
 
+        /* 画像数据概况 + 主动删除（P0-1 要求 9/10）。
+         *
+         * 审计要求「用户能主动删除画像数据，删后检查正式/临时/备份无明文副本」。
+         * 这里给一行入口，只显示**计数与字节**，不显示任何内容 ——
+         * 一个"列出全部画像"的界面本身就是新的泄露面。
+         *
+         * 与下面的「清理明文备份」分开：那是 history.csv/queue.json 的备份，
+         * 这是 files/profile/*.seeds 及其 *.plain.bak。两者是不同的数据。 */
+        {
+            io.github.wlmosv_png.wpaforge.audit.ProfileStore.Summary ps =
+                    io.github.wlmosv_png.wpaforge.audit.ProfileStore.summary(this);
+            if (ps.targets > 0 || ps.backups > 0) {
+                StringBuilder lbl = new StringBuilder();
+                lbl.append(L.f("画像数据：%d 个目标 · %.1f KB",
+                        "Profile data: %d target(s), %.1f KB",
+                        ps.targets, ps.bytes / 1024.0));
+                if (ps.needsAttention()) {
+                    lbl.append(L.s("（含明文备份 " + ps.backups + " 个）",
+                            " (" + ps.backups + " plaintext backup(s))"));
+                }
+                Button profBtn = rowAction(lbl.toString());
+                profBtn.setOnClickListener(v -> confirmPurgeProfiles());
+                toolsCard.addView(groupDivider(2));
+                toolsCard.addView(profBtn);
+            }
+        }
+
         // 迁移遗留的明文备份：**只在存在时**出现一行，删不删由用户定（P0-2）。
         // 不做自动清理：那是数据销毁，且会同时丢掉唯一的回滚依据。
         java.io.File[] plainBaks =
@@ -15156,6 +15195,53 @@ public class MainActivity extends Activity {
      * ② 删了之后失去什么（唯一回滚依据；当前文件已是脱敏+密文，功能不受影响）；
      * ③ **不承诺彻底清除** —— 删除只是摘目录项，闪存层面是否残留不由应用决定。
      */
+    /**
+     * 删除**全部画像档案**（含迁移备份）。
+     *
+     * <p>与「清空本目标」不同：那个写空档案（语义 = 这个网不用线索），
+     * 这个是**真的把数据从设备上摘掉**，包括 *.plain.bak 里那份明文拷贝。
+     *
+     * <p>必须二次确认，且明确说出不可撤销 + 删除不等于闪存级擦除 ——
+     * 这两点是用户做决定时真正需要的信息。
+     */
+    private void confirmPurgeProfiles() {
+        final io.github.wlmosv_png.wpaforge.audit.ProfileStore.Summary ps =
+                io.github.wlmosv_png.wpaforge.audit.ProfileStore.summary(this);
+        io.github.wlmosv_png.wpaforge.ui.NetDialog d = new io.github.wlmosv_png.wpaforge.ui.NetDialog(
+                this, L.s("删除全部画像数据", "Delete all profile data"),
+                L.f("本机存有 %d 个目标的画像（手机号 / 生日 / 拼音 / 门牌 / 宽带 / 旧口令 / 自由词），"
+                                + "共 %.1f KB。",
+                        "This device holds profile data for %d target(s) "
+                                + "(phone / birthday / pinyin / floor / broadband / old password / "
+                                + "custom words), %.1f KB total.",
+                        ps.targets, ps.bytes / 1024.0)
+                        + "\n\n"
+                        + L.s("删除范围：正式档案 + 迁移备份（*.plain.bak）。"
+                                + "删除后这些目标再打开就是空的，需要重新填写。\n\n"
+                                + "注意：删除不等于在闪存层面被彻底抹除 —— "
+                                + "这只是摘掉目录项，物理介质是否残留由主控决定，应用无法保证。",
+                        "Scope: live profiles + migration backups (*.plain.bak). "
+                                + "Those targets will open empty afterwards.\n\n"
+                                + "Note: deletion does not guarantee forensic erasure on flash."));
+        d.setDanger(L.s("删除全部画像", "Delete all"), dd -> {
+            boolean clean = io.github.wlmosv_png.wpaforge.audit.ProfileStore.purgeAll(this);
+            io.github.wlmosv_png.wpaforge.audit.ProfileStore.Summary after =
+                    io.github.wlmosv_png.wpaforge.audit.ProfileStore.summary(this);
+            if (clean && after.targets == 0 && after.backups == 0) {
+                Toast.makeText(this, L.s("画像数据已删除", "Profile data deleted"),
+                        Toast.LENGTH_LONG).show();
+            } else {
+                // **失败必须说出来**，不能让用户以为删干净了
+                Toast.makeText(this, L.f("部分文件未能删除（剩余 %d 个档案 / %d 个备份）",
+                                "Some files could not be deleted (%d profile(s) / %d backup(s) left)",
+                                after.targets, after.backups), Toast.LENGTH_LONG).show();
+            }
+            updateDictStatus();
+        });
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
+    }
+
     private void confirmPurgePlaintextBackups() {
         io.github.wlmosv_png.wpaforge.ui.NetDialog d = new io.github.wlmosv_png.wpaforge.ui.NetDialog(
                 this, L.s("清理明文备份", "Purge plaintext backups"),

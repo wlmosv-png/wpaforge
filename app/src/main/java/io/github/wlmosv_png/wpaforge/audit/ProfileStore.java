@@ -253,6 +253,87 @@ public final class ProfileStore {
         return clean && !hasResidueIn(dir, key);
     }
 
+    /**
+     * 列出目录下所有画像档案的**汇总**（不返回内容，只返回数量与字节）。
+     *
+     * <p>界面用它回答「本机到底存了哪些信息、占多少」。只统计，不读内容 ——
+     * 一个"列出全部画像"的界面本身就是新的信息泄露面。
+     */
+    public static Summary summary(Context ctx) {
+        return summaryIn(dir(ctx));
+    }
+
+    /** 目录级汇总（纯 IO）。 */
+    public static Summary summaryIn(File dir) {
+        File[] fs = dir.listFiles();
+        int count = 0, legacyPlain = 0, backups = 0;
+        long bytes = 0;
+        if (fs != null) {
+            for (File f : fs) {
+                if (!f.isFile()) continue;
+                String n = f.getName();
+                if (!n.startsWith("unknown") && !n.endsWith(".seeds")
+                        && !n.endsWith(BAK_SUFFIX)) continue;
+                if (n.endsWith(".seeds" + BAK_SUFFIX)) { backups++; bytes += f.length(); continue; }
+                if (!n.endsWith(".seeds")) continue;
+                if (LEGACY_TEMPLATE.equals(n)) continue;
+                count++;
+                bytes += f.length();
+                Loaded l = readFile(f);
+                if (l.status == Status.LEGACY_PLAIN) legacyPlain++;
+            }
+        }
+        return new Summary(count, legacyPlain, backups, bytes);
+    }
+
+    /** 画像存储概况（只含计数，不含任何内容）。 */
+    public static final class Summary {
+        /** 档案份数（每个目标一份） */
+        public final int targets;
+        /** 其中仍是旧明文、尚未迁移的份数 */
+        public final int legacyPlain;
+        /** 迁移备份文件数（**含明文**，应当提醒用户清理） */
+        public final int backups;
+        /** 总字节 */
+        public final long bytes;
+
+        Summary(int t, int lp, int b, long by) {
+            this.targets = t;
+            this.legacyPlain = lp;
+            this.backups = b;
+            this.bytes = by;
+        }
+
+        /** 是否需要提醒用户（有明文备份或未迁移明文） */
+        public boolean needsAttention() { return legacyPlain > 0 || backups > 0; }
+    }
+
+    /**
+     * 删除**全部**画像档案（含备份）。
+     *
+     * <p>与 {@link #purgeTarget} 的区别：那个按目标删，这个清空整个 profile 目录。
+     * 界面必须二次确认 —— 这是不可撤销的数据销毁。
+     *
+     * @return 删除后目录里不再有任何 .seeds / .seeds.plain.bak
+     */
+    public static boolean purgeAll(Context ctx) {
+        return purgeAllIn(dir(ctx));
+    }
+
+    /** 目录级全清（纯 IO）。 */
+    public static boolean purgeAllIn(File dir) {
+        File[] fs = dir.listFiles();
+        if (fs != null) {
+            for (File f : fs) {
+                if (!f.isFile()) continue;
+                String n = f.getName();
+                if (n.endsWith(".seeds") || n.endsWith(".seeds" + BAK_SUFFIX)) f.delete();
+            }
+        }
+        Summary s = summaryIn(dir);
+        return s.targets == 0 && s.backups == 0;
+    }
+
     /** 本目标是否还有任何残留文件（正式 / 临时 / 备份）。 */
     public static boolean hasResidue(Context ctx, String key) {
         return hasResidueIn(dir(ctx), key);

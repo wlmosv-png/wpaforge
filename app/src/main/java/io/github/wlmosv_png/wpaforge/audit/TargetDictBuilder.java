@@ -230,7 +230,19 @@ public final class TargetDictBuilder {
                 else m.add(it.value);
             }
             if (!v.isEmpty()) {
-                buckets.add(v); caps.add(20);
+                /* VALUE 层**不设 cap**（2026-12-03，P1-5）。
+                 *
+                 * 旧实现 cap=20，实测在「4 手机 + 4 姓名 + 生日 + 宽带 + 旧口令 +
+                 * 自由词」时会产出 23 条 VALUE，被静默截掉 3 条 ——
+                 * 而那 3 条是用户**亲手填的事实**（宽带账号、门牌、自由词）。
+                 *
+                 * 这与本类自己的注释直接矛盾：
+                 * 「用户填进来的是关于这个网的事实，A~I 全是猜测 —— 事实必须排在
+                 * 猜测前面」。既然事实优先，就不该先丢事实。
+                 *
+                 * 上限仍由总预算 limit 控制（VALUE 本来就只有十几到二十几条，
+                 * 不会因为不设 cap 而爆量）。 */
+                buckets.add(v); caps.add(Integer.MAX_VALUE);
                 categories.add(L.s("画像·原值", "profile values"));
             }
             if (!c.isEmpty()) {
@@ -550,10 +562,24 @@ public final class TargetDictBuilder {
             stats.add(st);
         }
 
-        // 来源标注：画像派生 / 中文高频 各自打标，审计报告里能看出命中来自哪一层
-        java.util.Set<String> seedVals = new java.util.HashSet<>();
+        /* ── 来源 + 层级标注（2026-12-03，P1-4）──────────────────────
+         *
+         * 旧实现只查一个 {@code seedVals} 集合（profile() 的全部三层），
+         * 于是「zhangwei!」这种系统追加的猜测也被标成 USER_SEED ——
+         * 字面意思是「用户提供的线索」，实际是系统猜的。
+         *
+         * 现在按层拆成三个集合：VALUE / COMBO / MANGLE，
+         * 分别映射到 Candidate.Tier，两者组合才说明「事实还是推测」。
+         * Origin 的既有语义保持不变（30+ 处引用它）。 */
+        java.util.Set<String> seedValue = new java.util.HashSet<>();
+        java.util.Set<String> seedCombo = new java.util.HashSet<>();
+        java.util.Set<String> seedMangle = new java.util.HashSet<>();
         if (seeds != null && !seeds.isEmpty()) {
-            for (SeedDeriver.Item it : SeedDeriver.profile(seeds)) seedVals.add(it.value);
+            for (SeedDeriver.Item it : SeedDeriver.profile(seeds)) {
+                if (it.tier == SeedDeriver.Tier.VALUE) seedValue.add(it.value);
+                else if (it.tier == SeedDeriver.Tier.COMBO) seedCombo.add(it.value);
+                else seedMangle.add(it.value);
+            }
         }
         java.util.Set<String> cnVals = cnCommon == null
                 ? java.util.Collections.emptySet() : new java.util.HashSet<>(cnCommon);
@@ -561,9 +587,21 @@ public final class TargetDictBuilder {
         List<Candidate> out = new ArrayList<>();
         for (String pw : pool) {
             Candidate.Origin origin = Candidate.Origin.VENDOR_RULE;
-            if (seedVals.contains(pw)) origin = Candidate.Origin.USER_SEED;
-            else if (cnVals.contains(pw)) origin = Candidate.Origin.USER_DICT;
-            out.add(new Candidate(pw, origin));
+            Candidate.Tier tier = Candidate.Tier.BUILTIN;
+            if (seedValue.contains(pw)) {
+                origin = Candidate.Origin.USER_SEED;
+                tier = Candidate.Tier.VALUE;          // 用户明确输入的事实
+            } else if (seedCombo.contains(pw)) {
+                origin = Candidate.Origin.USER_SEED;
+                tier = Candidate.Tier.COMBO;          // 两条事实互拼
+            } else if (seedMangle.contains(pw)) {
+                origin = Candidate.Origin.USER_SEED;
+                tier = Candidate.Tier.MANGLE;         // 事实 + 后缀（推测）
+            } else if (cnVals.contains(pw)) {
+                origin = Candidate.Origin.USER_DICT;
+                tier = Candidate.Tier.BUILTIN;
+            }
+            out.add(new Candidate(pw, origin, tier));
             if (out.size() >= limit) break;
         }
 

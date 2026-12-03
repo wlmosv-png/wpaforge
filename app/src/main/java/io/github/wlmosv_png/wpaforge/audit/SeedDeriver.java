@@ -146,30 +146,65 @@ public final class SeedDeriver {
         java.util.LinkedHashSet<String> seen = new LinkedHashSet<>(values);
         for (String v : seen) out.add(new Item(v, Tier.VALUE, "原值"));
 
-        // ---- COMBO：维度互拼（这是主流工具真正的杀招）----
+        /* ---- COMBO：维度互拼（这是主流工具真正的杀招）----
+         *
+         * <h4>2026-12-03：改为**按名字轮转**取（P1-6）</h4>
+         * 旧实现是「外层 for names、内层把该名字的组合全部 push 完」，
+         * 一旦 {@link #MAX_COMBO} 被前面几个名字吃满，后面的名字<b>一条组合都没有</b>。
+         * 实测（4 拼音 + 1 手机 + 生日 + 门牌）：各名字出现在 COMBO 里的条数
+         * = [6, 6, 3, 0] —— 第 4 个名字完全白填，而界面上看不出来。
+         *
+         * 现在按「每个名字轮流贡献 1 条」的方式展开：
+         * 先给每个名字分配它的候选序列，然后第 1 轮各取 1 条、第 2 轮各取 1 条…
+         * 直到 MAX_COMBO。这样 4 个名字都能进，只是每个名字的组合深度浅一点。
+         *
+         * 取舍说明：轮转**不是**为了"更公平好看"，而是因为
+         * 「用户填了 4 个家人名字，其中 1 个被静默丢弃」是不可接受的 ——
+         * 那是用户提供的事实被系统吃掉。深度换广度在这里是对的。 */
         java.util.LinkedHashSet<String> cseen = new LinkedHashSet<>();
+        // 每个名字各自一份候选序列（保持名字内的优先级顺序）
+        List<List<String>> perName = new ArrayList<>();
         for (String n : names) {
+            List<String> mine = new ArrayList<>();
+            java.util.LinkedHashSet<String> local = new java.util.LinkedHashSet<>();
             String ini = initials(n);
             for (String p : phones) {
                 String t4 = p.substring(7);
                 String b8 = p.substring(3);
-                addCombo(combos, cseen, n + t4, "拼音+手机后四位");
-                addCombo(combos, cseen, cap(n) + t4, "拼音+手机后四位");
-                addCombo(combos, cseen, b8 + ini, "手机后八位+首字母");
+                push(local, mine, n + t4);
+                push(local, mine, cap(n) + t4);
+                push(local, mine, b8 + ini);
             }
             if (!mmdd.isEmpty()) {
-                addCombo(combos, cseen, n + mmdd, "拼音+生日月日");
-                addCombo(combos, cseen, cap(n) + mmdd, "拼音+生日月日");
+                push(local, mine, n + mmdd);
+                push(local, mine, cap(n) + mmdd);
             }
-            if (!house.isEmpty()) addCombo(combos, cseen, n + house, "拼音+门牌");
-            if (!year.isEmpty()) addCombo(combos, cseen, n + year, "拼音+出生年");
+            if (!house.isEmpty()) push(local, mine, n + house);
+            if (!year.isEmpty()) push(local, mine, n + year);
             if (!ini.isEmpty()) {
-                if (!mmdd.isEmpty()) addCombo(combos, cseen, ini + mmdd, "首字母+生日月日");
-                if (!house.isEmpty()) addCombo(combos, cseen, ini + house, "首字母+门牌");
-                if (!year.isEmpty()) addCombo(combos, cseen, ini + year, "首字母+出生年");
+                if (!mmdd.isEmpty()) push(local, mine, ini + mmdd);
+                if (!house.isEmpty()) push(local, mine, ini + house);
+                if (!year.isEmpty()) push(local, mine, ini + year);
             }
+            if (!mine.isEmpty()) perName.add(mine);
         }
-        // 两个名字互拼（zhangwei + xiaobao）
+
+        // 轮转展开：第 r 轮，每个名字取它的第 r 条
+        int round = 0;
+        boolean any = true;
+        while (any && combos.size() < MAX_COMBO) {
+            any = false;
+            for (List<String> mine : perName) {
+                if (combos.size() >= MAX_COMBO) break;
+                if (round >= mine.size()) continue;
+                any = true;
+                addCombo(combos, cseen, mine.get(round), "拼音组合");
+            }
+            round++;
+        }
+
+        /* 名字互拼与「门牌/宽带 + 月日」放在轮转之后 ——
+         * 它们是跨维度的少数几条，不该跟单名字组合抢前面的额度。 */
         for (int i = 0; i < names.size(); i++) {
             for (int j = 0; j < names.size(); j++) {
                 if (i == j) continue;
@@ -248,46 +283,89 @@ public final class SeedDeriver {
      * 例：手机后四位出现在 zhangwei8514 里 → 这条值得加分。
      */
     public static List<String> shortFragments(SeedModel s) {
+        return fragments(s, false);
+    }
+
+    /**
+     * **区分度低的片段**：命中了也不能说明什么，必须与强片段区别对待。
+     *
+     * <p>为什么单独给（2026-12-03，P1-8）：审计实测
+     * {@code shortFragments} 里含手机号前四位 {@code 1380} —— 那是号段，
+     * 几乎所有 138 号段用户的手机号都会产出它。而排序器命中任一片段就 +500，
+     * 于是 {@code abc1380xyz}（纯噪声）得 605 分，比真实高频口令
+     * {@code 12345678}（435 分）还高。
+     *
+     * <p>这里列出**所有应当降权或忽略**的片段：
+     * <ul>
+     *   <li>手机号前 4 位（号段，公共信息）</li>
+     *   <li>手机号前 3 位（同上，更短）</li>
+     *   <li>出生年前 2 位（{@code 19}，毫无区分度）</li>
+     * </ul>
+     * 排序器用 {@link #shortFragments} 时应当把这些排除或按很低权重处理。
+     */
+    public static List<String> weakFragments(SeedModel s) {
+        return fragments(s, true);
+    }
+
+    private static List<String> fragments(SeedModel s, boolean weakOnly) {
         LinkedHashSet<String> out = new LinkedHashSet<>();
         if (s == null) return new ArrayList<>();
         for (String p : s.phones) {
             String d = SeedModel.digits(p);
             if (d.length() != 11) continue;
-            out.add(d.substring(3));   // 后八位
-            out.add(d.substring(7));   // 后四位
-            out.add(d.substring(0, 4));// 前四位（号段）
+            if (weakOnly) {
+                out.add(d.substring(0, 4));   // 号段前四位（公共）
+                out.add(d.substring(0, 3));   // 号段前三位
+            } else {
+                out.add(d.substring(3));   // 后八位
+                out.add(d.substring(7));   // 后四位
+                // 前四位（号段）**不再进强片段** —— 它是公共信息，见 weakFragments
+            }
         }
         String[] bd = SeedModel.birthdayForms(SeedModel.t(s.birthday));
         if (!bd[0].isEmpty()) {
-            out.add(bd[0]);
-            out.add(bd[0].substring(0, 4));   // 出生年
-            out.add(bd[2]);                   // 月日
+            if (weakOnly) {
+                out.add(bd[0].substring(0, 2));   // "19" / "20" —— 无区分度
+            } else {
+                out.add(bd[0]);
+                out.add(bd[0].substring(0, 4));   // 出生年
+                out.add(bd[2]);                   // 月日
+            }
         }
-        for (String n : s.names) {
-            String v = norm(n);
-            if (v.length() >= 4) out.add(v.substring(0, 4));
-            String ini = initials(v);
-            if (ini.length() >= 2) out.add(ini);
+        if (!weakOnly) {
+            for (String n : s.names) {
+                String v = norm(n);
+                if (v.length() >= 4) out.add(v.substring(0, 4));
+                String ini = initials(v);
+                if (ini.length() >= 2) out.add(ini);
+            }
+            String h = SeedModel.digits(s.houseNo);
+            if (h.length() >= 3) out.add(h);
+            String l = SeedModel.digits(s.landline);
+            if (l.length() >= 4) out.add(l.substring(Math.max(0, l.length() - 4)));
+            for (String c : s.customs) {
+                String v = SeedModel.t(c);
+                if (v.length() >= 4) out.add(v);
+            }
+            if (!SeedModel.t(s.oldPassword).isEmpty()) out.add(SeedModel.t(s.oldPassword));
         }
-        String h = SeedModel.digits(s.houseNo);
-        if (h.length() >= 3) out.add(h);
-        String l = SeedModel.digits(s.landline);
-        if (l.length() >= 4) out.add(l.substring(Math.max(0, l.length() - 4)));
-        for (String c : s.customs) {
-            String v = SeedModel.t(c);
-            if (v.length() >= 4) out.add(v);
-        }
-        if (!SeedModel.t(s.oldPassword).isEmpty()) out.add(SeedModel.t(s.oldPassword));
 
         List<String> list = new ArrayList<>();
         for (String x : out) {
             String v = x.toLowerCase(Locale.ROOT);
-            if (v.length() >= 4) list.add(v);
+            if (v.length() >= 2) list.add(v);
         }
         return list;
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 往「某个名字的候选序列」里加一条（同名字内去重，不跨名字）。 */
+    private static void push(LinkedHashSet<String> local, List<String> mine, String v) {
+        String s = SeedModel.t(v);
+        if (s.isEmpty() || tooLongForCombining(s)) return;
+        if (local.add(s)) mine.add(s);
+    }
 
     private static void addCombo(List<Item> out, LinkedHashSet<String> seen, String v, String from) {
         if (out.size() >= MAX_COMBO) return;

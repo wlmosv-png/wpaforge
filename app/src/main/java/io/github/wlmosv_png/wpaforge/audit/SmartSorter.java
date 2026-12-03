@@ -91,15 +91,27 @@ public final class SmartSorter {
             if (mac.length() >= 6) macTail = mac.substring(mac.length() - 6).toLowerCase();
         }
 
-        // 线索索引：一次性建好，别在每条候选里重算
+        /* 线索索引：一次性建好，别在每条候选里重算。
+         *
+         * 2026-12-03（P1-8）：片段分**强/弱**两档。
+         * 旧实现把手机号号段前四位（1380）与精确手机号同等对待，
+         * 命中就 +500 —— 而 1380 是公共信息，任何 138 号段的号都会产出它。
+         * 实测 abc1380xyz（纯噪声）得 605 分，高于 12345678（真实高频）435 分。
+         *
+         * 现在：强片段 +500（后八位 / 后四位 / 姓名片段 / 门牌 / 旧口令），
+         * 弱片段（号段前四位、前三位、出生年前两位）+0 —— 只记录，不加分。 */
         Set<String> seedExact = new HashSet<>();
         List<String> seedFrag = new ArrayList<>();
+        Set<String> weakFrag = new HashSet<>();
         if (seeds != null && !seeds.isEmpty()) {
             for (String v : seeds.rawValues()) seedExact.add(v.toLowerCase(java.util.Locale.ROOT));
             for (SeedDeriver.Item it : SeedDeriver.profile(seeds)) {
                 seedExact.add(it.value.toLowerCase(java.util.Locale.ROOT));
             }
             seedFrag = SeedDeriver.shortFragments(seeds);
+            for (String w : SeedDeriver.weakFragments(seeds)) weakFrag.add(w);
+            // 强片段里若与弱片段重合，弱的那份应当让位（强优先）
+            for (String w : weakFrag) seedFrag.remove(w);
         }
         Set<String> cnSet = cnCommon == null ? null : new HashSet<>(cnCommon);
 

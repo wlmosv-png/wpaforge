@@ -1,5 +1,7 @@
 package io.github.wlmosv_png.wpaforge.scan;
 
+import io.github.wlmosv_png.wpaforge.L;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -46,11 +48,15 @@ public final class ScanDiff {
         public String label(String sep) {
             if (firstEver) return "";
             if (!changed()) return "";
+            // 2026-12-05：此前只有中文，英文界面下 Scan 页顶部显示
+            // 「Updated just now · 新增 9 台 · 消失 4 台」。改走 L.s。
             StringBuilder sb = new StringBuilder();
-            if (added > 0) sb.append("新增 ").append(added).append(" 台");
+            if (added > 0) {
+                sb.append(L.s("新增 ", "new ")).append(added).append(L.s(" 台", ""));
+            }
             if (removed > 0) {
                 if (sb.length() > 0) sb.append(sep);
-                sb.append("消失 ").append(removed).append(" 台");
+                sb.append(L.s("消失 ", "gone ")).append(removed).append(L.s(" 台", ""));
             }
             return sb.toString();
         }

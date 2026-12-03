@@ -97,7 +97,6 @@ public class UiTextI18nGateTest {
         {"io/github/wlmosv_png/wpaforge/audit/TaskQueue.java", "audit/TaskQueue.java"},   // 待整改：审计/恢复链路文案未全量双语，10 处
         {"io/github/wlmosv_png/wpaforge/scan/LanProbeExecutor.java", "scan/LanProbeExecutor.java"},   // 待整改：扫描链路文案未全量双语，3 处
         {"io/github/wlmosv_png/wpaforge/scan/PrivScanReader.java", "scan/PrivScanReader.java"},   // 待整改：扫描链路文案未全量双语，1 处
-        {"io/github/wlmosv_png/wpaforge/scan/ScanDiff.java", "scan/ScanDiff.java"},   // 待整改：扫描链路文案未全量双语，2 处
         {"io/github/wlmosv_png/wpaforge/scan/Scanner.java", "scan/Scanner.java"},   // 待整改：扫描链路文案未全量双语，1 处
         {"io/github/wlmosv_png/wpaforge/ui/AuthorCard.java", "ui/AuthorCard.java"},   // 待整改：UI 辅助类文案未全量双语，1 处
         {"io/github/wlmosv_png/wpaforge/ui/LogFilter.java", "ui/LogFilter.java"},   // 待整改：UI 辅助类文案未全量双语，1 处

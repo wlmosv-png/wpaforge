@@ -70,6 +70,10 @@
 - 观测页：频谱雷达 + 信道占用与建议，该换哪条信道一眼看得出
 - 局域网侦察：扫同网段存活主机与常见端口，按厂商归类，报告可导出
 - WPS 四层候选（厂商算法 / 内置弱 PIN 表 / 自定义列表 / 拆半攻击），含断点续跑
+  - ⚠️ **WPS 是实验性功能，且无法独立验证命中**：App 进程没有 root，
+    读不到 `WifiConfigStore` 与 supplicant 日志，所有证据都由 root helper 采集。
+    App 只能检查「helper 自述是否自洽」，不能证明 PIN 真的在目标 AP 上成功。
+    详见 [`docs/WPS-TRUST-BOUNDARY.md`](docs/WPS-TRUST-BOUNDARY.md)
 - 离线校验 `.hc22000` / `.22000`（hashcat 格式）：EAPOL 与 PMKID 两条路径，1 万条约 37 秒。
   `.cap` / `.pcap` **不能直接导入** —— 需先用 `hcxpcapngtool` 转成 22000 格式
 - 字典能搜能合并能编辑（包含 / 前缀 / 后缀 / 正则），大字典编辑不再丢数据

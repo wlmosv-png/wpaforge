@@ -7857,16 +7857,46 @@ public class MainActivity extends Activity {
         final io.github.wlmosv_png.wpaforge.audit.DictSnapshot saved =
                 io.github.wlmosv_png.wpaforge.DictSnapshotStore.load(this);
         if (!saved.present()) return;
-        if (!saved.onDisk()) {
-            dictRestoreNote = L.f(
-                    "上次使用的字典「%s」（%d 条，指纹 %s）只存在于内存里，"
-                            + "应用重开后已失效，请重新选择或派生一本。",
-                    "The dictionary \"%s\" (%d entries, id %s) lived only in memory; after the "
-                            + "restart it is gone. Pick or derive one again.",
-                    saved.name, saved.count, saved.fingerprint());
-            return;
+
+        /* 2026-12-05（DictSnapshot 空名误判）：
+         *
+         * 旧实现只要快照的 filePath 为空就宣布「只存在于内存里，已失效」。
+         * 但快照是在 setDictionary 那一刻建的 —— 那次调用若传了空 path
+         * （生成器先算候选、稍后才落盘），这条快照就永久是「未落盘」，
+         * 此后哪怕文件确实写到了盘上，界面仍说它死了。
+         *
+         * 真机现象：审计页显示「上次使用的字典「」（336 条，指纹 F089A4C5…）
+         * 只存在于内存里」，而 /sdcard/Download/WPAForge-dict/内置生成器.txt
+         * 好好的躺在盘上（3405 B / 336 行 / 同一指纹）。
+         *
+         * 现在改成三级判定：
+         *   ① 快照自带 path 且哈希对得上     → 直接用
+         *   ② 按内容指纹在两个字典目录里找   → 找到就用（内容即身份）
+         *   ③ 都找不到                      → 才说失效，并明确说「找不到同内容文件」
+         *
+         * 绝不因为「名字是空的」就宣布失效 —— 名字本来就不是身份。
+         * 也绝不拿名字匹配到的文件直接当身份：名字只作提示，内容指纹说了算。 */
+        String resolvedPath = saved.filePath;
+        if (!saved.selfPathUsable()) {
+            final java.io.File pub = io.github.wlmosv_png.wpaforge.audit.DictStore.defaultDir(this);
+            final java.io.File priv = io.github.wlmosv_png.wpaforge.audit.DictStore.privateDir(this);
+            java.io.File found = saved.findOnDiskByContent(pub, priv);
+            if (found == null) {
+                /* 内容也找不到 —— 这时才真的失效。文案要说清是哪一级没找到，
+                 * 不能笼统说「只在内存里」（那句话在文件明明存在时是误导）。 */
+                dictRestoreNote = L.f(
+                        "上次使用的字典「%s」（%d 条，指纹 %s）在字典目录里找不到同内容文件，"
+                                + "应用重开后无法恢复。请重新选择或派生一本。",
+                        "The last dictionary \"%s\" (%d entries, id %s) has no matching file "
+                                + "in the dictionary folders, so it cannot be restored after a "
+                                + "restart. Pick or derive one again.",
+                        saved.name.isEmpty() ? L.s("(未命名)", "(unnamed)") : saved.name,
+                        saved.count, saved.fingerprint());
+                return;
+            }
+            resolvedPath = found.getAbsolutePath();
         }
-        final String path = saved.filePath;
+        final String path = resolvedPath;
         final long epoch = dictEpoch;   // 恢复开始时的代际
         new Thread(() -> {
             String nowHash = io.github.wlmosv_png.wpaforge.audit.DictSnapshot
@@ -7890,13 +7920,25 @@ public class MainActivity extends Activity {
                     return;
                 }
                 if (r != null && !r.isEmpty() && saved.matches(r)) {
-                    applyDict(r, saved.name, path, saved.source);
+                    /* 恢复时把名字补上：空名会让下次重开继续显示「未命名」。
+                     * 用文件名作名字（去扩展名）—— 那是盘上真实存在的东西，
+                     * 比空串诚实。 */
+                    String restoreName = saved.name;
+                    if (restoreName.isEmpty()) {
+                        String fn = new java.io.File(path).getName();
+                        restoreName = fn.replaceAll("\\.(txt|lst|dic)$", "");
+                    }
+                    applyDict(r, restoreName, path, saved.source);
                     dictRestoreNote = "";
-                    dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO, saved.name,
+                    /* 空名兜底：快照的 name 可能为空（历史数据 / 建快照时没传名）。
+                     * 直接显示成「」会让用户以为数据坏了；用「(未命名)」如实说明。 */
+                    final String dispName = saved.name.isEmpty()
+                            ? L.s("(未命名)", "(unnamed)") : saved.name;
+                    dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO, dispName,
                             L.s("已恢复上次使用的字典", "Restored the last dictionary"),
                             L.f("名称: %s\n条数: %d\n内容指纹: %s\n文件: %s\n文件指纹: %s",
                                     "Name: %s\nEntries: %d\nContent id: %s\nFile: %s\nFile id: %s",
-                                    saved.name, r.size(), saved.fingerprint(), path,
+                                    dispName, r.size(), saved.fingerprint(), path,
                                     saved.fileId()));
                 } else {
                     dictRestoreNote = L.f(
@@ -7904,7 +7946,8 @@ public class MainActivity extends Activity {
                                     + "为避免跑错内容，请重新选择或派生一本。",
                             "The last dictionary \"%s\" (%d entries, id %s) is stale: %s. "
                                     + "Pick or derive one again to avoid running the wrong content.",
-                            saved.name, saved.count, saved.fingerprint(),
+                            saved.name.isEmpty() ? L.s("(未命名)", "(unnamed)") : saved.name,
+                            saved.count, saved.fingerprint(),
                             h.isEmpty()
                                     ? L.s("文件不存在或不可读", "file missing or unreadable")
                                     : L.s("文件内容已被改动", "file content changed"));

@@ -1,5 +1,103 @@
 # Changelog
 
+## [1.9.82] - 2026-12-05
+
+> ### 字典链路整改：统一闸门、隔离不可执行、空模板单独状态
+
+本轮只修**正确性**，不动任何候选内容、词根、后缀、组合、排序、预算策略。
+生成器产出与 1.9.81 逐条一致（`f089a4c5…`）。
+
+### 一、P0-1：QUARANTINED / ARCHIVED 真正阻断执行（F-02）
+
+**问题**（审计 `GENERATOR-AUDIT.md` §5 F-02）：
+`AssetMeta.usable()` 全仓只被测试和统计分支引用，**没有任何执行路径调用它**。
+于是隔离的 `03 内置字母数字混合`（13255 条里 10440 条是英文词典词）
+照样出现在「选择字典」里、照样能被选中整本跑完。这是「修了 UI 没修行为」。
+
+**修复**：新增 `audit/DictAdmission.java`，唯一准入判定。四道防线全部接上：
+
+| 防线 | 位置 | 作用 |
+|---|---|---|
+| ① 列表 | `MainActivity.showDictPicker` | 不可用项不列入可选；改为附注说明「N 本已隔离/归档/为空」 |
+| ② 加载 | `MainActivity.loadDictFile` | 选中后、读盘前再查一次 |
+| ③ 入队 | `MainActivity.startConnect` | 点「开始」后、写队列前再查一次 |
+| ④ 执行 | `CrackService.executeTask` | 服务端权威，加载候选前最后一次 |
+
+四道**各自独立**，任一处被绕过其余仍生效。拒绝时：
+- 给出明确原因（隔离/归档/导入中/缺失/空内容）
+- **不清空当前字典**、**不静默换成别的字典**
+- 服务端拒绝时把 `dictPath` 置空，避免每次重试都撞同一道墙
+
+生命周期以 `AssetStore` 持久化记录为权威，用户手动停用/重新启用的操作优先生效。
+
+### 二、P0-2：merge / save / load 共用同一校验闸门（F-01）
+
+**问题**：四条路径各有一套闸门。
+
+| 路径 | 长度 | ASCII |
+|---|---|---|
+| `BuiltinMerge.merge` | ✅ | ❌ |
+| `DictStore.merge` | ✅ | ❌ |
+| `DictStore.load` | ✅ | ✅ |
+| `DictStore.save` / `writeAtomic` | ❌ | ❌ |
+
+实测后果：精华包 `raw=10775 → kept=8632 → load=8631`。差的那 1 条是
+`top2025.txt` 里的 `contraseña` —— 合并时收下、保存成功、统计报 8632，
+加载时被 ASCII 闸门拒掉。用户看到「已生成 8632 条」，实际只能跑 8631 条。
+
+**修复**：新增 `audit/PassphraseGate.java`，唯一闸门（8–63 位、0x20–0x7E）。
+`BuiltinMerge` / `DictStore.merge` / `DictStore.load` / `DictCount.isValid` /
+`TargetDictBuilder.isUsablePassphrase` 全部改调它。
+`DictStore.isAsciiPassphrase` 保留为 `@Deprecated` 兼容壳，实现转发到闸门。
+
+合并结果新增 `rejectedCount` 与 `rejectedByReason`，UI 如实报出
+「另有 N 条未通过校验已剔除」—— 不静默丢弃、不伪造计数。
+
+**数字变化**：`raw 10775→10774`、`kept 8632→8631`。
+这不是内容变少，是**虚高的那 1 条被如实剔除**，统计与可执行数从此一致。
+
+### 三、P1-1：空模板不再伪装成可执行资产（F-03）
+
+**问题**：`94 规则-本地号段模板` 前缀为空 → 展开 0 条 → 实际不可执行，
+但 `BuiltinDicts.java:389` 未传 status，默认 `ACTIVE`。
+
+**修复**：`BuiltinDicts.Status` 新增 `TEMPLATE`。语义与另外两个都不同：
+
+| 状态 | 释放到磁盘 | 可执行 | 含义 |
+|---|---|---|---|
+| `ACTIVE` | ✅ | ✅ | 内容与名称一致 |
+| `TEMPLATE` | ✅ | ❌ | 结构正确但内容未填 |
+| `QUARANTINED` | ❌ | ❌ | 内容与名称不符 |
+| `ARCHIVED` | ❌（进回收站） | ❌ | 已停用 |
+
+模板**必须释放**（用户要打开填前缀），但**不可执行**。
+新增 `Item.releaseable()` 与 `BuiltinDicts.releaseableItems()` 表达这个区别；
+`release()` 与 `migrateLegacyNames()` 改用 `releaseableItems()`。
+
+`DictAdmission` 另有一条通用规则：`validRecordCount == 0` 一律不准入，
+不管生命周期是什么 —— 这条覆盖所有「空内容」情形，不只 94。
+
+### 四、P1-2：文案数字不再硬编码
+
+**问题**：`buildEssentialPack` 的注释写「7 本核心档」「合计约 1.35 万条」
+「并集约 1.08 万条」；而 `mergeableCore()` 实际只返回 4 本，实测 10774 / 8631。
+
+**修复**：注释改为不写死数字；Toast 文案里的每个数字都取自
+`BuiltinMerge.Out`（本次真实合并结果），并新增「被闸门剔除 N 条」的说明。
+
+### 五、测试
+
+新增 `audit/DictAdmissionGateTest.java`（62 项）：闸门边界、全链路一致性、
+生命周期拒绝、空内容拒绝、统计恒等式。
+
+既有测试按预期更新（不是放宽，是**期望值跟着真实行为变**）：
+- `SourceRankTest`：可发布集合 9→8、穷举档 5→4（94 改为 TEMPLATE），
+  并新增三条断言锁住「TEMPLATE 可释放但不可执行」
+- `BuiltinDictAuditTest`：10775→10774、8632→8631、`[2493,75,3011,3053]`→`[2493,74,3011,3053]`，
+  并新增两条断言：拒掉 1 条且原因是 `NON_ASCII`、结果里不含 `contraseña`
+
+全量门禁：**10157 通过 / 0 失败 / 273 类**（1.9.81 为 10090 / 0 / 272）。
+
 ## [1.9.81] - 2026-12-05
 
 > ### WPS 主动扫描 + 统计维度分离 + 字典页布局回收

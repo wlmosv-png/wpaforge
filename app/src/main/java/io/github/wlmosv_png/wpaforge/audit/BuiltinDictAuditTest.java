@@ -159,14 +159,31 @@ public class BuiltinDictAuditTest {
         ok("参与合并的是核心档 4 本（规则字典按区间展开，不参与）",
                 books.size() == 4, "" + books.size());
         BuiltinMerge.Out merged = BuiltinMerge.merge(books, assetSourceForTest());
-        ok("去重前 = 各本可跑之和 10775", merged.rawCount == 10775, "" + merged.rawCount);
-        ok("去重后 = 并集 8632", merged.keptCount() == 8632, "" + merged.keptCount());
+        /* 2026-12-05 P0 整改（F-01）：数字从 10775/8632 变为 10774/8631。
+         *
+         * 差的那 1 条是 top2025.txt 里的 `contraseña` —— 含非 ASCII。
+         * 旧实现 merge 只判长度（收下）、load 判 ASCII（拒掉），
+         * 于是「已生成 8632 条」实际只能跑 8631 条。
+         *
+         * 现在合并阶段就用同一个 PassphraseGate 拒掉，统计与可执行数天然一致。
+         * 这不是数字变小了，是**虚高的那 1 条被如实剔除**。 */
+        ok("去重前 = 各本可跑之和 10774（原 10775，contraseña 已按闸门拒）",
+                merged.rawCount == 10774, "" + merged.rawCount);
+        ok("去重后 = 并集 8631（原 8632）",
+                merged.keptCount() == 8631, "" + merged.keptCount());
+        ok("被闸门拒掉 1 条且原因是 NON_ASCII",
+                merged.rejectedCount == 1
+                        && merged.rejectedByReason.get(PassphraseGate.Reason.NON_ASCII) != null
+                        && merged.rejectedByReason.get(PassphraseGate.Reason.NON_ASCII) == 1,
+                "rejected=" + merged.rejectedCount + " " + merged.rejectedByReason);
+        ok("合并结果里不含 contraseña",
+                !merged.lines.contains("contraseña"), "");
         ok("重复 2143 条（19.9%）", merged.duplicates() == 2143, "" + merged.duplicates());
         ok("合并结果本身无重复",
                 new LinkedHashSet<>(merged.lines).size() == merged.lines.size());
         ok("并集小于各行之和（确实去了重）", merged.keptCount() < merged.rawCount);
-        java.util.List<Integer> wantAdded = java.util.Arrays.asList(2493, 75, 3011, 3053);
-        ok("每本净增 = 预期（顺序即优先级）",
+        java.util.List<Integer> wantAdded = java.util.Arrays.asList(2493, 74, 3011, 3053);
+        ok("每本净增 = 预期（顺序即优先级；top2025 少 1 条）",
                 merged.addedPerBook.equals(wantAdded), "" + merged.addedPerBook);
         ok("共享头部在合并结果里只出现一次",
                 merged.lines.indexOf("12345678") == merged.lines.lastIndexOf("12345678"));

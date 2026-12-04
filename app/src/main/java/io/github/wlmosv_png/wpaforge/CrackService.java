@@ -1172,6 +1172,36 @@ public class CrackService extends Service {
         // 续跑时必须用完全相同的规则重建列表，否则 offset 会对不上。
         {
             List<Candidate> base;
+            /* 执行前准入 —— 第三道防线，也是**服务端权威**（2026-12-05 P0 整改 F-02）。
+             *
+             * 前两道在 UI 进程（选择器过滤、loadDictFile 校验）。但服务是独立进程，
+             * 任务可能来自：
+             *   · 队列里的历史任务（入队时字典还 ACTIVE，现在已被隔离）
+             *   · 计划接力（DictPlan 存的是路径，成员可能已被停用）
+             *   · 界面恢复（applyDict 从服务权威恢复，绕开选择器）
+             * 所以这里必须再查一次。**服务是最后一道门，它说不行就不行。**
+             *
+             * 拒绝时不加载任何候选、不静默换成别的字典、不清空队列 ——
+             * 只把 dictPath 置空让下面的分支走「候选为空」，并把原因写进日志。
+             * 之所以要真的改任务：否则每次重试都会再撞一次同一道墙。 */
+            if (task.dictPath != null && !task.dictPath.isEmpty()) {
+                java.io.File __df = new java.io.File(task.dictPath);
+                io.github.wlmosv_png.wpaforge.audit.AssetStore __st =
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                                io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+                io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __ad =
+                        io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                                task.dictName, __df, __st);
+                if (!__ad.allowed) {
+                    log(L.f("拒绝执行：字典「%s」不可用 —— %s",
+                            "Refusing to run: dictionary \"%s\" is not usable - %s",
+                            task.dictName, __ad.reason));
+                    task.dictPath = "";
+                    task.dictSize = 0;
+                    TaskQueue.update(this, task);
+                }
+            }
+
             if (task.dictPath != null && !task.dictPath.isEmpty()) {
                 base = DictStore.load(new java.io.File(task.dictPath), 0);
                 log(L.f("加载字典 %s -> %d 条", "Loaded dictionary %s -> %d entries",

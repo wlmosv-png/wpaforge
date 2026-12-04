@@ -782,15 +782,16 @@ public final class TargetDictBuilder {
      * <p>与 {@link #add} 的闸门同一口径，单独抽出来是为了在不改动 pool 的
      * 前提下判断「这条为什么没进池」。
      */
+    /**
+     * 值本身是否可能成为 WPA 口令 —— 已收口到 {@link PassphraseGate}
+     * （2026-12-05 P0 整改 F-01）。
+     *
+     * <p>保留方法名是因为它在多处被用来解释「这条为什么没进池」，
+     * 但实现只认一个闸门。
+     */
     private static boolean isUsablePassphrase(String pw) {
         if (pw == null) return false;
-        String p = pw.trim();
-        if (p.length() < 8 || p.length() > 63) return false;
-        for (int i = 0; i < p.length(); i++) {
-            char ch = p.charAt(i);
-            if (ch < 0x20 || ch > 0x7E) return false;
-        }
-        return true;
+        return PassphraseGate.accept(pw.trim());
     }
 
     private static boolean add(LinkedHashSet<String> pool, String pw, int limit) {

@@ -452,7 +452,8 @@ public final class DictStore {
      * 固定字面量，中英两套都认。与 {@link BuiltinDicts.Item#fileName()}
      * 「磁盘标识不随语言变」是同一条原则。
      */
-    private static boolean detectRule(File f) {
+    public static boolean detectRule(File f) {
+        if (f == null || !f.isFile()) return false;
         if (f.length() > 4096) return false;   // 规则文件都很小
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
                 new FileInputStream(f), StandardCharsets.UTF_8))) {
@@ -704,14 +705,12 @@ public final class DictStore {
             while ((line = r.readLine()) != null && seen.size() < limit) {
                 String t = line.replace("\uFEFF", "").trim();
                 if (t.isEmpty() || t.startsWith("#")) continue;
-                if (t.length() < 8 || t.length() > 63) continue;  // WPA 合法长度
-                /* 字符集闸门（与 TargetDictBuilder.add 同一口径）。
-                 *
-                 * 即便文件是合法 UTF-8，里面仍可能有中文 / 全角 / emoji ——
-                 * 那是「合法 UTF-8」但**不是合法 WPA passphrase**。
-                 * WPA passphrase 规范是 8–63 个 ASCII 可打印字符（0x20–0x7E）。
-                 */
-                if (!isAsciiPassphrase(t)) continue;
+                /* 闸门（2026-12-05 P0 整改 F-01）：长度 + 字符集收口到
+                 * {@link PassphraseGate}。此前这里手写两段判断，而
+                 * BuiltinMerge / DictStore.merge 只判长度、writeAtomic 一段都不判 ——
+                 * 于是同一条数据「合并时接受、加载时拒绝」（实测 contraseña）。
+                 * 现在全链路只认这一个实现。 */
+                if (!PassphraseGate.accept(t)) continue;
                 seen.add(t);
             }
         } catch (Exception e) {
@@ -759,16 +758,15 @@ public final class DictStore {
     /**
      * 是否全部落在 WPA passphrase 允许的字符范围内（0x20–0x7E）。
      *
-     * <p>与 {@code TargetDictBuilder.add()} 的字符集闸门同一口径 ——
-     * 两处各写一遍会漂移，所以这里显式点名对齐。
+     * <p>2026-12-05 P0 整改（F-01）：实现已收口到 {@link PassphraseGate}。
+     * 这里保留方法只为兼容既有调用点，**语义与闸门完全一致** ——
+     * 任何新增代码都应直接调 {@link PassphraseGate#accept(String)}。
+     *
+     * @deprecated 用 {@link PassphraseGate#accept(String)}。
      */
+    @Deprecated
     static boolean isAsciiPassphrase(String p) {
-        if (p == null || p.isEmpty()) return false;
-        for (int i = 0; i < p.length(); i++) {
-            char c = p.charAt(i);
-            if (c < 0x20 || c > 0x7E) return false;
-        }
-        return true;
+        return PassphraseGate.accept(p);
     }
 
     /**
@@ -872,7 +870,10 @@ public final class DictStore {
         for (File f : sources) {
             if (set.size() >= max) break;
             for (String l : readLines(f)) {
-                if (l.length() >= 8 && l.length() <= 63) set.add(l);
+                /* 闸门（2026-12-05 P0 整改 F-01）：与 load 同一实现。
+                 * 旧实现只判长度，含非 ASCII 的行会被写进目标文件，
+                 * 而 load 时被拒 —— 统计虚高。 */
+                if (PassphraseGate.accept(l)) set.add(l);
                 if (set.size() >= max) break;
             }
         }

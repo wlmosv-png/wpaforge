@@ -36,15 +36,28 @@ public final class BuiltinMerge {
     public static final class Out {
         /** 去重后按顺序排好的口令 */
         public final List<String> lines;
-        /** 各本有效条数之和（去重前） */
+        /** 各本有效条数之和（去重前，已过闸门） */
         public final int rawCount;
         /** 每本对并集的**净增**条数，顺序与传入的书单一致 */
         public final List<Integer> addedPerBook;
+        /** 被闸门拒掉的条数（2026-12-05 P0 整改 F-01 新增） */
+        public final int rejectedCount;
+        /** 拒绝原因分布（便于说明「为什么少了」） */
+        public final java.util.Map<PassphraseGate.Reason, Integer> rejectedByReason;
 
         Out(List<String> lines, int rawCount, List<Integer> added) {
+            this(lines, rawCount, added, 0, java.util.Collections.emptyMap());
+        }
+
+        Out(List<String> lines, int rawCount, List<Integer> added,
+            int rejectedCount,
+            java.util.Map<PassphraseGate.Reason, Integer> rejectedByReason) {
             this.lines = lines;
             this.rawCount = rawCount;
             addedPerBook = added;
+            this.rejectedCount = rejectedCount;
+            this.rejectedByReason = rejectedByReason == null
+                    ? java.util.Collections.emptyMap() : rejectedByReason;
         }
 
         public int keptCount() {
@@ -80,6 +93,9 @@ public final class BuiltinMerge {
         Set<String> seen = new LinkedHashSet<>();
         List<Integer> added = new ArrayList<>();
         int raw = 0;
+        int rejected = 0;
+        java.util.Map<PassphraseGate.Reason, Integer> reasons =
+                new java.util.LinkedHashMap<>();
 
         if (books != null && src != null) {
             for (BuiltinDicts.Item it : books) {
@@ -90,7 +106,19 @@ public final class BuiltinMerge {
                     if (l == null) continue;
                     String p = l.trim();
                     if (p.isEmpty() || p.startsWith("#")) continue;
-                    if (p.length() < 8 || p.length() > 63) continue;   // 与运行时闸门同口径
+                    /* 闸门（2026-12-05 P0 整改 F-01）：与 DictStore.load 同一实现。
+                     *
+                     * 旧实现只判长度（`p.length() < 8 || p.length() > 63`），
+                     * 而 load 额外判 ASCII —— 实测 06 里的 contraseña 被
+                     * 合并进精华包、保存成功、统计报 8632，但 load 只得 8631。
+                     *
+                     * 现在合并阶段就用同一闸门拒掉，统计与可执行数天然一致。 */
+                    PassphraseGate.Reason why = PassphraseGate.check(p);
+                    if (!why.accepted()) {
+                        rejected++;
+                        reasons.merge(why, 1, Integer::sum);
+                        continue;
+                    }
                     raw++;
                     if (seen.add(p)) {
                         out.add(p);
@@ -100,7 +128,7 @@ public final class BuiltinMerge {
                 added.add(n);
             }
         }
-        return new Out(out, raw, added);
+        return new Out(out, raw, added, rejected, reasons);
     }
 
     /** 当前清单里**参与合并**的本：核心档，且不是规则字典（规则按区间展开，没有行可合并）。 */

@@ -2098,10 +2098,19 @@ public class DictActivity extends Activity {
                 io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
         if (bi != null
                 && bi.status != io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ACTIVE) {
-            String badge = bi.status
-                    == io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ARCHIVED
-                    ? L.s("已停用", "ARCHIVED")
-                    : L.s("已隔离", "QUARANTINED");
+            String badge;
+            switch (bi.status) {
+                case ARCHIVED:
+                    badge = L.s("已停用", "ARCHIVED");
+                    break;
+                case TEMPLATE:
+                    badge = L.s("模板·需先配置", "TEMPLATE · needs setup");
+                    break;
+                case QUARANTINED:
+                default:
+                    badge = L.s("已隔离", "QUARANTINED");
+                    break;
+            }
             sb.insert(0, badge + " · ");
         }
 
@@ -2896,10 +2905,20 @@ public class DictActivity extends Activity {
     /**
      * 把内置核心档合并去重成一份「精华包」（2026-11-15）。
      *
-     * <p>为什么值得单独一个入口：7 本核心档头部高度重叠（{@code 12345678} 同时在 8 本里），
-     * 合计约 1.35 万条、**并集只有约 1.08 万条**。运行期靠 {@code triedSet} 去重不彻底 ——
+     * <p>为什么值得单独一个入口：核心档头部高度重叠（{@code 12345678} 同时出现在多本里），
+     * 运行期靠 {@code triedSet} 去重不彻底 ——
      * 它只收「已证实为错」的候选，在拿不到候选级证据的目标上，重复的头部会被每本各试一遍。
-     * 合并一次能省掉两成在线时间，而且**原始 7 本一条不动**（你单独用某本、或改过某本都不受影响）。
+     * 合并一次能省掉两成在线时间，而且**原始各本一条不动**
+     * （你单独用某本、或改过某本都不受影响）。
+     *
+     * <h3>数字不再写死（2026-12-05 P1 整改）</h3>
+     * 旧注释写「7 本核心档」「合计约 1.35 万条」「并集约 1.08 万条」——
+     * 而 {@link BuiltinMerge#mergeableCore()} 实际只返回 4 本（02/09/10 已归档或隔离），
+     * 实测 raw=10774、kept=8631。文案与实现差着一整代。
+     *
+     * <p>现在这三处数字全部删掉，改为运行期从 {@link BuiltinMerge.Out} 取真实值，
+     * 弹窗里显示的就是这次实际合并的结果。任务书要求「所有数量必须来自真实数据或
+     * 统一统计接口，不得在 UI 中硬编码资产数量」。
      *
      * <p>取自**磁盘上已释放**的文件而不是 assets：你改过的内容才是你真正会跑的。
      */
@@ -2916,14 +2935,23 @@ public class DictActivity extends Activity {
             } else {
                 File f = new File(dir, BuiltinMerge.mergedName());
                 boolean ok = DictStore.save(f, out.lines);
+                /* 文案里的每个数字都来自 out（本次真实合并结果）——
+                 * 任务书要求「不得在 UI 中硬编码资产数量」。
+                 * 被闸门拒掉的条数也如实报出来，否则用户会以为「少了几条是丢了」。 */
+                String rejNote = out.rejectedCount > 0
+                        ? L.s("；另有 " + out.rejectedCount
+                                        + " 条未通过校验（长度或字符集不合规）已剔除",
+                              "; " + out.rejectedCount
+                                      + " entries failed validation (length/charset) and were dropped")
+                        : "";
                 msg = ok
                         ? L.s("已生成 " + f.getName() + "：" + out.rawCount + " 条 → "
                                 + out.keptCount() + " 条，去掉重复 " + out.duplicates()
                                 + " 条（"
                                 + String.format(java.util.Locale.US, "%.1f", out.dupPercent())
-                                + "%），" + PhoneSegs.estimateText(out.keptCount()),
+                                + "%），" + PhoneSegs.estimateText(out.keptCount()) + rejNote,
                             "Built " + f.getName() + ": " + out.rawCount + " -> "
-                                + out.keptCount() + " entries")
+                                + out.keptCount() + " entries" + rejNote)
                         : L.s("生成失败", "Build failed");
             }
             final String m = msg;

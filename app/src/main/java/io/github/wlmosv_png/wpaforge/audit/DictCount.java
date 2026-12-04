@@ -252,14 +252,15 @@ public final class DictCount {
                 theoretical, DictStore.EXPAND_LIMIT, true, truncated);
     }
 
-    /** 与 {@link DictStore#load} 同一口径的合法性判定（长度 + ASCII）。 */
+    /**
+     * 合法性判定 —— 已收口到 {@link PassphraseGate}（2026-12-05 P0 整改 F-01）。
+     *
+     * <p>此前这里手写一遍长度 + ASCII，{@code DictStore.load} 又手写一遍，
+     * {@code BuiltinMerge} 只写长度，{@code writeAtomic} 一段都不写 ——
+     * 四处实现必然漂移。现在全部指向同一个 {@link PassphraseGate#accept}。
+     */
     private static boolean isValid(String s) {
-        if (s.length() < 8 || s.length() > 63) return false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c < 0x20 || c > 0x7E) return false;
-        }
-        return true;
+        return PassphraseGate.accept(s);
     }
 
     /** 界面显示「N 条」的唯一来源。 */

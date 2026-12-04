@@ -78,6 +78,18 @@ public final class BuiltinDicts {
     public enum Status {
         /** 正常：内容与名称一致，可展示可执行 */
         ACTIVE,
+        /**
+         * 模板：**结构正确但内容未填**，需要用户配置后才能用。
+         *
+         * <p>2026-12-05 P1 整改（F-03）新增。此前 94 规则-本地号段模板
+         * 前缀为空 → 展开 0 条 → 实际不可执行，但状态是 {@code ACTIVE}。
+         * 用 QUARANTINED 也不对：隔离的语义是「内容有问题」，
+         * 而模板的问题是「还没填」，不是内容坏了。
+         *
+         * <p>与 ACTIVE 的区别：<b>会释放到字典目录（用户要能打开改），
+         * 但不可执行</b> —— {@link DictAdmission} 会因 validRecordCount==0 拒绝它。
+         */
+        TEMPLATE,
         /** 隔离：内容与名称不符，不发布不展示为核心，资产原地保留供审计 */
         QUARANTINED,
         /** 归档：已停用，释放时移入回收站 */
@@ -150,6 +162,7 @@ public final class BuiltinDicts {
         private static AssetMeta defaultMeta(String asset, Status st) {
             AssetMeta.Lifecycle lc;
             switch (st) {
+                case TEMPLATE:    lc = AssetMeta.Lifecycle.ENABLED;     break;
                 case QUARANTINED: lc = AssetMeta.Lifecycle.QUARANTINED; break;
                 case ARCHIVED:    lc = AssetMeta.Lifecycle.ARCHIVED;    break;
                 default:          lc = AssetMeta.Lifecycle.ENABLED;     break;
@@ -234,9 +247,25 @@ public final class BuiltinDicts {
                     AssetMeta.Provenance.UNKNOWN, "", "", "", "");
         }
 
-        /** 是否可展示 / 可执行（ACTIVE 之外一律不进生产列表）。 */
+        /**
+         * 是否可展示 / 可执行（ACTIVE 之外一律不进生产列表）。
+         *
+         * <p>2026-12-05 P1 整改（F-03）：{@link Status#TEMPLATE} 也返回 false ——
+         * 模板要释放到磁盘让用户改，但**不作为可执行字典**。
+         * 「释放」与「可执行」是两件事，见 {@link #releaseable()}。
+         */
         public boolean active() {
             return status == Status.ACTIVE;
+        }
+
+        /**
+         * 是否释放到字典目录。
+         *
+         * <p>与 {@link #active()} 的区别只在 TEMPLATE：
+         * 模板必须落地（用户要能打开填前缀），但不可执行。
+         */
+        public boolean releaseable() {
+            return status == Status.ACTIVE || status == Status.TEMPLATE;
         }
 
         /** 当前语言下的停用原因；ACTIVE 返回空串。 */
@@ -391,7 +420,12 @@ public final class BuiltinDicts {
                 "模板：把「前缀」填成本地号段前 7 位。1 个号段 = 1 万条 ≈ 在线 1.9 小时，"
                         + "这是在线可承受的最大粒度",
                 "Template: put local 7-digit segments in Prefix. One segment = 10k entries ~1.9 h online",
-                0));
+                0,
+                Status.TEMPLATE,
+                "模板：前缀为空，展开不出任何可用条目。填好本地号段前 7 位后才能用 —— "
+                        + "在「字典管理」里打开这本改「前缀:」那一行即可。",
+                "Template: the prefix is empty, so it expands to nothing usable. "
+                        + "Fill in your local 7-digit segments in Dictionary management first."));
     }
 
     /**
@@ -525,6 +559,20 @@ public final class BuiltinDicts {
         return out;
     }
 
+    /**
+     * **可释放**的内置项（{@link Status#ACTIVE} + {@link Status#TEMPLATE}）。
+     *
+     * <p>2026-12-05 P1 整改（F-03）：{@link #release} 改用这一条。
+     * 模板必须落地到字典目录（用户要打开填前缀），但落地后仍不可执行 ——
+     * 可执行性由 {@link DictAdmission} 按 {@code validRecordCount} 判定，
+     * 与「是否释放」正交。
+     */
+    public static List<Item> releaseableItems() {
+        List<Item> out = new ArrayList<>();
+        for (Item it : ITEMS) if (it.releaseable()) out.add(it);
+        return out;
+    }
+
     /** 被隔离 / 归档的项（界面「已停用」区、审计报告用）。 */
     public static List<Item> inactiveItems() {
         List<Item> out = new ArrayList<>();
@@ -618,7 +666,7 @@ public final class BuiltinDicts {
          *
          * 这是「停用」的唯一执行点 —— 改 Item.status 一个枚举值即可，
          * 不删任何 asset、不删任何盘上文件。 */
-        for (Item item : activeItems()) {
+        for (Item item : releaseableItems()) {
             String fn = item.fileName();
             File out = new File(dir, fn);
             String assetHash = assetSha256(ctx, "builtin/" + item.asset);
@@ -881,7 +929,7 @@ public final class BuiltinDicts {
         File dir = DictStore.defaultDir(ctx);
         if (dir == null || !dir.isDirectory()) return 0;
         int moved = 0;
-        for (Item item : activeItems()) {
+        for (Item item : releaseableItems()) {
             String zh = item.fileName();
             String en = item.nameEn;
             if (zh == null || en == null || zh.equals(en)) continue;

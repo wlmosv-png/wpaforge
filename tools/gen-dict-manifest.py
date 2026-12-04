@@ -89,7 +89,7 @@ def parse_items():
         scope = b[:end] if end > 0 else b
         zh = re.search(r'"([^"]*\.txt)"', scope)
         tier = re.search(r"(TIER_CORE|TIER_EXT|TIER_BRUTE)", scope)
-        status = re.search(r"Status\.(ACTIVE|QUARANTINED|ARCHIVED)", scope)
+        status = re.search(r"Status\.(ACTIVE|TEMPLATE|QUARANTINED|ARCHIVED)", scope)
         entries = re.findall(r",\s*(\d+)\s*$", scope.strip()) or \
                   re.findall(r",\s*(\d+)\s*\n?\s*$", scope.strip())
         if not entries:

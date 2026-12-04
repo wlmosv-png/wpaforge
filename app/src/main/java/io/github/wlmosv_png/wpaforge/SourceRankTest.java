@@ -146,8 +146,27 @@ public class SourceRankTest {
         ok("find() 不认得无关名字", BuiltinDicts.find("用户自己的表.txt") == null, "");
         ok("扩展档可发布 0 本（03 已隔离）",
                 BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_EXT).isEmpty(), "");
-        ok("穷举档五条规则仍在",
-                BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_BRUTE).size() == 5, "");
+        /* 2026-12-05 P1 整改（F-03）：94 规则-本地号段模板 从 ACTIVE 改为 TEMPLATE。
+         *
+         * 原因：前缀为空 → 展开 0 条 → 实际不可执行，但状态是 ACTIVE，
+         * 用户选中会得到一本 0 条可跑的字典。
+         *
+         * 「模板」与「隔离」语义不同：模板的问题是「还没填」，不是内容坏了，
+         * 所以要释放到磁盘让用户改（releaseable=true），但不可执行（active=false）。
+         *
+         * 因此可发布集合 9 → 8，穷举档 5 → 4。 */
+        ok("穷举档四条规则仍在（94 已改为 TEMPLATE）",
+                BuiltinDicts.itemsOfTier(BuiltinDicts.TIER_BRUTE).size() == 4, "");
+        ok("94 模板仍是 TEMPLATE 而非 ACTIVE/ARCHIVED",
+                BuiltinDicts.find("94 规则-本地号段模板.txt") != null
+                        && BuiltinDicts.find("94 规则-本地号段模板.txt").status
+                                == BuiltinDicts.Status.TEMPLATE, "");
+        ok("94 模板仍可释放（用户要能打开填前缀）",
+                BuiltinDicts.releaseableItems().stream()
+                        .anyMatch(i -> i.asset.equals("rule_phone_local.txt")), "");
+        ok("94 模板不在可发布集合里",
+                BuiltinDicts.activeItems().stream()
+                        .noneMatch(i -> i.asset.equals("rule_phone_local.txt")), "");
         ok("每项都有理由", BuiltinDicts.items().stream()
                 .allMatch(i -> i.reasonZh != null && i.reasonZh.length() > 5), "");
         ok("已删的旧内置不在清单里",
@@ -162,7 +181,7 @@ public class SourceRankTest {
         ok("03 标记为 QUARANTINED",
                 statusOf("03 内置字母数字混合.txt") == BuiltinDicts.Status.QUARANTINED, "");
         ok("停用项不计入可发布集合",
-                BuiltinDicts.activeItems().size() == 9,
+                BuiltinDicts.activeItems().size() == 8,
                 "" + BuiltinDicts.activeItems().size());
 
         System.out.println();

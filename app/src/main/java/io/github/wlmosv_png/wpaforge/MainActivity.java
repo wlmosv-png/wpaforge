@@ -9668,20 +9668,55 @@ public class MainActivity extends Activity {
          * 真机实测：管理页 17 本，破解页只列 15 本（缺的正是 2 本私有派生）。
          *
          * scanBoth 就是为此存在的（管理页已经在用），这里改用它。 */
-        java.util.List<io.github.wlmosv_png.wpaforge.audit.DictStore.Entry> entries =
+        java.util.List<io.github.wlmosv_png.wpaforge.audit.DictStore.Entry> all =
                 io.github.wlmosv_png.wpaforge.audit.DictStore.scanBoth(this);
+
+        /* 准入过滤（2026-12-05 P0 整改 F-02）。
+         *
+         * 审计实测：usable() 全仓只被测试和统计分支引用，**没有任何执行路径调用它**。
+         * 于是隔离的 03（78.8% 是英文词典词）照样出现在这个选择器里、照样能被选中跑完。
+         *
+         * 现在列表阶段就分两组：可执行的进「选择」，不可执行的只作说明展示 ——
+         * 用户看得到它存在（不制造「我的文件丢了」的错觉），但点不进去。
+         *
+         * 注意：这只是**提前告知**，真正的拦截在 loadDictFile / startConnect /
+         * CrackService.executeTask 各再查一次 —— UI 过滤永远不是唯一防线。 */
+        final java.util.List<io.github.wlmosv_png.wpaforge.audit.DictStore.Entry> entries =
+                new java.util.ArrayList<>();
+        final java.util.List<String> blockedNotes = new java.util.ArrayList<>();
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore store =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+        for (io.github.wlmosv_png.wpaforge.audit.DictStore.Entry e : all) {
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.check(e, store);
+            if (d.allowed) {
+                entries.add(e);
+            } else {
+                blockedNotes.add(e.name + "  —  " + d.reason);
+            }
+        }
+
         if (entries.isEmpty()) {
             // 只说一句「请先去字典管理」是没用的 —— 用户下一句就是"在哪"。
             // 直接把入口摆进弹窗。
+            StringBuilder body = new StringBuilder();
+            body.append(L.s("当前字典目录里没有可用的字典文件。\n"
+                            + "可以去字典管理新建一份、从手机导入一份 txt，"
+                            + "或加载内置字典。",
+                    "There is no usable dictionary file in the dictionary folder.\n"
+                            + "Create one in dictionary management, import a .txt from the "
+                            + "device, or load a built-in list."));
+            if (!blockedNotes.isEmpty()) {
+                body.append("\n\n").append(L.s(
+                        "以下 " + blockedNotes.size() + " 本存在但不可用：\n",
+                        blockedNotes.size() + " dictionary(ies) exist but are not usable:\n"));
+                for (String n : blockedNotes) body.append("· ").append(n).append('\n');
+            }
             io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                     new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
-                            L.s("还没有字典", "No dictionaries yet"),
-                            L.s("当前字典目录里没有可用的字典文件。\n"
-                                    + "可以去字典管理新建一份、从手机导入一份 txt，"
-                                    + "或加载内置字典。",
-                            "There is no usable dictionary file in the dictionary folder.\n"
-                                    + "Create one in dictionary management, import a .txt from the "
-                                    + "device, or load a built-in list."));
+                            L.s("还没有可用字典", "No usable dictionaries yet"),
+                            body.toString());
             d.addItem(L.s("打开字典管理", "Open dictionary management"),
                     dd -> openDictManager());
             d.addItem(L.s("内置生成器（快速造一本）", "Built-in generator (quick)"),
@@ -9703,7 +9738,12 @@ public class MainActivity extends Activity {
         io.github.wlmosv_png.wpaforge.ui.NetDialog dlg =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
                         L.f("选择字典（共 %d 个）", "Pick a dictionary (%d)", entries.size()),
-                        null);
+                        blockedNotes.isEmpty() ? null
+                                : L.s(blockedNotes.size() + " 本已隔离/归档/为空，未列出。"
+                                        + "可在「字典管理」查看原因。",
+                                blockedNotes.size() + " dictionary(ies) are quarantined, "
+                                        + "archived or empty and are not listed. "
+                                        + "See Dictionary management for details."));
         for (int i = 0; i < arr.length; i++) {
             final int idx = i;
             dlg.addItem(labels[i], dd -> loadDictFile(arr[idx]));
@@ -9970,6 +10010,35 @@ public class MainActivity extends Activity {
 
 
     private void loadDictFile(io.github.wlmosv_png.wpaforge.audit.DictStore.Entry e) {
+        /* 准入校验 —— 第二道防线（2026-12-05 P0 整改 F-02）。
+         *
+         * 第一道是 showDictPicker 的列表过滤，但那只是「提前告知」。
+         * 这里再查一次，因为存在这些绕过路径：
+         *   · 恢复状态（restoreDictIfPossible 直接调 applyDict，不经选择器）
+         *   · 计划模式（DictPlan 里存的是路径，选中时字典可能已被隔离）
+         *   · 历史任务重跑（task.dictPath 指向一本后来被停用的字典）
+         *   · 别的入口直接调本方法
+         *
+         * 拒绝时**不清空当前字典**、**不静默回退** —— 只说清原因。 */
+        {
+            io.github.wlmosv_png.wpaforge.audit.AssetStore __store =
+                    io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                            io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.check(e, __store);
+            if (!__d.allowed) {
+                appendLog(L.f("未加载 %s：%s", "Not loaded %s: %s", e.name, __d.reason));
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(L.s("这本字典不可用", "This dictionary cannot be used"))
+                        .setMessage(__d.reason + "\n\n"
+                                + L.s("当前字典保持不变。",
+                                      "The current dictionary is unchanged."))
+                        .setPositiveButton(L.s("知道了", "Got it"), null)
+                        .show();
+                return;
+            }
+        }
+
         usePlanMode = false; selectedPlan = null;
         appendLog(L.f("正在读取 %s ...", "Reading %s ...", e.name));
         new Thread(() -> {
@@ -14201,6 +14270,38 @@ public class MainActivity extends Activity {
             } catch (Throwable t) {
                 appendStreamColored(L.s("内置字典落地失败: ", "Failed to save generated dictionary: ")
                         + t.getClass().getSimpleName(), DANGER);
+            }
+        }
+
+
+        /* 入队前准入 —— 第四道防线（2026-12-05 P0 整改 F-02）。
+         *
+         * 走到这里说明用户已经点过「开始」。字典可能是：
+         *   · 从恢复状态来的（restoreDictIfPossible 直接 applyDict）
+         *   · 上次选的、中途被隔离的
+         *   · 计划里存的旧路径
+         * 任一种都可能已经不是 ACTIVE。这里拒绝并**保留当前字典** ——
+         * 用户不该因为点了开始就丢掉手上那本还能用的。 */
+        if (currentDictPath != null && !currentDictPath.isEmpty()) {
+            java.io.File __cf = new java.io.File(currentDictPath);
+            io.github.wlmosv_png.wpaforge.audit.AssetStore __cs =
+                    io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                            io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __cd =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                            currentDictName, __cf, __cs);
+            if (!__cd.allowed) {
+                appendStreamColored(L.s("无法开始：当前字典不可用 —— ",
+                                "Cannot start: current dictionary is not usable - ")
+                        + __cd.reason, DANGER);
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(L.s("当前字典不可用", "Current dictionary is not usable"))
+                        .setMessage(__cd.reason + "\n\n"
+                                + L.s("请重新选择一本字典后再开始。",
+                                      "Pick another dictionary and try again."))
+                        .setPositiveButton(L.s("知道了", "Got it"), null)
+                        .show();
+                return;
             }
         }
 

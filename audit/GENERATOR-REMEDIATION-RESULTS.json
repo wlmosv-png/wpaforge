@@ -1,0 +1,224 @@
+{
+  "remediation": {
+    "title": "WPAForge 内置生成器与字典数据链路整改",
+    "version": "1.0",
+    "date": "2026-12-05",
+    "appVersion": "1.9.82",
+    "versionCode": 178,
+
+    "baseline": {
+      "auditCommit": "d0cb7460166e6913b1ac03f6fdec740a349f9457",
+      "auditInsertions": 992,
+      "originalMain": "44754a077ddf556a562d9a2841db080775390016",
+      "mainUntouched": true,
+      "mainVerifiedAt": "2026-12-05",
+      "originalTags": ["audit-base-20261203", "rollback-pre-1981-audit",
+                       "rollback-pre-dict-asset-20261205", "v1.9.59", "v1.9.60",
+                       "v1.9.69", "v1.9.70", "v1.9.79", "v1.9.80", "v1.9.81"],
+      "tagsMoved": false,
+      "newBranch": "fix/dict-gate-lifecycle-20261205",
+      "newRollbackTag": "rollback-pre-dict-gate-20261205",
+      "rollbackTagPointsAt": "d0cb746",
+      "remediationCommit": "14c368e",
+      "filesChanged": 20,
+      "insertions": 1085,
+      "deletions": 87
+    },
+
+    "apk": {
+      "unsignedPath": "build/out/unsigned.apk",
+      "unsignedBytes": 1950227,
+      "unsignedVersionCode": 178,
+      "unsignedVersionName": "1.9.82",
+      "verifiedVia": "aapt2 dump badging",
+      "signingStatus": "BLOCKED_NEEDS_KEYSTORE_PASSWORD",
+      "signingNote": "release.jks 存在（/storage/emulated/0/Download/06-项目/密钥材料/release.jks），但密码未在环境中，apksigner 报 keystore password was incorrect。需用户提供 WP_FORGE_KS_PASS 后完成签名。",
+      "previousSignedApk": {
+        "path": "build/out/wpaforge-signed.apk",
+        "sha256": "5dceb2347c8d664be56219ef185d30c918c5700ed9f9ddb6c554e1f2536f4231",
+        "versionCode": 177,
+        "versionName": "1.9.81"
+      },
+      "certificate": {
+        "owner": "CN=wlmosv, OU=TGAutoSign, O=wlmosv, C=CN",
+        "sha256": "AF:55:24:CD:55:4A:E6:ED:E3:EC:27:47:C7:BE:D1:59:B0:9B:C4:F6:A4:32:44:A6:8B:46:22:E9:46:32:25:C8",
+        "sha256Plain": "af5524cd554ae6ede3ec2747c7bed159b09bc4f6a43244a68b4622e9463225c8",
+        "signatureAlgorithm": "SHA384withRSA",
+        "keySize": 2048,
+        "validFrom": "2026-09-07",
+        "validTo": "2054-01-23"
+      },
+      "installedOnDevice": {
+        "versionCode": 177,
+        "versionName": "1.9.81",
+        "apkSigningVersion": 3,
+        "certificateMatches": true
+      }
+    },
+
+    "fixes": [
+      {
+        "id": "P0-1",
+        "auditRef": "F-02",
+        "title": "QUARANTINED / ARCHIVED 真正阻断执行链路",
+        "status": "RESOLVED",
+        "newFiles": ["audit/DictAdmission.java"],
+        "defenseLayers": [
+          {"layer": 1, "location": "MainActivity.showDictPicker", "action": "列表阶段过滤，不可用项不列入可选，改为附注「N 本已隔离/归档/为空」"},
+          {"layer": 2, "location": "MainActivity.loadDictFile", "action": "选中后、读盘前再查一次；拒绝时弹窗说明且不改动当前字典"},
+          {"layer": 3, "location": "MainActivity.startConnect", "action": "点开始后、写队列前再查；拒绝时 appendStreamColored + 弹窗，return 不入队"},
+          {"layer": 4, "location": "CrackService.executeTask", "action": "服务端权威，加载候选前最后一次；拒绝时 dictPath 置空避免重试撞墙"}
+        ],
+        "singleSourceOfTruth": "DictAdmission.check(File, AssetMeta, DictCount) —— 其余重载全部收敛到它",
+        "lifecycleAuthority": "AssetStore.effectiveMeta(id, fallback) 持久化记录优先，用户停用/启用立即生效",
+        "rejectBehavior": {
+          "clearsCurrentDict": false,
+          "silentlyFallsBackToOtherDict": false,
+          "givesExplicitReason": true
+        },
+        "verifiedBy": "DictAdmissionGateTest C 段（13 项）"
+      },
+      {
+        "id": "P0-2",
+        "auditRef": "F-01",
+        "title": "merge / save / load 共用同一校验闸门",
+        "status": "RESOLVED",
+        "newFiles": ["audit/PassphraseGate.java"],
+        "rule": "8–63 个字符，且全部落在 0x20–0x7E（WPA passphrase 规范）",
+        "callSitesUnified": [
+          "BuiltinMerge.merge",
+          "DictStore.merge",
+          "DictStore.load",
+          "DictCount.isValid",
+          "TargetDictBuilder.isUsablePassphrase",
+          "DictStore.isAsciiPassphrase（保留为 @Deprecated 转发壳）"
+        ],
+        "rejectionAccounting": {
+          "BuiltinMerge.Out.rejectedCount": "被闸门拒掉的条数",
+          "BuiltinMerge.Out.rejectedByReason": "按 PassphraseGate.Reason 分类计数",
+          "uiDisclosure": "Toast 里新增「另有 N 条未通过校验（长度或字符集不合规）已剔除」"
+        },
+        "measuredEffect": {
+          "before": {"raw": 10775, "kept": 8632, "load": 8631, "mismatch": 1},
+          "after": {"raw": 10774, "kept": 8631, "load": 8631, "mismatch": 0},
+          "droppedEntry": "contraseña（top2025.txt 第 2562 行，含非 ASCII）",
+          "interpretation": "不是内容变少，是虚高的那 1 条被如实剔除"
+        },
+        "verifiedBy": "DictAdmissionGateTest A/B/E 段（39 项）"
+      },
+      {
+        "id": "P1-1",
+        "auditRef": "F-03",
+        "title": "空模板不再伪装成可执行资产",
+        "status": "RESOLVED",
+        "newEnumValue": "BuiltinDicts.Status.TEMPLATE",
+        "semantics": {
+          "ACTIVE": {"released": true, "executable": true, "meaning": "内容与名称一致"},
+          "TEMPLATE": {"released": true, "executable": false, "meaning": "结构正确但内容未填"},
+          "QUARANTINED": {"released": false, "executable": false, "meaning": "内容与名称不符"},
+          "ARCHIVED": {"released": false, "executable": false, "meaning": "已停用，文件在回收站"}
+        },
+        "newMethods": ["BuiltinDicts.Item.releaseable()", "BuiltinDicts.releaseableItems()"],
+        "changedItems": [{"asset": "rule_phone_local.txt", "from": "ACTIVE", "to": "TEMPLATE"}],
+        "changedCallers": ["BuiltinDicts.release()", "BuiltinDicts.migrateLegacyNames()"],
+        "genericRule": "DictAdmission 另有：validRecordCount == 0 一律不准入，不论生命周期",
+        "uiDisclosure": "列表副行显示「模板·需先配置」；statusNote 说明「前缀为空，填好本地号段前 7 位后才能用」",
+        "verifiedBy": "DictAdmissionGateTest D 段（8 项）+ SourceRankTest 新增 3 项"
+      },
+      {
+        "id": "P1-2",
+        "auditRef": "F-07",
+        "title": "文案数字去硬编码",
+        "status": "RESOLVED",
+        "problem": "buildEssentialPack 注释写「7 本核心档 / 1.35 万 / 1.08 万」，mergeableCore 实际 4 本、实测 10774 / 8631",
+        "fix": "注释不写死数字；Toast 全部取自 BuiltinMerge.Out 真实结果，并新增剔除条数说明",
+        "verifiedBy": "代码审读 + 门禁 10157 通过"
+      }
+    ],
+
+    "frozen": {
+      "generatorContent": "未改动。DictGenerator 产出仍为 336 条、SHA f089a4c5170c749208d02362754558fc8566d10f94256371b6722d03c5131575",
+      "dictionaryAssets": "未改动。assets/builtin/*.txt 全部零字节变化（MANIFEST 仅 status 字段因 TEMPLATE 更新）",
+      "wordRoots": "未改动",
+      "suffixes": "未改动",
+      "combinationRules": "未改动",
+      "candidateOrdering": "未改动",
+      "budgetPolicy": "未改动（Prefs.DERIVE_CAP = 1200 未变）",
+      "hitRateOptimization": "无"
+    },
+
+    "verification": {
+      "gate": {
+        "command": "sh wpf-gate.sh /workspace/wpaforge",
+        "before": {"pass": 10090, "fail": 0, "classes": 272},
+        "after": {"pass": 10157, "fail": 0, "classes": 273},
+        "delta": "+67 通过 / +1 类"
+      },
+      "newTest": {
+        "class": "audit/DictAdmissionGateTest",
+        "assertions": 62,
+        "sections": {
+          "A_PassphraseGate": "闸门边界 22 项",
+          "B_mergeSaveLoadConsistency": "全链路一致 12 项",
+          "C_admissionLifecycle": "生命周期拒绝 13 项",
+          "D_admissionEmpty": "空内容拒绝 8 项",
+          "E_countTraceability": "统计恒等式 7 项"
+        },
+        "result": "62 通过 / 0 失败"
+      },
+      "updatedTests": [
+        {"class": "SourceRankTest", "change": "可发布集合 9→8、穷举档 5→4，新增 3 条 TEMPLATE 断言"},
+        {"class": "BuiltinDictAuditTest", "change": "10775→10774、8632→8631、净增数组更新，新增 2 条闸门断言"}
+      ],
+      "deviceDictionariesUnchanged": {
+        "method": "sha256sum 逐个比对，整改前后完全一致",
+        "files": [
+          {"name": "01 内置弱口令常用.txt", "sha256": "19e39d6190174f231cb3e3d1402845a2e77d04109e8fd6f93b6ea87c3b401d84"},
+          {"name": "03 内置字母数字混合.txt", "sha256": "48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4"},
+          {"name": "06 通用密码数据集.txt", "sha256": "5dc33214cad9a11eb926de00f5ded20b1a5fc12ba3332319e054713265a35c51"},
+          {"name": "07 通用口令榜 TOP 3336.txt", "sha256": "bc154fca7169d97633a146a5a61a4fd3edc748bc80464fe5e6ba903c818cfddb"},
+          {"name": "08 年度高频口令 TOP 146.txt", "sha256": "5ef237036a856f57251e5ca63044568f0bd7b72261400c8f51933ed61442d7ed"},
+          {"name": "09 中文高频口令.txt", "sha256": "76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3"},
+          {"name": "90 规则-8位数字.txt", "sha256": "ddffb82d8cdc264edbc1eb01205be4385c8d8a2f19ae7ddc855d801df3036f50"},
+          {"name": "91 规则-10位数字.txt", "sha256": "9db226d5752f4a65ac9afa625af93a813a47be08a99a7b8bd45e0ef5ab28460b"},
+          {"name": "92 规则-日期区间.txt", "sha256": "91091e37b1ee6cf0aabd055e8f0989e5fc4cd47a3a7eff7bf16189806d2b5f00"},
+          {"name": "93 规则-中国手机号段.txt", "sha256": "7ae2d1b149275ba1b89191e657730e1f6b135f9a80b6c6d977aa133f7be6ae55"},
+          {"name": "94 规则-本地号段模板.txt", "sha256": "3e0c4367ad986da71ad9e5e5524b52a689cd759f489631af93a5351531f19a23"},
+          {"name": "内置生成器.txt", "sha256": "f089a4c5170c749208d02362754558fc8566d10f94256371b6722d03c5131575"}
+        ],
+        "allUnchanged": true
+      }
+    },
+
+    "constraintsRespected": {
+      "mainUntouched": true,
+      "historicalTagsMoved": false,
+      "rollbackPointsDeleted": false,
+      "generatorContentChanged": false,
+      "realWifiAttempted": false,
+      "realWpsPinAttempted": false,
+      "userDictionariesOverwritten": false,
+      "appDataCleared": false,
+      "systemSettingsChanged": false,
+      "resolutionDpiFontChanged": false,
+      "otherResolutionsTested": false,
+      "autoMergedToMain": false
+    },
+
+    "notTested": [
+      {"item": "签名后 APK 装机验证", "reason": "release.jks 密码不在环境中，apksigner 报 keystore password was incorrect", "classification": "NOT TESTED"},
+      {"item": "真机上选中隔离字典的实际弹窗表现", "reason": "需装机 1.9.82 后手动点一次", "classification": "NOT TESTED"},
+      {"item": "真机上 94 模板的「模板·需先配置」副行显示", "reason": "同上", "classification": "NOT TESTED"},
+      {"item": "服务端拒绝路径（CrackService:1175 分支）的实际日志", "reason": "需构造一个隔离字典的排队任务在真机跑", "classification": "NOT TESTED"},
+      {"item": "G8 多选合并入口", "reason": "需用户勾选交互", "classification": "NOT TESTED"}
+    ],
+
+    "partialItems": [
+      {
+        "item": "隔离项的文件仍在字典目录",
+        "status": "PARTIAL",
+        "explanation": "03 内置字母数字混合.txt 仍在 /sdcard/Download/WPAForge-dict/。这符合 QUARANTINED 的设计（原地保留供审计），且现在执行路径已被四道防线阻断。文件本身未删除、内容未整改 —— 本轮不处理内容。"
+      }
+    ]
+  }
+}

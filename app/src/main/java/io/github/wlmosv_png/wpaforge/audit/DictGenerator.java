@@ -80,6 +80,73 @@ public final class DictGenerator {
                 .routerWords();
     }
 
+    /**
+     * 「内置生成器（精简）」的配方 —— **默认档**（2026-12-05，产品反馈）。
+     *
+     * <h3>为什么另起一档而不改 quick()</h3>
+     *
+     * <p>{@link #quick(int)} 不只是「生成入口」，它还是**续跑重建的唯一依据**：
+     * {@code CrackService} 在 {@code dictPath} 为空时用
+     * {@code DictGenerator.quick(task.dictSize)} 把候选重算一遍，
+     * 靠这个把暂停/崩溃后的 offset 对齐。改动 quick() 的产出内容，
+     * 等于让所有存量任务的 offset 全部错位 —— 已跑过的会重跑、没跑的会漏掉。
+     *
+     * <p>所以 quick() 冻结原样，精简档走新方法。
+     *
+     * <h3>精简的到底是什么</h3>
+     *
+     * <p>真机 336 条的构成实测：{@code routerWords()} 占 322 条（95.8%），
+     * 其中 124 组仅大小写不同（{@code root2018} 与 {@code Root2018} 各占一条），
+     * 37% 以 2018–2026 九年铺满的年份结尾，22% 以连号结尾。
+     * 按实测 5.8 秒/条，336 条要跑 32 分钟 —— 用户的原话是「根本用不上」。
+     *
+     * <p>这一档只做两件事：
+     * <ul>
+     *   <li><b>不再双写大小写。</b>路由器不会因为首字母大小写而认错口令，
+     *       但生成器会为此多跑一倍；<\/li>
+     *   <li><b>年份收窄到近三年 + 只留核心连号。</b>九年铺满属于穷举，
+     *       不属于「快速造一本」。<\/li>
+     * </ul>
+     *
+     * <p>产出 127 条（约 12 分钟），仍保留 classic 18 条经典弱口令、
+     * numericPatterns 与 digitHighFreq 的完整数字结构族 —— 那部分是密度最高的，
+     * 一条都不砍。砍的只是「词根 × 后缀 × 大小写」的机械膨胀。
+     *
+     * @param maxSize 上限，与 {@link #quick(int)} 同义
+     */
+    public static DictGenerator lean(int maxSize) {
+        return new DictGenerator(maxSize)
+                .classic()
+                .numericPatterns()
+                .digitHighFreq()
+                .routerWordsLean();
+    }
+
+    /** 精简档的后缀集：近三年 + 核心连号 + 国人常用数字。 */
+    private static final String[] SUFFIX_LEAN = {
+            "2025", "2026", "2024",
+            "123", "1234", "123456",
+            "888", "666", "520"
+    };
+
+    /**
+     * {@link #routerWords()} 的精简版：同一批词根，更少后缀，不双写大小写。
+     *
+     * <p>与 routerWords() 的唯一区别就是这三个取舍，词根一字未改 ——
+     * 「哪些词值得试」是产品判断，本轮不动；「同一批词要不要跑三遍」
+     * 才是本轮要砍的机械冗余。
+     */
+    public DictGenerator routerWordsLean() {
+        for (String w : STRONG_WORDS) {
+            add(w, Candidate.Origin.LETTERS);
+            for (String s : SUFFIX_LEAN) {
+                add(w + s, Candidate.Origin.ALNUM);
+            }
+            add(w + "_123", Candidate.Origin.ALNUM);
+        }
+        return this;
+    }
+
     private void add(String pw, Candidate.Origin origin) {
         if (pool.size() >= maxSize) return;
         /* 闸门（2026-12-05 全系统审计）：旧实现只判长度。

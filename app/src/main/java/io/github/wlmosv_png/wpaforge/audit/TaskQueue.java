@@ -87,6 +87,18 @@ public final class TaskQueue {
          * 能不能继承，而不是靠路径字符串。空串表示入队时没算（旧数据/内置生成器）。
          */
         public String dictSha = "";
+
+        /* 内置生成器的配方档位（2026-12-05）。
+         *
+         * 为什么必须记进任务：CrackService 在 dictPath 为空时靠
+         * DictGenerator.quick(task.dictSize) 重建候选，用它对齐续跑 offset。
+         * 现在有两档配方（quick 336 条 / lean 127 条），若任务不记住自己
+         * 是哪一档，重建出来的序列长度就不同 —— offset 直接错位，
+         * 已跑过的会重跑、没跑的会漏掉。
+         *
+         * 取值：""（旧数据 / 非生成器，按 quick 重建）、"quick"、"lean"。
+         * 向后兼容：旧任务读不到这个键 → 空串 → 走 quick，与升级前一致。 */
+        public String genProfile = "";
         public long createdAt;
         public long elapsedMs;
         /** 本次实际试过多少条（不算续跑前的） */
@@ -437,6 +449,7 @@ public final class TaskQueue {
                 o.put("forceRerun", forceRerun);
                 o.put("fromPlan", fromPlan);
                 o.put("dictSha", dictSha == null ? "" : dictSha);
+                o.put("genProfile", genProfile == null ? "" : genProfile);
             } catch (Exception ignored) {}
             return o;
         }
@@ -518,6 +531,7 @@ public final class TaskQueue {
             t.forceRerun = o.optBoolean("forceRerun", false);
             t.fromPlan = o.optBoolean("fromPlan", false);
             t.dictSha = o.optString("dictSha", "");
+            t.genProfile = o.optString("genProfile", "");
             return t;
         }
     }

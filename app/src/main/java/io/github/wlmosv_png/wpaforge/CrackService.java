@@ -1236,10 +1236,20 @@ public class CrackService extends Service {
                             || task.dictName.toLowerCase(java.util.Locale.ROOT)
                                     .contains("built-in generator"));
                 if (isGeneratorTask && task.dictSize > 0) {
-                    base = DictGenerator.quick(task.dictSize).build();
-                    log(L.f("重建内置字典 %s -> %d 条",
-                            "Rebuilt built-in dictionary %s -> %d entries",
-                            task.dictName, base.size()));
+                    /* 按任务记住的档位重建（2026-12-05）。
+                     *
+                     * 旧实现恒用 quick() —— 那时只有一档，没问题。
+                     * 现在有两档（quick 336 / lean 127），重建必须与入队时同档，
+                     * 否则序列长度不同 → offset 错位 → 续跑重跑或漏跑。
+                     *
+                     * genProfile 为空 = 升级前的老任务或非生成器路径 → 走 quick，
+                     * 与升级前行为完全一致。 */
+                    boolean lean = "lean".equals(task.genProfile);
+                    base = (lean ? DictGenerator.lean(task.dictSize)
+                                 : DictGenerator.quick(task.dictSize)).build();
+                    log(L.f("重建内置字典 %s -> %d 条（%s 档）",
+                            "Rebuilt built-in dictionary %s -> %d entries (%s profile)",
+                            task.dictName, base.size(), lean ? "lean" : "quick"));
                 } else if (task.dictSize > 0) {
                     // 非生成器任务却没有路径 → 这是落盘失败留下的坏状态，明确报出来
                     log(L.s("字典文件路径为空，且不是内置生成器 —— 无法重建候选。"

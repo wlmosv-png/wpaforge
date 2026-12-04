@@ -8814,10 +8814,17 @@ public class MainActivity extends Activity {
         return L.s("未选择", "none");
     }
 
-    /** 通用生成器条数（内容确定，缓存一次） */
+    /**
+     * 通用生成器条数（内容确定，缓存一次）。
+     *
+     * <p>2026-12-05：改为与 {@link #buildGenericDict(boolean)} 同一档位（lean）。
+     * 之前这里算 quick() 的 336，而实际生成走的是同一档，所以数字是对的；
+     * 现在生成改走 lean，这里必须跟着改 —— 否则界面报 336、实际只有 127，
+     * 就是「显示的不是要跑的那本」这一类不一致。
+     */
     private int genericDictSize() {
         if (genericDictCount <= 0) {
-            genericDictCount = DictGenerator.quick(200000).build().size();
+            genericDictCount = DictGenerator.lean(200000).build().size();
         }
         return genericDictCount;
     }
@@ -9393,8 +9400,18 @@ public class MainActivity extends Activity {
         dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO,
                 L.s("正在编排通用载荷…", "Building built-in dictionary..."), null);
         new Thread(() -> {
+            /* 默认走精简档（2026-12-05，产品反馈）。
+             *
+             * 旧实现恒用 quick()：336 条、按实测 5.8 秒/条要 32 分钟，
+             * 而 95.8% 是 7 词根 × 20 后缀 × 2 大小写的机械膨胀
+             * （124 组仅大小写不同、37% 是九年铺满的年份）。
+             * 用户的原话是「根本用不上」。
+             *
+             * lean() 127 条、约 12 分钟，classic 18 条经典弱口令与
+             * numericPatterns / digitHighFreq 的数字结构族一条不砍。
+             * quick() 原样保留 —— 它是老任务续跑重建的唯一依据。 */
             io.github.wlmosv_png.wpaforge.audit.DictGenerator g =
-                    io.github.wlmosv_png.wpaforge.audit.DictGenerator.quick(200000);
+                    io.github.wlmosv_png.wpaforge.audit.DictGenerator.lean(200000);
             final java.util.List<Candidate> list = g.build();
             final String nm = io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName();
             final String stats = renderStats(g.stats());
@@ -10050,13 +10067,13 @@ public class MainActivity extends Activity {
                     io.github.wlmosv_png.wpaforge.audit.DictAdmission.check(e, __store);
             if (!__d.allowed) {
                 appendLog(L.f("未加载 %s：%s", "Not loaded %s: %s", e.name, __d.reason));
-                new android.app.AlertDialog.Builder(this)
-                        .setTitle(L.s("这本字典不可用", "This dictionary cannot be used"))
-                        .setMessage(__d.reason + "\n\n"
+                /* U-03 弹窗统一（2026-12-05）：纯提示，换成 NetDialog.info，
+                 * 与「还没有可用字典」等其余提示同一张卡片。 */
+                io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                        L.s("这本字典不可用", "This dictionary cannot be used"),
+                        __d.reason + "\n\n"
                                 + L.s("当前字典保持不变。",
-                                      "The current dictionary is unchanged."))
-                        .setPositiveButton(L.s("知道了", "Got it"), null)
-                        .show();
+                                      "The current dictionary is unchanged."));
                 return;
             }
         }
@@ -10179,17 +10196,32 @@ public class MainActivity extends Activity {
 
     private void pickTargetForDerive(boolean toAudit) {
         if (targetNet != null) {
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(L.s("按目标派生", "Derive from target"))
-                    .setMessage(L.f("当前目标: %s\n\n直接用它派生，还是重新选一个？",
-                            "Current target: %s\n\nUse it, or pick another?",
-                            targetNet.displayName()))
-                    .setPositiveButton(L.s("就用这个", "Use this"),
-                            (d, w) -> deriveFromTarget(toAudit))
-                    .setNeutralButton(L.s("重新选", "Pick another"),
-                            (d, w) -> chooseTargetThenDerive(toAudit))
-                    .setNegativeButton(L.s("取消", "Cancel"), null)
-                    .show();
+            /* U-03 弹窗统一（2026-12-05）：原实现是系统 AlertDialog.Builder 的
+             * setTitle / setMessage / setPositive / setNeutral / setNegative ——
+             * 浅色 Material 卡片 + 系统圆角 + 三按钮挤在右下，夹在一堆琥珀深色
+             * NetDialog 中间，是本 App 视觉断层最明显的一处（真机截图 o236 取证）。
+             *
+             * 现在改成与「选择字典」完全同构的 NetDialog：标题 + 当前目标卡
+             * （靶心图标 + 名称 + 信号/加密/信道副标题）+ 三按钮等分整行。
+             * 按钮顺序由 NetDialog.leadCount 保证恒为 [重新选, 取消, 就用这个]，
+             * 与系统 AlertDialog 的语义顺序一致，用户不用重新学。 */
+            final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                    new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                            L.s("按目标派生", "Derive from target"),
+                            L.s("当前目标", "Current target"));
+            d.addIconItem(io.github.wlmosv_png.wpaforge.ui.DictIcons.Kind.TARGET,
+                    targetNet.displayName(),
+                    targetNet.rssi + " dBm · " + targetNet.security
+                            + " · ch" + targetNet.channel,
+                    true, null);
+            d.addHint(L.s("直接用它派生，还是重新选一个？",
+                    "Use it as-is, or pick another network?"));
+            d.setNeutral(L.s("重新选", "Pick another"),
+                    dd -> chooseTargetThenDerive(toAudit));
+            d.setNegative(L.s("取消", "Cancel"), null);
+            d.setPositive(L.s("就用这个", "Use this"),
+                    dd -> deriveFromTarget(toAudit));
+            d.show();
         } else {
             chooseTargetThenDerive(toAudit);
         }
@@ -10221,18 +10253,33 @@ public class MainActivity extends Activity {
             return;
         }
         final NetRecord[] arr = sel.toArray(new NetRecord[0]);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("选择要派生的目标", "Pick a target to derive from"))
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    targetNet = arr[which];
-                    targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
-                            .select(this, targetNet);
-                    updateTargetLabel();
-                    refreshSkippedForCurrentDict();
-                    deriveFromTarget(toAudit);
-                })
-                .setNegativeButton(L.s("取消", "Cancel"), null)
-                .show();
+        /* U-03 弹窗统一（2026-12-05）：原实现是系统 setItems 的纯文本列表，
+         * 一行一个 SSID，没有图标、没有副标题、没有选中态，跟「选择字典」那张
+         * 有靶心图标 + 条数副标题 + 圆角卡片的列表完全不是一个东西。
+         *
+         * 现在逐项 addIconItem，副标题给「信号 dBm · 加密 · 信道」——
+         * 用户在选之前就能判断哪个值得试，而不是只看名字猜。 */
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("选择要派生的目标", "Pick a target to derive from"),
+                        L.f("共 %d 个加密网络", "%d secured network(s)", arr.length));
+        for (int i = 0; i < arr.length; i++) {
+            final io.github.wlmosv_png.wpaforge.core.NetRecord r = arr[i];
+            d.addIconItem(io.github.wlmosv_png.wpaforge.ui.DictIcons.Kind.TARGET,
+                    r.displayName(),
+                    r.rssi + " dBm · " + r.security + " · ch" + r.channel
+                            + (r.wpsSupported ? " · WPS" : ""),
+                    false, dd -> {
+                        targetNet = r;
+                        targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                                .select(this, targetNet);
+                        updateTargetLabel();
+                        refreshSkippedForCurrentDict();
+                        deriveFromTarget(toAudit);
+                    });
+        }
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
     }
 
     /**
@@ -14385,6 +14432,15 @@ public class MainActivity extends Activity {
             }
             if (pendingResumeOffset > 0 && t.offset < pendingResumeOffset) {
                 t.offset = pendingResumeOffset; touched = true;
+            }
+            /* 记下生成器档位（2026-12-05）。
+             *
+             * 只在「当前字典来自内置生成器」时写；派生/文件字典留空串，
+             * 与旧任务一致（它们本来就不走 quick 重建路径）。
+             * 服务端在 dictPath 为空时按这个档位重建，保证 offset 不错位。 */
+            if (SRC_GENERIC.equals(currentDictSource) && !"lean".equals(t.genProfile)) {
+                t.genProfile = "lean";
+                touched = true;
             }
             if (touched) TaskQueue.update(this, t);
             if (pendingResumeOffset > 0) {

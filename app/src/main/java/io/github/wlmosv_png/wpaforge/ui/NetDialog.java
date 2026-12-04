@@ -48,6 +48,20 @@ public final class NetDialog {
     private Button positiveBtn;
     private Button negativeBtn;
 
+    /* 按钮排版位次（2026-12-05，U-03 弹窗统一）。
+     *
+     * 旧实现里 setNegative / setDanger 各自 addView(b, 0) 硬插到最前，
+     * 于是「先调谁」决定了最终顺序 —— 加第三个按钮（neutral）时，
+     * 无论怎么排都会有一个组合是错的。
+     *
+     * 现在改成显式计数：所有「排在 positive 左边」的按钮都插到 leadCount
+     * 位置并自增，positive 永远追加到末尾。于是
+     *   setNeutral → setNegative → setPositive  得到 [neutral, negative, positive]
+     *   setNegative → setPositive               得到 [negative, positive]
+     *   setPositive                             得到 [positive]
+     * 三种调用顺序都稳定，且既有 35 处调用不需要改。 */
+    private int leadCount = 0;
+
     public NetDialog(Context ctx, String title, String message) {
         this.ctx = ctx;
         this.dp = ctx.getResources().getDisplayMetrics().density;
@@ -294,10 +308,29 @@ public final class NetDialog {
             if (cb != null) cb.onClick(this);
             dialog.dismiss();
         });
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) negativeBtn.getLayoutParams();
-        lp.rightMargin = px(10);
-        negativeBtn.setLayoutParams(lp);
-        rowButtons.addView(negativeBtn, 0);
+        rowButtons.addView(negativeBtn, leadCount++);
+        return this;
+    }
+
+    /**
+     * 第三个按钮（排在 negative 与 positive 之间）。
+     *
+     * <p>为 U-03 弹窗统一而加：原本三选一的场景（「重新选 / 取消 / 就用这个」）
+     * 只能用系统 {@code AlertDialog} 的 setNeutralButton，那是本 App 里
+     * 视觉断层最明显的一处 —— 系统 Material 圆角浅色卡片夹在一堆琥珀深色
+     * NetDialog 中间。
+     *
+     * <p>语义按 AmberTheme 的四档走：中性动作用 {@link AmberTheme#BTN_SECONDARY}
+     * （描边暗底），与 {@code setNegative} 的 {@code BTN_NEUTRAL}（实心暗底）
+     * 区分开，避免两个「次要按钮」长得一样、用户分不清主次。
+     */
+    public NetDialog setNeutral(String label, OnClick cb) {
+        Button b = button(label, AmberTheme.BTN_SECONDARY);
+        b.setOnClickListener(v -> {
+            if (cb != null) cb.onClick(this);
+            dialog.dismiss();
+        });
+        rowButtons.addView(b, leadCount++);
         return this;
     }
 
@@ -307,10 +340,7 @@ public final class NetDialog {
             if (cb != null) cb.onClick(this);
             dialog.dismiss();
         });
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) b.getLayoutParams();
-        lp.rightMargin = px(10);
-        b.setLayoutParams(lp);
-        rowButtons.addView(b, 0);
+        rowButtons.addView(b, leadCount++);
         return this;
     }
 
@@ -514,7 +544,41 @@ public final class NetDialog {
 
     public Dialog raw() { return dialog; }
 
-    public void show() { dialog.show(); }
+    /**
+     * 显示。带 Activity 存活守卫。
+     *
+     * <p>为什么需要（2026-12-05，U-03 替换前置条件）：{@code Dialog.show()} 在
+     * 宿主 Activity 已经 finish / destroy 之后调用会抛
+     * {@code BadTokenException: Unable to add window -- token ... is not valid}。
+     * 用户看到的现象就是「点了没反应」，而栈里一条日志都没有 ——
+     * MainActivity 里那条「NetDialog 在切 Tab 后偶发不显示」的注释，
+     * 描述的正是这一类现象（虽然本轮真机五次跨 Tab 均未复现，
+     * 但隐患本身是真的：此前全类零存活检查）。
+     *
+     * <p>所有调用点目前都在同步点击回调里，理论上拿不到已销毁的 Context；
+     * 但把 15 处 AlertDialog 换成 NetDialog 后，异步回调路径会变多
+     * （例如准入检查结果 ui.post 回来再弹窗），所以先把这道守卫补上。
+     *
+     * <p>被拦下时不抛异常、不打日志刷屏 —— 弹窗本来就不该出现在
+     * 已经消失的界面上，静默丢弃是正确行为。
+     */
+    public void show() {
+        if (ctx instanceof android.app.Activity) {
+            android.app.Activity a = (android.app.Activity) ctx;
+            if (a.isFinishing() || a.isDestroyed()) return;
+        }
+        try {
+            dialog.show();
+        } catch (android.view.WindowManager.BadTokenException e) {
+            /* 竞态兜底：isFinishing 检查与 show 之间仍可能被销毁。
+             * 这一层不是「忽略错误」，是承认 TOCTOU 窗口存在且无害 ——
+             * 界面已经没了，弹窗无处可显示。 */
+            try {
+                dialog.dismiss();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
 
     public void dismiss() { dialog.dismiss(); }
 }

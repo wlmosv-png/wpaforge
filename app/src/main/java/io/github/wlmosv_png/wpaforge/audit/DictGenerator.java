@@ -108,7 +108,7 @@ public final class DictGenerator {
      *       不属于「快速造一本」。<\/li>
      * </ul>
      *
-     * <p>产出 127 条（约 12 分钟），仍保留 classic 18 条经典弱口令、
+     * <p>产出 123 条（约 12 分钟），仍保留 classic 18 条经典弱口令、
      * numericPatterns 与 digitHighFreq 的完整数字结构族 —— 那部分是密度最高的，
      * 一条都不砍。砍的只是「词根 × 后缀 × 大小写」的机械膨胀。
      *

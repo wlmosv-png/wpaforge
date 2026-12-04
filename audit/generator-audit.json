@@ -1,0 +1,491 @@
+{
+  "audit": {
+    "title": "WPAForge 内置字典生成器实际产物审计",
+    "version": "1.0",
+    "date": "2026-12-05",
+    "baseline": {
+      "appVersion": "1.9.81",
+      "versionCode": 177,
+      "head": "94efe22e024d23f8ee5545b51e7cd09ed7416077",
+      "branch": "feat/dict-audit-wps-ui-20261205",
+      "worktreeDirty": false,
+      "main": "44754a077ddf556a562d9a2841db080775390016",
+      "mainUntouched": true,
+      "apkSha256": "5dceb2347c8d664be56219ef185d30c918c5700ed9f9ddb6c554e1f2536f4231",
+      "tags": ["audit-base-20261203", "rollback-pre-1981-audit",
+               "rollback-pre-dict-asset-20261205", "v1.9.59", "v1.9.60",
+               "v1.9.69", "v1.9.70", "v1.9.79", "v1.9.80", "v1.9.81"],
+      "tagsMoved": false
+    },
+    "method": {
+      "type": "black-box product inspection",
+      "principle": "只读产物，不读源码下结论",
+      "probes": [
+        {"id": "GenAudit", "log": "/workspace/wp-gen-audit/audit-run.log", "scope": "内置生成器 / 派生 / 规则 / 边界"},
+        {"id": "Probe2", "log": "/workspace/wp-gen-audit/probe2-run.log", "scope": "预算接线 / 规则 estimate vs expand / 逐方法贡献 / 交集"},
+        {"id": "Probe3", "log": "/workspace/wp-gen-audit/probe3-run.log", "scope": "生成→保存→加载→统计 / 幂等 / 损坏闸门 / 残留"},
+        {"id": "Probe4", "log": "/workspace/wp-gen-audit/probe4-run.log", "scope": "手机号段 / 精华包合并"}
+      ],
+      "inputPolicy": "全部合成输入（TEST_SSID_1 / 13800138000 / zhangwei / 19900101 / 1801），不含真实目标信息"
+    }
+  },
+
+  "generatorEntries": [
+    {
+      "id": "G1",
+      "uiName": "内置生成器（快速造一本通用字典）/ 通用弱口令表",
+      "impl": "audit/DictGenerator.quick(int) @75",
+      "recipe": "classic() + numericPatterns() + digitHighFreq() + routerWords()",
+      "inputs": "无（不读目标、不读线索）",
+      "output": "List<Candidate>",
+      "savePath": "公共目录 /sdcard/Download/WPAForge-dict/内置生成器.txt",
+      "countSource": "g.build().size() / DictStore.load",
+      "loadPath": "DictStore.load(file, 0) 或 CrackService 按名重建",
+      "state": "SRC_GENERIC",
+      "callers": [
+        "MainActivity:9369 buildGenericDict(boolean)",
+        "MainActivity:8798 genericDictSize()",
+        "MainActivity:7896 buildGenericDictFromAudit()",
+        "CrackService:1209 dictPath 为空且名为生成器时重建"
+      ],
+      "verified": true
+    },
+    {
+      "id": "G2",
+      "uiName": "按目标派生（推荐）",
+      "impl": "audit/TargetDictBuilder.build(NetRecord,int,String,SeedModel,List)",
+      "inputs": "目标 SSID / BSSID / 厂商名 / 画像 SeedModel / cnCommon",
+      "output": "Result{candidates, explain, buckets, budget, budgetLimited}",
+      "savePath": "含画像→私有目录；不含画像→公共目录，名 DerivedDicts.targetedName()",
+      "countSource": "r.candidates.size()",
+      "loadPath": "DictStore.load",
+      "state": "SRC_PROFILE",
+      "callers": [
+        "MainActivity:9220 deriveFromTarget(boolean)",
+        "MainActivity:9032 审计页预演",
+        "MainActivity:8631 showDictSource 面板预演",
+        "MainActivity:10687 材料页预演",
+        "CrackService:1255 执行期（仅当路径缺失）"
+      ],
+      "verified": true
+    },
+    {
+      "id": "G3",
+      "uiName": "材料 SSID 派生",
+      "impl": "MainActivity:10665 deriveForSsid(String)",
+      "inputs": "用户从材料里挑出的 SSID",
+      "output": "同 G2",
+      "savePath": "同 G2",
+      "verified": true
+    },
+    {
+      "id": "G4",
+      "uiName": "手机号段生成（A 档：明文）",
+      "impl": "audit/PhoneSegs.expandTails(seg7, tailPatterns(year), max)",
+      "inputs": "7 位号段 + 尾号模式族",
+      "output": "List<String> 明文",
+      "savePath": "字典目录 <name>.txt",
+      "countSource": "lines.size()",
+      "verified": true
+    },
+    {
+      "id": "G5",
+      "uiName": "手机号段生成（B/C 档：规则）",
+      "impl": "audit/PhoneSegs.fullRule(seg7) / nationalRuleOf(p3)",
+      "inputs": "7 位号段 或 前 3 位号段列表",
+      "output": "DictRule（区间描述）",
+      "savePath": "DictStore.saveRule",
+      "countSource": "rule.estimateCount()（界面）/ DictCount.validRecordCount（列表）",
+      "verified": true
+    },
+    {
+      "id": "G6",
+      "uiName": "新建规则（按区间批量生成）",
+      "impl": "audit/DictRule.expand(int) @151",
+      "inputs": "前缀/后缀/起始/末尾/步长/进制",
+      "output": "List<Candidate>",
+      "savePath": "DictStore.saveRule",
+      "countSource": "estimateCount() 理论 / DictCount.validRecordCount 可执行",
+      "verified": true
+    },
+    {
+      "id": "G7",
+      "uiName": "生成精华包（内置去重合并）",
+      "impl": "audit/BuiltinMerge.merge(books, dirSource(dir))",
+      "inputs": "TIER_CORE 且非 rule_ 的内置项（实测 4 本）",
+      "output": "Out{lines, rawCount, keptCount}",
+      "savePath": "字典目录 / 00 精华包（内置去重合并）.txt",
+      "countSource": "out.keptCount()",
+      "verified": true
+    },
+    {
+      "id": "G8",
+      "uiName": "合并所选（自动去重）",
+      "impl": "audit/DictStore.merge(List<File>, File, int) @870",
+      "inputs": "用户勾选的字典文件",
+      "output": "int 条数",
+      "savePath": "字典目录 <name>.txt",
+      "countSource": "set.size()",
+      "verified": false,
+      "note": "本轮未跑（需用户勾选交互），代码路径已读，闸门口径见 findings.F-04"
+    },
+    {
+      "id": "G9",
+      "uiName": "从手机导入文件",
+      "impl": "DictActivity.onActivityResult REQ_PICK",
+      "inputs": "SAF 选中的文件字节",
+      "output": "原样复制，不做任何生成/过滤",
+      "savePath": "字典目录（重名加序号，不覆盖）",
+      "countSource": "load 时统计",
+      "verified": false,
+      "note": "非生成器，列为入口以排除"
+    },
+    {
+      "id": "G10",
+      "uiName": "插入内置字典（释放）",
+      "impl": "audit/BuiltinDicts.release(Context)",
+      "inputs": "assets/builtin/* + 状态枚举",
+      "output": "Result{written, same, trashed, keptEdited, keptUnknown}",
+      "savePath": "字典目录；ARCHIVED 移入 .trash/",
+      "verified": true
+    }
+  ],
+
+  "actualOutputs": [
+    {
+      "id": "A",
+      "entry": "G1",
+      "label": "内置生成器 quick(200000)",
+      "count": 336,
+      "unique": 336,
+      "duplicates": 0,
+      "invalidLength": 0,
+      "nonAscii": 0,
+      "file": "/workspace/wp-gen-audit/out/A_generic.txt",
+      "bytes": 3405,
+      "sha256": "f089a4c5170c749208d02362754558fc8566d10f94256371b6722d03c5131575",
+      "deviceFileSha256": "f089a4c5170c749208d02362754558fc8566d10f94256371b6722d03c5131575",
+      "deviceMatch": true,
+      "composition": {
+        "rootMatrix": {"count": 267, "percent": 79.5,
+                       "roots": {"password": 45, "admin": 45, "guest": 45,
+                                 "root": 33, "test": 33, "wifi": 33, "wlan": 33}},
+        "other": {"count": 69, "percent": 20.5,
+                  "breakdown": "纯数字 62 + 其他 7（qwertyuiop/1qaz2wsx/a1234567/abc12345/iloveyou/password/Password）"}
+      },
+      "methodContribution": {
+        "classic": 18,
+        "numericPatterns": 34,
+        "digitHighFreq": 20,
+        "routerWords": 264,
+        "routerWordsPercent": 78.6
+      },
+      "maxSizeEffect": {"100": 100, "336": 336, "1000": 336, "200000": 336},
+      "deterministic": true
+    },
+    {
+      "id": "D",
+      "entry": "G2",
+      "label": "派生（无线索，budget=120/600/2000）",
+      "count": 40,
+      "sha256": "93bcef0c16f56989fa0b916297ac7fc5ac4ab51de41c445c69cb3d753fdb3844",
+      "budgetVariation": {"120": 40, "600": 40, "2000": 40},
+      "overlapWithA": {"intersection": 40, "derivedOnly": 0, "percent": 100}
+    },
+    {
+      "id": "E",
+      "entry": "G2",
+      "label": "派生（完整画像，内容充足目标，budget 阶梯）",
+      "target": "CMCC-HOME-2024-8888 / A4:2B:8C:11:22:33",
+      "budgetVariation": {"120": 120, "300": 143, "600": 143, "2000": 143},
+      "budgetLimited": {"120": true, "300": false, "600": false, "2000": false},
+      "count": 143,
+      "sha256": "6a9212ef6afc888dccfc7fdf0ba2a4b763aa14d87cd20704e2e32a58fc9519b3",
+      "buckets": [
+        {"name": "画像·原值", "available": 6, "cap": 2147483647, "used": 6, "status": "COMPLETE"},
+        {"name": "画像·互拼", "available": 8, "cap": 24, "used": 8, "status": "COMPLETE"},
+        {"name": "画像·追加", "available": 10, "cap": 20, "used": 10, "status": "COMPLETE"},
+        {"name": "通用弱口令", "available": 52, "cap": 40, "used": 40, "status": "CAPPED"},
+        {"name": "SSID 原文", "available": 6, "cap": 12, "used": 5, "status": "COMPLETE"},
+        {"name": "数字族", "available": 28, "cap": 12, "used": 12, "status": "CAPPED"},
+        {"name": "SSID+数字", "available": 78, "cap": 12, "used": 12, "status": "CAPPED"},
+        {"name": "BSSID 原样", "available": 2, "cap": 4, "used": 2, "status": "COMPLETE"},
+        {"name": "字母部分", "available": 55, "cap": 12, "used": 12, "status": "CAPPED"},
+        {"name": "SSID+字母", "available": 18, "cap": 12, "used": 12, "status": "CAPPED"},
+        {"name": "片段组合", "available": 172, "cap": 12, "used": 12, "status": "CAPPED"},
+        {"name": "智能词元扩散", "available": 300, "cap": 12, "used": 12, "status": "CAPPED"}
+      ],
+      "effectiveCeiling": 143,
+      "ceilingReason": "桶 cap 累加（12×7 + 40 + 24 + 20 + 4 + MAX）≈ 143，与 budget 无关"
+    },
+    {
+      "id": "R",
+      "entry": "G5/G6",
+      "label": "规则字典 estimate vs 实际展开",
+      "rows": [
+        {"asset": "rule_8digit.txt", "estimate": 100000000, "expanded": 200000, "shortRejected": 0, "loadStatus": "OK", "valid": 200000, "first": "00000000", "last": "00199999"},
+        {"asset": "rule_10digit.txt", "estimate": 9999999999, "expanded": 200000, "shortRejected": 0, "loadStatus": "OK", "valid": 200000, "first": "0000000001", "last": "0000200000"},
+        {"asset": "rule_date.txt", "estimate": 550000, "expanded": 200000, "shortRejected": 0, "loadStatus": "OK", "valid": 200000, "first": "19600000", "last": "19799999"},
+        {"asset": "rule_phone_cn.txt", "estimate": 5400000000, "expanded": 200000, "shortRejected": 0, "loadStatus": "OK", "valid": 200000, "first": "13000000000", "last": "19900003687"},
+        {"asset": "rule_phone_local.txt", "estimate": 10000, "expanded": 0, "shortRejected": 0, "loadStatus": "EMPTY", "valid": 0, "first": null, "last": null,
+         "note": "前缀为空 → 展开为 0000..9999（4 位），全部被 8-63 位闸门拒；status 仍为 ACTIVE"}
+      ]
+    },
+    {
+      "id": "P",
+      "entry": "G4",
+      "label": "手机号段 A 档（单号段 1380512）",
+      "tailPatterns": 104,
+      "tailDuplicates": 0,
+      "count": 104,
+      "sha256": "741d165c5dc2f7fd9ef52a3150bf7338e210cc069db111f315819196cfd58af7",
+      "first": ["13805120000", "13805121111", "13805122222", "13805123333", "13805124444"],
+      "last": ["13805121225", "13805121314", "13805120520", "13805120521", "13805121688"],
+      "invalidLength": 0,
+      "loadMatch": true
+    },
+    {
+      "id": "Q",
+      "entry": "G5",
+      "label": "手机号段 C 档（28 个前 3 位号段）",
+      "estimate": 2800000000,
+      "expanded": 200000,
+      "onlineFeasible": false,
+      "perSegment": 7143,
+      "perSegmentLast": 7139,
+      "evenDistribution": true
+    },
+    {
+      "id": "M",
+      "entry": "G7",
+      "label": "精华包合并（4 本核心档）",
+      "books": ["01 内置弱口令常用.txt", "08 年度高频口令 TOP 146.txt",
+                "07 通用口令榜 TOP 3336.txt", "06 通用密码数据集.txt"],
+      "raw": 10775,
+      "kept": 8632,
+      "duplicates": 2143,
+      "dupPercent": 19.9,
+      "fileBytes": 82018,
+      "sha256": "f6a6655a0966ab55a1bc2bf8531c36365fda39b3a7a631cfba2bfd659c10106d",
+      "fileLines": 8632,
+      "loadCount": 8631,
+      "loadStatus": "OK",
+      "mismatch": 1,
+      "mismatchCause": "第 2562 行 contraseña 含非 ASCII，merge 只查长度，load 查 ASCII 闸门",
+      "composition": {"digitsOnly": 2175, "lowerOnly": 4855, "lettersOnly": 4910,
+                      "wordPlusDigits": 1119, "lettersOnlyPercent": 56.9}
+    }
+  ],
+
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "P0",
+      "title": "精华包统计虚高：merge 与 load 闸门不一致",
+      "evidence": "BuiltinMerge.merge 仅过滤长度 8-63（BuiltinMerge.java:93），DictStore.load 额外过滤 ASCII（DictStore.java:714 isAsciiPassphrase）。实测 raw=10775 → kept=8632 → load=8631，差 1 条，具体为第 2562 行 contraseña。",
+      "impact": "用户看到「已生成 8632 条」，实际只能跑 8631 条。数量级上可忽略，但暴露三处 merge/save 路径各有一套闸门。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-02",
+      "severity": "P0",
+      "title": "QUARANTINED / ARCHIVED 只是标签，不阻断执行",
+      "evidence": "AssetMeta.usable() 仅被 AssetModelTest 与统计分支引用（grep 全仓，无执行路径调用）。MainActivity.showDictPicker 用 DictStore.scanBoth 列全部条目，无状态过滤；loadDictFile 无状态检查。真机 03 内置字母数字混合.txt 仍在 /sdcard/Download/WPAForge-dict/ 且可被选中。",
+      "impact": "03（78.8% 为纯小写词典词，名实不符）虽已标 QUARANTINED，用户仍可选中并整本跑完，白花在线时间。这是「修了 UI 没修行为」。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-03",
+      "severity": "P0",
+      "title": "rule_phone_local 是空模板却仍为 ACTIVE",
+      "evidence": "assets/builtin/rule_phone_local.txt 前缀行为空；estimateCount=10000，expand=0，load status=EMPTY。BuiltinDicts.java:389 该 Item 未传 status，默认 Status.ACTIVE。",
+      "impact": "列表里显示「区间规则（暂无可用条目）」，但仍在 ACTIVE 集合、可被 release 释放、可被选中。用户点开会得到一本 0 条可跑的字典。这是「永远不会生效的配置」。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-04",
+      "severity": "P1",
+      "title": "预算参数并非失效，但有效上限由桶 cap 决定",
+      "evidence": "内容充足目标：budget=120 → 120 条（budgetLimited=true，1 桶 EXHAUSTED + 1 桶 TRUNCATED）；budget=300/600/2000 → 均 143 条（budgetLimited=false）。无线索目标三档均 40 条，因内容本身只有 40 条可用。",
+      "impact": "修正上一轮「预算完全无效」的判定：接线是通的。但 budget > 143 时参数无实际作用，UI 若允许用户调大预算属于无效参数。当前 Prefs.DERIVE_CAP=1200 且 deriveBudget 恒返回 1200，预算设置已不可调（BUDGET_MIN=BUDGET_MAX=1200）。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-05",
+      "severity": "P1",
+      "title": "无线索派生是内置生成器的完全子集",
+      "evidence": "内置 336 vs 无线索派生 40，交集 40，派生独有 0（100% 覆盖）。",
+      "impact": "无线索时「按目标派生」与「通用弱口令表」产出实质重叠。两个 UI 入口在无线索场景下等价，用户以为在换策略，其实只是跑了前 40 条。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-06",
+      "severity": "P1",
+      "title": "内置生成器 79.5% 是 7 词根 × 25 后缀矩阵",
+      "evidence": "336 条中 267 条命中 STRONG_WORDS{admin,password,root,guest,test,wifi,wlan} × SUFFIX_STRONG 矩阵；routerWords 单方法贡献 264 条（78.6%）。纯数字仅 62 条（18.5%）。",
+      "impact": "名称「通用弱口令表」在语义上成立（都是弱口令），但多样性极低。相较 1.9.80 前 1771 条版本是收缩（删掉了臆造的手机段+假尾号），方向正确；但矩阵骨架本身未变。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-07",
+      "severity": "P1",
+      "title": "精华包注释称 7 本，实际合并 4 本",
+      "evidence": "DictActivity.buildEssentialPack 的 javadoc 写「7 本核心档」「合计约 1.35 万条」「并集约 1.08 万条」；mergeableCore() 实际返回 4 本（01/06/07/08），raw=10775、kept=8632。",
+      "impact": "文案与实际不符。产品文案一致性问题，用户看到的预期数字对不上。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-08",
+      "severity": "P2",
+      "title": "三处合并/保存路径闸门口径不统一",
+      "evidence": "BuiltinMerge.merge: 长度 only。DictStore.merge: 长度 only。DictStore.load: 长度 + ASCII。DictStore.save/writeAtomic: 无闸门（原样写）。",
+      "impact": "任何「先 merge/save 再展示条数」的路径都可能虚高。当前只有 ASCII 一条能穿透（top2025 的 contraseña），影响极小，但这是结构性隐患。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-09",
+      "severity": "P2",
+      "title": "alnum.txt 存在单条 hex 编码残留",
+      "evidence": "第 2 行 62696e676f = hex(\"bingo\")。全文件扫描：hex→纯英文单词仅 5 条，其中 4 条（ABCDE/QRSTU/abcde/qrstu）是字母序枚举的巧合，非编码残留。",
+      "impact": "单条，非成片。证据等级 DIRECT 但影响可忽略。不足以支撑「内容被 hex dump 污染」的结论。",
+      "classification": "DIRECT"
+    },
+    {
+      "id": "F-10",
+      "severity": "P2",
+      "title": "已停用资产仍随 APK 分发",
+      "evidence": "02 digits.txt（0.9% 纯数字）、03 alnum.txt（78.8% 词典词）、09 cn_top.txt、10 wpa_top62.txt 均在 app/src/main/assets/builtin/ 中。真机：02 已在 .trash/，03 仍在目录。",
+      "impact": "APK 体积与「名实不符内容仍可被释放/选中」的风险。QUARANTINED 的设计意图就是「原地保留供审计」，所以保留本身符合声明；但 F-02 使其仍可被执行。",
+      "classification": "DIRECT"
+    }
+  ],
+
+  "historicalIssues": [
+    {
+      "id": "H1",
+      "title": "02 内置纯数字弱口令的分类与内容不符",
+      "status": "RESOLVED",
+      "evidence": "BuiltinDicts.java:316 Status.ARCHIVED，statusNote 明确写「2147 条里只有 20 条是纯数字（0.9%），1358 条是英文词典词，41 组半截词对」。release() 对 ARCHIVED 走 DictTrash。真机验证：/sdcard/Download/WPAForge-dict/.trash/ 内有「02 内置纯数字弱口令.txt」23095 B，主目录 grep 无 02。",
+      "residual": "asset 仍在 APK 内（按声明保留，可回滚）"
+    },
+    {
+      "id": "H2",
+      "title": "03 字母数字混合数据集的内容错位与结构异常",
+      "status": "PARTIAL",
+      "evidence": "已标 QUARANTINED 并给出定量依据（13255 条中 10440 条 78.8% 为纯小写词典词，289 组截断词对，153 条机械矩阵）。但：①文件仍在主目录；②showDictPicker 不过滤状态；③loadDictFile 无拦截 → 用户仍可选中并整本跑完。",
+      "residual": "内容本身未整改，仅加标签；执行路径未阻断"
+    },
+    {
+      "id": "H3",
+      "title": "06 数据集拼接残段",
+      "status": "PARTIAL",
+      "evidence": "1.9.80 已完成定量（前 4646 条频率序，前 20 命中 12/12 公认高频；后 154 条严格降序 zzzzzzzzzz→00001111），来源判 PARTIALLY_VERIFIED。本轮复核：wpa_top4800.txt 4800 行全部可执行，仍在 ACTIVE 集合参与精华包合并。",
+      "residual": "来源仍 UNKNOWN/PARTIALLY_VERIFIED，无法追溯；内容未整改"
+    },
+    {
+      "id": "H4",
+      "title": "规则字典数量统计不一致",
+      "status": "RESOLVED",
+      "evidence": "DictCount 统一口径：ofRule 返回 theoretical(estimateCount) / valid(min(theory, EXPAND_LIMIT)) / executionLimit(EXPAND_LIMIT) / truncated。detail() 分四行展示「原始行数 / 规则定义行 / 理论展开 / 单次上限 / 实际可执行」。实测 8digit: theory=1e8, valid=200000, truncated=true；phone_local: theory=10000, valid=0, truncated=false。列表副行用 validRecordCount。",
+      "residual": "无"
+    },
+    {
+      "id": "H5",
+      "title": "派生结果为空却显示成功",
+      "status": "RESOLVED",
+      "evidence": "MainActivity:9277 与 :9383 均有 isEmpty 守卫，空结果走 WARN 分支「产出为空，当前字典保持不变」，不调 applyDict。探针验证：DictStore.save(空列表) 返回 true 且生成 0 字节文件，但 DictStore.load 返回 status=EMPTY，UI 不会把它当作成功字典。",
+      "residual": "无"
+    },
+    {
+      "id": "H6",
+      "title": "派生文件重复与语言切换产生双份",
+      "status": "RESOLVED",
+      "evidence": "DerivedDicts.targetedName 用 PREFIX_DERIVED_ZH 硬编码中文，与语言无关；groupKey 把「内置生成器.txt」与「00 内置生成器.txt」归为同一 __generator__ 组（实测两者 groupKey 相等 = true）。真机私有目录 /data/data/.../files/WPAForge-dict/ 现为空（0 文件），无 B214 残留。",
+      "residual": "无（私有目录已空）"
+    },
+    {
+      "id": "H7",
+      "title": "生成器输出与实际文件内容不一致",
+      "status": "RESOLVED",
+      "evidence": "探针生成 336 条 → 保存 3405 B → SHA f089a4c5…；真机 /sdcard/Download/WPAForge-dict/内置生成器.txt 336 行 3405 B，SHA 完全相同 f089a4c5…。逐条比对一致。",
+      "residual": "无"
+    },
+    {
+      "id": "H8",
+      "title": "生成后未被正确加载",
+      "status": "RESOLVED",
+      "evidence": "DictStore.load(内置生成器.txt) = 336 条，status=OK，与生成逐条一致。DictCount: raw=336 parsed=336 unique=336 valid=336 invalid=0 dup=0。重复生成同名文件两次，大小与 SHA 完全不变（幂等）。",
+      "residual": "无"
+    },
+    {
+      "id": "H9",
+      "title": "任务结束后残留文件和状态",
+      "status": "PARTIAL",
+      "evidence": "探针层：chain3/chain4 目录 .tmp=0、.premigrate=0。真机层：/data/data/.../files/ 存在多个历史快照（queue.json.snapshot-1793593385353 / -1793611757277 / -1793613175008 / -1793617042713、queue.json.plain.bak、queue.json.bak.notchosen-20261101-204158、queue.json.quarantine.resolved-20261101-204158），均为 11 月初遗留，非本轮生成。",
+      "residual": "运行期（执行中/取消后）的临时资源清理未实测，只验了静态残留"
+    }
+  ],
+
+  "chainVerification": {
+    "generateToSave": {"generated": 336, "fileLines": 336, "shaMatch": true},
+    "saveToLoad": {"loaded": 336, "identical": true, "status": "OK"},
+    "saveIdempotent": {"twice": true, "shaUnchanged": true},
+    "derivedRoundTrip": {"built": 143, "loaded": 143, "identical": true},
+    "ruleRoundTrip": {
+      "rule_8digit": {"estimate": 100000000, "load": 200000, "status": "OK"},
+      "rule_phone_local": {"estimate": 10000, "load": 0, "status": "EMPTY",
+                           "note": "规则展开后没有满足 8-63 位的条目（前缀可能没填）"}
+    },
+    "emptyNotSaved": {"saveReturned": true, "fileBytes": 0, "loadStatus": "EMPTY"},
+    "corruptGates": {
+      "notUtf8": "NOT_UTF8",
+      "emptyFile": "EMPTY",
+      "shortLines": "EMPTY",
+      "missing": "MISSING"
+    },
+    "residuals": {"tmp": 0, "premigrate": 0}
+  },
+
+  "answers": {
+    "q1_whatDoesGeneratorActuallyOutput": "内置生成器产出 336 条：267 条（79.5%）是 7 个设备词根 × 25 个后缀的矩阵，62 条纯数字（18.5%），7 条经典弱口令。routerWords 单方法占 78.6%。",
+    "q2_doesOutputMatchDeclaredType": "部分成立。叫「通用弱口令表」不假——每一条都是真实存在的弱口令形态；但「通用」暗示多样性，实际 79.5% 来自同一矩阵。已从 1.9.80 前的 1771 条收缩（删掉臆造形态），方向正确。",
+    "q3_meaninglessDuplicateTruncatedMechanical": "无重复（0）、无长度非法（0）、无非 ASCII（0）、确定性（两次逐条相同）。存在机械矩阵结构 267 条（79.5%）——这是设计选择而非缺陷，但需在文案上诚实说明。精华包有 264 组「前缀词/扩展词」共存（如 password/passwords），多为真实共存，不判缺陷。",
+    "q4_countVsFileMismatch": "内置生成器：无差异（336=336）。精华包：有 1 条差异（8632 生成 vs 8631 可执行），根因是 merge 不查 ASCII 而 load 查（F-01）。规则字典：理论值与可执行值分开展示，无差异。",
+    "q5_savedLoadedManaged": "全部通过。生成→保存→加载逐条一致；幂等；空结果不落盘；损坏文件四种状态正确暴露；真机文件 SHA 与探针完全一致。",
+    "q6_previousIssuesResolved": {
+      "trulyFixed": ["H1 02 归档并真机移入回收站", "H4 规则字典统计口径统一", "H5 空结果守卫", "H6 文件名语言无关 + 分组归一 + 私有目录已清", "H7 生成=落盘=SHA 一致", "H8 加载=生成"],
+      "onlyUiOrStats": ["H2 03 仅加 QUARANTINED 标签，文件仍可被选中执行", "H9 只验了静态残留，运行期清理未测"],
+      "notAddressed": ["内置生成器 79.5% 矩阵骨架（内容多样性）", "无线索派生与通用表 100% 重叠", "rule_phone_local 空模板仍 ACTIVE", "精华包 merge/load 闸门分裂", "精华包文案 7 本 vs 实际 4 本"]
+    }
+  },
+
+  "remediationProposals": [
+    {"id": "S1", "target": "F-01", "action": "把长度 + ASCII 闸门收口成单一函数（如 DictRule.isPassphraseLength 同级），BuiltinMerge / DictStore.merge / DictStore.load / writeAtomic 全部调用它", "risk": "低：仅统一过滤口径，不增删任何候选内容；会让少数含非 ASCII 的行在 merge 阶段就被丢弃，条数会小幅下降"},
+    {"id": "S2", "target": "F-02", "action": "showDictPicker 与 loadDictFile 对 QUARANTINED / ARCHIVED 项加显式拦截（或至少二次确认并说明原因）", "risk": "中：可能让部分用户「我明明看到文件却选不了」；需配文案说明「已隔离，可在字典管理页重新启用」"},
+    {"id": "S3", "target": "F-03", "action": "rule_phone_local 改为 QUARANTINED 或标注为「模板（需先填前缀）」并在选择时提示", "risk": "低：不删资产，只改状态；但需确认「模板」的定位是给用户改的，不是给用户直接跑的"},
+    {"id": "S4", "target": "F-04", "action": "若保留 DERIVE_CAP 常量，UI 不再展示预算可调；若允许调，需说明有效上限由桶 cap 决定", "risk": "低：文案层"},
+    {"id": "S5", "target": "F-05", "action": "无线索时「按目标派生」按钮文案改为「通用弱口令表（前 40 条）」或直接隐藏该入口", "risk": "低：仅文案；隐藏会影响用户对两个入口的认知，需权衡"},
+    {"id": "S6", "target": "F-07", "action": "把 buildEssentialPack 的 javadoc 与 UI 文案的「7 本 / 1.35 万 / 1.08 万」改为实际值或改为动态取", "risk": "极低：纯文案"},
+    {"id": "S7", "target": "F-06", "action": "（需产品决策）是否接受 79.5% 矩阵骨架。若接受，在 UI 说明「本表以设备默认词根为核心」；若不接受，需重新设计词根与后缀的组合策略", "risk": "高：改内容会改变命中率与体积，需 A/B 实测；本轮不建议动"}
+  ],
+
+  "unresolved": [
+    "G8（多选合并）未实跑，闸门口径仅由代码推断",
+    "H9 运行期（执行中/取消后）临时资源清理未实测",
+    "06 wpa_top4800 来源仍不可追溯",
+    "03 alnum 的 289 组截断词对未逐条判定真伪",
+    "内置生成器 336 条的实际命中率未验证（本轮不做真实目标测试）"
+  ],
+
+  "constraintsRespected": {
+    "mainUntouched": true,
+    "tagsMoved": false,
+    "userDictionariesOverwritten": false,
+    "archivedAssetsDeleted": false,
+    "appDataCleared": false,
+    "systemSettingsChanged": false,
+    "realWifiConnected": false,
+    "realWpsAttempted": false,
+    "codeModified": false
+  }
+}

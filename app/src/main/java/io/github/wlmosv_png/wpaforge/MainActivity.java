@@ -748,77 +748,81 @@ public class MainActivity extends Activity {
     private void showPinSetup() {
         if (Prefs.pinEnabled(this)) {
             // 已设置 → 先验证旧 PIN
-            final android.widget.EditText old = new android.widget.EditText(this);
-            old.setHint(L.s("当前 PIN", "Current PIN"));
-            old.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                    | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(L.s("修改 PIN", "Change PIN"))
-                    .setView(old)
-                    .setPositiveButton(L.s("下一步", "Next"), (d, w) -> {
-                        if (Prefs.checkPin(this, old.getText().toString())) {
-                            askNewPin();
-                        } else {
-                            Toast.makeText(this, L.s("当前 PIN 错误", "Wrong current PIN"),
-                                    Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .setNegativeButton(L.s("取消", "Cancel"), null)
-                    .show();
+            /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。
+             * 密码框改用 addNumberPasswordField，保留「数字 + 掩码」，
+             * 不退化成明文输入。 */
+            final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                    new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                            L.s("修改 PIN", "Change PIN"), null);
+            final android.widget.EditText old =
+                    d.addNumberPasswordField(null, L.s("当前 PIN", "Current PIN"));
+            d.setNegative(L.s("取消", "Cancel"), null);
+            d.setPositive(L.s("下一步", "Next"), dd -> {
+                if (Prefs.checkPin(this, old.getText().toString())) {
+                    askNewPin();
+                } else {
+                    Toast.makeText(this, L.s("当前 PIN 错误", "Wrong current PIN"),
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+            d.show();
             return;
         }
         askNewPin();
     }
 
     private void askNewPin() {
-        final android.widget.EditText p1 = new android.widget.EditText(this);
-        p1.setHint(L.s("新 PIN（数字）", "New PIN (digits)"));
-        p1.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("设置 PIN", "Set PIN"))
-                .setView(p1)
-                .setPositiveButton(L.s("确定", "OK"), (d, w) -> {
-                    String v = p1.getText().toString().trim();
-                    if (v.length() < 4) {
-                        Toast.makeText(this, L.s("PIN 至少 4 位", "PIN needs at least 4 digits"),
-                                Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    // 落盘结果要如实回报：apply() 时代无论如何都提示「已设置」，
-                    // 而 PIN 是安全项，「以为锁上了其实没锁」比报错更糟。
-                    boolean ok = Prefs.setPin(this, v);
-                    Toast.makeText(this, ok
-                                    ? L.s("PIN 已设置", "PIN set")
-                                    : L.s("PIN 未保存（系统拒绝写入）", "PIN not saved (write rejected)"),
-                            Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton(L.s("取消", "Cancel"), null)
-                .show();
+        /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。
+         * 校验失败时用 setPositiveKeepOpen 留在弹窗里，不再靠 Toast 提示后
+         * 弹窗已被系统关掉、用户得重开一遍。 */
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("设置 PIN", "Set PIN"), null);
+        final android.widget.EditText p1 =
+                d.addNumberPasswordField(null, L.s("新 PIN（数字）", "New PIN (digits)"));
+        d.addHint(L.s("至少 4 位数字", "At least 4 digits"));
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.setPositiveKeepOpen(L.s("确定", "OK"), dd -> {
+            String v = p1.getText().toString().trim();
+            if (v.length() < 4) {
+                Toast.makeText(this, L.s("PIN 至少 4 位", "PIN needs at least 4 digits"),
+                        Toast.LENGTH_SHORT).show();
+                return;   // 留在弹窗里，用户可直接改
+            }
+            /* 落盘结果要如实回报：apply() 时代无论如何都提示「已设置」，
+             * 而 PIN 是安全项，「以为锁上了其实没锁」比报错更糟。 */
+            boolean ok = Prefs.setPin(this, v);
+            Toast.makeText(this, ok
+                            ? L.s("PIN 已设置", "PIN set")
+                            : L.s("PIN 未保存（系统拒绝写入）", "PIN not saved (write rejected)"),
+                    Toast.LENGTH_LONG).show();
+            if (ok) dd.dismiss();
+        });
+        d.show();
     }
 
     private void confirmClearPin() {
-        final android.widget.EditText p = new android.widget.EditText(this);
-        p.setHint(L.s("当前 PIN", "Current PIN"));
-        p.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
-                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("清除 PIN", "Remove PIN"))
-                .setView(p)
-                .setPositiveButton(L.s("清除", "Remove"), (d, w) -> {
-                    if (Prefs.checkPin(this, p.getText().toString())) {
-                        boolean ok = Prefs.clearPin(this);
-                        Toast.makeText(this, ok
-                                        ? L.s("PIN 已清除", "PIN removed")
-                                        : L.s("清除未生效（系统拒绝写入）", "Not cleared (write rejected)"),
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(this, L.s("PIN 错误", "Wrong PIN"),
-                                Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNegativeButton(L.s("取消", "Cancel"), null)
-                .show();
+        /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。
+         * 「清除」是不可逆操作，用 setDanger 表达风险（克制红）。 */
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("清除 PIN", "Remove PIN"), null);
+        final android.widget.EditText p =
+                d.addNumberPasswordField(null, L.s("当前 PIN", "Current PIN"));
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.setDanger(L.s("清除", "Remove"), dd -> {
+            if (Prefs.checkPin(this, p.getText().toString())) {
+                boolean ok = Prefs.clearPin(this);
+                Toast.makeText(this, ok
+                                ? L.s("PIN 已清除", "PIN removed")
+                                : L.s("清除未生效（系统拒绝写入）", "Not cleared (write rejected)"),
+                        Toast.LENGTH_LONG).show();
+            } else {
+                Toast.makeText(this, L.s("PIN 错误", "Wrong PIN"),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        d.show();
     }
 
     private void requestNotifPermission() {
@@ -5023,14 +5027,17 @@ public class MainActivity extends Activity {
         String what = role == io.github.wlmosv_png.wpaforge.audit.TaskQueue.Role.BASE
                 ? L.s("主文件（较新的一份）", "the base file")
                 : L.s("备份文件", "the backup file");
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("确认恢复队列", "Restore queue"))
-                .setMessage(L.s("确定用 " + what + " 恢复队列吗？\n"
-                                + "另一份会保留为 .notchosen-<时间>，不会删除。",
-                        "Restore the queue from " + what + "?\n"
-                                + "The other copy is kept as .notchosen-<ts>, not deleted."))
-                .setPositiveButton(L.s("恢复", "Restore"),
-                        (d, w) -> new Thread(() -> {
+        /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。 */
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog qd =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("确认恢复队列", "Restore queue"),
+                        L.s("确定用 " + what + " 恢复队列吗？\n"
+                                        + "另一份会保留为 .notchosen-<时间>，不会删除。",
+                                "Restore the queue from " + what + "?\n"
+                                        + "The other copy is kept as .notchosen-<ts>, not deleted."));
+        qd.show();
+        qd.setPositive(L.s("恢复", "Restore"),
+                        dd -> new Thread(() -> {
                             final io.github.wlmosv_png.wpaforge.audit.TaskQueue.ReadResult r =
                                     io.github.wlmosv_png.wpaforge.audit.TaskQueue
                                             .resolveQuarantine(this, role);
@@ -5042,17 +5049,13 @@ public class MainActivity extends Activity {
                                                     "Queue restored, " + r.tasks.size() + " tasks"),
                                             android.widget.Toast.LENGTH_LONG).show();
                                 } else {
-                                    new android.app.AlertDialog.Builder(this)
-                                            .setTitle(L.s("恢复失败", "Restore failed"))
-                                            .setMessage(r.detail)
-                                            .setPositiveButton(L.s("知道了", "OK"), null)
-                                            .show();
+                                    io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                                            L.s("恢复失败", "Restore failed"), r.detail);
                                 }
                                 refreshRestoreCard();
                             });
-                        }, "wpaforge-resolve-quarantine").start())
-                .setNegativeButton(L.s("取消", "Cancel"), null)
-                .show();
+                        }, "wpaforge-resolve-quarantine").start());
+        qd.setNegative(L.s("取消", "Cancel"), null);
     }
 
     private void refreshRestoreCard() {
@@ -5242,25 +5245,30 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             final io.github.wlmosv_png.wpaforge.audit.ConfigRestorer.Safety safe =
                     io.github.wlmosv_png.wpaforge.audit.RestoreAdmin.safety(r.entry);
-            ui.post(() -> new android.app.AlertDialog.Builder(this)
-                    .setTitle(L.s("清理恢复记录", "Discard restore record"))
-                    .setMessage(L.s("清理只删除这条恢复记录（会先备份），"
-                                    + "不会改动系统里的网络配置 —— 因此不等于“恢复原 Wi-Fi 配置”。\n\n当前状态：",
-                            "Discarding only removes this record (a backup is written first); it does "
-                                    + "NOT touch the network config, so it is not a restore.\n\nNow: ")
-                            + safe.describe())
-                    .setNegativeButton(L.s("取消", "Cancel"), null)
-                    .setPositiveButton(L.s("清理", "Discard"), (d, w) -> new Thread(() -> {
-                        final io.github.wlmosv_png.wpaforge.audit.RestoreAdmin.DiscardResult res =
-                                io.github.wlmosv_png.wpaforge.audit.RestoreAdmin
-                                        .discard(MainActivity.this, r.entry);
-                        ui.post(() -> {
-                            appendLog((res.removed ? "✓ " : "✗ ") + res.message);
-                            Toast.makeText(this, res.message, Toast.LENGTH_LONG).show();
-                            refreshRestoreCard();
-                        });
-                    }, "wpaforge-restore-discard").start())
-                    .show());
+            /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。
+             * 「清理」会删记录（虽先备份），用 setDanger 表达风险。 */
+            ui.post(() -> {
+                final io.github.wlmosv_png.wpaforge.ui.NetDialog cd =
+                        new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                                L.s("清理恢复记录", "Discard restore record"),
+                                L.s("清理只删除这条恢复记录（会先备份），"
+                                                + "不会改动系统里的网络配置 —— 因此不等于“恢复原 Wi-Fi 配置”。\n\n当前状态：",
+                                        "Discarding only removes this record (a backup is written first); it does "
+                                                + "NOT touch the network config, so it is not a restore.\n\nNow: ")
+                                        + safe.describe());
+                cd.setNegative(L.s("取消", "Cancel"), null);
+                cd.setDanger(L.s("清理", "Discard"), dd -> new Thread(() -> {
+                    final io.github.wlmosv_png.wpaforge.audit.RestoreAdmin.DiscardResult res =
+                            io.github.wlmosv_png.wpaforge.audit.RestoreAdmin
+                                    .discard(MainActivity.this, r.entry);
+                    ui.post(() -> {
+                        appendLog((res.removed ? "✓ " : "✗ ") + res.message);
+                        Toast.makeText(this, res.message, Toast.LENGTH_LONG).show();
+                        refreshRestoreCard();
+                    });
+                }, "wpaforge-restore-discard").start());
+                cd.show();
+            });
         }, "wpaforge-restore-safety").start();
     }
 
@@ -5303,11 +5311,8 @@ public class MainActivity extends Activity {
         }
         sb.append(L.s("记录文件: ", "file: "))
                 .append(io.github.wlmosv_png.wpaforge.audit.RestoreStoreFile.path(this));
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("恢复记录详情", "Restore record details"))
-                .setMessage(sb.toString())
-                .setPositiveButton(L.s("知道了", "OK"), null)
-                .show();
+        io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                L.s("恢复记录详情", "Restore record details"), sb.toString());
     }
 
     /**
@@ -9149,16 +9154,18 @@ public class MainActivity extends Activity {
 
         d.setPositive(L.s("保存", "Save"), dd -> {
             if (!pick.broken()) { doSave.run(); return; }
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle(L.s("覆盖无法读取的档案？", "Overwrite the unreadable profile?"))
-                    .setMessage(L.s("原档案读不出来（密钥失效或文件损坏）。"
-                                    + "继续保存会把它覆盖掉，之后再也找不回来。",
-                            "The existing profile cannot be read (key lost or file "
-                                    + "corrupt). Saving will overwrite it permanently."))
-                    .setPositiveButton(L.s("仍然覆盖", "Overwrite anyway"),
-                            (a1, b1) -> doSave.run())
-                    .setNegativeButton(L.s("取消", "Cancel"), null)
-                    .show();
+            /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。
+             * 覆盖不可逆，用 setDanger 表达风险。 */
+            final io.github.wlmosv_png.wpaforge.ui.NetDialog od =
+                    new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                            L.s("覆盖无法读取的档案？", "Overwrite the unreadable profile?"),
+                            L.s("原档案读不出来（密钥失效或文件损坏）。"
+                                            + "继续保存会把它覆盖掉，之后再也找不回来。",
+                                    "The existing profile cannot be read (key lost or file "
+                                            + "corrupt). Saving will overwrite it permanently."));
+            od.setNegative(L.s("取消", "Cancel"), null);
+            od.setDanger(L.s("仍然覆盖", "Overwrite anyway"), od1 -> doSave.run());
+            od.show();
         });
         d.show();
     }
@@ -10137,19 +10144,16 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 if (re != null) {
                     appendLog(L.f("读取失败: %s", "Failed to read: %s", re));
-                    new android.app.AlertDialog.Builder(this)
-                            .setTitle(L.s("字典太大，读不进来", "Dictionary too large"))
-                            .setMessage(L.s(
-                                    "这个字典超出本机可用内存。\n\n"
+                    io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                            L.s("字典太大，读不进来", "Dictionary too large"),
+                            L.s("这个字典超出本机可用内存。\n\n"
                                             + "建议改用内置的 TOP 榜（几百到几千条），\n"
                                             + "或先用「按目标派生」生成针对性候选 ——\n"
                                             + "几十条就覆盖最常见的场景，而且快得多。",
                                     "This dictionary exceeds available memory.\n\n"
                                             + "Use a built-in TOP list (hundreds to thousands)\n"
                                             + "or derive candidates from the SSID — a few dozen\n"
-                                            + "entries cover the common cases and run far faster."))
-                            .setPositiveButton(L.s("知道了", "Got it"), null)
-                            .show();
+                                            + "entries cover the common cases and run far faster."));
                     return;
                 }
                 /* 空结果**不得**替换当前字典（2026-12-05，P0）。
@@ -10194,11 +10198,9 @@ public class MainActivity extends Activity {
                             break;
                     }
                     appendLog(L.f("未加载 %s：%s", "Not loaded %s: %s", e.name, ls));
-                    new android.app.AlertDialog.Builder(this)
-                            .setTitle(L.s("这本字典没有可用内容", "This dictionary has no usable entries"))
-                            .setMessage(detail)
-                            .setPositiveButton(L.s("知道了", "Got it"), null)
-                            .show();
+                    io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                            L.s("这本字典没有可用内容", "This dictionary has no usable entries"),
+                            detail);
                     return;
                 }
                 // 统一走 applyDict：显示 + 工作台快照 + 持久化 一处收口。
@@ -14406,13 +14408,11 @@ public class MainActivity extends Activity {
                 appendStreamColored(L.s("无法开始：当前字典不可用 —— ",
                                 "Cannot start: current dictionary is not usable - ")
                         + __cd.reason, DANGER);
-                new android.app.AlertDialog.Builder(this)
-                        .setTitle(L.s("当前字典不可用", "Current dictionary is not usable"))
-                        .setMessage(__cd.reason + "\n\n"
+                io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                        L.s("当前字典不可用", "Current dictionary is not usable"),
+                        __cd.reason + "\n\n"
                                 + L.s("请重新选择一本字典后再开始。",
-                                      "Pick another dictionary and try again."))
-                        .setPositiveButton(L.s("知道了", "Got it"), null)
-                        .show();
+                                      "Pick another dictionary and try again."));
                 return;
             }
         }
@@ -15759,16 +15759,20 @@ public class MainActivity extends Activity {
         pinBtn.setOnClickListener(v -> {
             if (Prefs.pinEnabled(this)) {
                 // 已设置 → 提供修改 / 清除
-                new android.app.AlertDialog.Builder(this)
-                        .setTitle(L.s("PIN 锁已开启", "PIN lock is on"))
-                        .setItems(new String[]{
-                                L.s("修改 PIN", "Change PIN"),
-                                L.s("清除 PIN", "Remove PIN")}, (d, w) -> {
-                            if (w == 0) showPinSetup();
-                            else confirmClearPin();
-                        })
-                        .setNegativeButton(L.s("取消", "Cancel"), null)
-                        .show();
+                /* U-03 统一（2026-12-05）：系统 setItems 列表 → NetDialog 图标项。
+                 * 两项都是 PIN 操作，用同一个 HELP 图标保持轻量。 */
+                final io.github.wlmosv_png.wpaforge.ui.NetDialog pd =
+                        new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                                L.s("PIN 锁已开启", "PIN lock is on"),
+                                L.s("当前已启用 PIN 锁。", "A PIN lock is currently enabled."));
+                pd.addIconItem(io.github.wlmosv_png.wpaforge.ui.DictIcons.Kind.HELP,
+                        L.s("修改 PIN", "Change PIN"), null, false,
+                        dd -> showPinSetup());
+                pd.addIconItem(io.github.wlmosv_png.wpaforge.ui.DictIcons.Kind.HELP,
+                        L.s("清除 PIN", "Remove PIN"), null, false,
+                        dd -> confirmClearPin());
+                pd.setNegative(L.s("取消", "Cancel"), null);
+                pd.show();
             } else {
                 showPinSetup();
             }

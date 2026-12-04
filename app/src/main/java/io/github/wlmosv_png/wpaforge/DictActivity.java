@@ -642,18 +642,19 @@ public class DictActivity extends Activity {
                         + undetermined + " — with this on they will not be retried.\n\n"
                         + "Only use it when the network was stable and the last run "
                         + "finished cleanly.");
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(L.s("开启「省时」的风险", "Risk of \"save time\""))
-                .setMessage(msg)
-                .setNegativeButton(L.s("保持关闭", "Keep off"), (d, w) -> refresh())
-                .setPositiveButton(L.s("我了解，启用", "Enable"), (d, w) -> {
-                    DictPlan q = DictPlan.load(DictPlan.fileFor(this, planKey()));
-                    q.skipPolicyId = 1;
-                    q.save(DictPlan.fileFor(this, planKey()));
-                    Prefs.setSkipPolicyId(this, 1);
-                    refresh();
-                })
-                .show();
+        /* U-03 统一（2026-12-05）：系统 AlertDialog → NetDialog。 */
+        final io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("开启「省时」的风险", "Risk of \"save time\""), msg);
+        d.setNegative(L.s("保持关闭", "Keep off"), dd -> refresh());
+        d.setPositive(L.s("我了解，启用", "Enable"), dd -> {
+            DictPlan q = DictPlan.load(DictPlan.fileFor(this, planKey()));
+            q.skipPolicyId = 1;
+            q.save(DictPlan.fileFor(this, planKey()));
+            Prefs.setSkipPolicyId(this, 1);
+            refresh();
+        });
+        d.show();
     }
 
     /** 当前目标键（计划文件、账本、triedSet 同源）；没选目标时为空串 → 计划落 unbound。 */

@@ -249,6 +249,26 @@ public final class NetDialog {
         return et;
     }
 
+    /**
+     * 加一个**数字密码**输入框（2026-12-05，U-03 剩余弹窗统一）。
+     *
+     * <p>PIN 相关三处（修改 / 设置 / 清除）原来用系统 AlertDialog 的
+     * {@code setView(EditText)} 并手动设 {@code TYPE_NUMBER_VARIATION_PASSWORD}。
+     * 换成 NetDialog 后必须保留「数字 + 掩码」这两个属性 ——
+     * 退化成普通明文输入框会让 PIN 显示在屏幕上，是安全退化。
+     */
+    public EditText addNumberPasswordField(String label, String hint) {
+        EditText et = addField(label, hint, "");
+        et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        /* 掩码字体：TYPE_NUMBER_VARIATION_PASSWORD 在部分 ROM 上不自动掩码，
+         * 显式设等宽 + monospace 后由系统按 variation 处理；这里再补一层
+         * PasswordTransformationMethod 保证一定掩码。 */
+        et.setTransformationMethod(
+                android.text.method.PasswordTransformationMethod.getInstance());
+        return et;
+    }
+
     /** 加一个多行输入框 */
     public EditText addTextArea(String hint, String defaultValue, int minLines) {
         EditText et = new EditText(ctx);

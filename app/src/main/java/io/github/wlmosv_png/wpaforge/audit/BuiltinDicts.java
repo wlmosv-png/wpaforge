@@ -593,6 +593,83 @@ public final class BuiltinDicts {
         return null;
     }
 
+    /* ── 内容哈希 → 内置项（2026-12-05，P0 改名绕过隔离） ──────────────
+     *
+     * <h3>为什么必须补这一层</h3>
+     *
+     * 旧实现里身份是**名字优先**的：{@link DictStore.Entry#assetId()} 先
+     * {@code find(name)}，命中就是 {@code builtin:<asset>}，否则才用内容哈希
+     * 造 {@code user:<sha16>}。于是：
+     *
+     * <pre>
+     *   03 内置字母数字混合.txt   → find 命中 → builtin:alnum.txt → QUARANTINED → 拒绝
+     *   03 副本.txt（同内容改名） → find 落空 → user:&lt;sha&gt;        → ENABLED    → 放行
+     * </pre>
+     *
+     * 用户只要改个名字，隔离、归档、模板状态全部丢失 —— 这是「隔离不可绕过」
+     * 这条承诺上的一个真实漏洞，真机可复现（valid=13255 整本跑起来）。
+     *
+     * <h3>本层的判据</h3>
+     *
+     * 出厂内容哈希 → 内置 asset 名。哈希表由
+     * {@code tools/gen-dict-manifest.py} 从 {@code assets/builtin/MANIFEST.json}
+     * 生成并随包发布；哈希相等即认定「这是同一份内容」，与文件名无关。
+     *
+     * <p>调用方（{@link DictStore.Entry#assetId()} 与
+     * {@code DictAdmission.checkByName}）在按名字查不到时先查这张表，
+     * 再退到 {@code user:} 命名空间。于是：
+     * <ul>
+     *   <li>改名 → 内容不变 → 哈希命中 → 仍按原内置状态判定（漏洞封堵）；</li>
+     *   <li>改内容 → 哈希不命中 → 按用户资产处理（用户自己改过，理应自担）；</li>
+     *   <li>用户自备的全新词表 → 哈希不命中 → {@code user:} 命名空间（行为不变）。</li>
+     * </ul>
+     *
+     * <p><b>为什么不反过来「内容优先、名字只做显示」</b>：那会让用户改过的
+     * 内置字典（哈希已变）彻底失去内置身份，连「这是哪本」都答不出来。
+     * 名字优先 + 哈希兜底，两种情形都能给出正确结论。
+     */
+    private static final String[][] CONTENT_HASH_INDEX = {
+            // 自动生成，勿手改。来源：app/src/main/assets/builtin/MANIFEST.json
+            // 由 tools/gen-dict-manifest.py 保持同步；不一致时
+            // DictContentIndexTest 会红。
+            {"c5088caa6798a77ca6d37f407a89da7fa843bdc8a54f6c585ce853b3deba6baf", "wpa_top62.txt"},
+            {"19e39d6190174f231cb3e3d1402845a2e77d04109e8fd6f93b6ea87c3b401d84", "weak.txt"},
+            {"56b227b4b6995b643a69c5969a834fd6eb75184558f02c300ec64def744eb1c0", "digits.txt"},
+            {"5ef237036a856f57251e5ca63044568f0bd7b72261400c8f51933ed61442d7ed", "top2025.txt"},
+            {"76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3", "cn_top.txt"},
+            {"bc154fca7169d97633a146a5a61a4fd3edc748bc80464fe5e6ba903c818cfddb", "xato_top.txt"},
+            {"5dc33214cad9a11eb926de00f5ded20b1a5fc12ba3332319e054713265a35c51", "wpa_top4800.txt"},
+            {"48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4", "alnum.txt"},
+            {"ddffb82d8cdc264edbc1eb01205be4385c8d8a2f19ae7ddc855d801df3036f50", "rule_8digit.txt"},
+            {"9db226d5752f4a65ac9afa625af93a813a47be08a99a7b8bd45e0ef5ab28460b", "rule_10digit.txt"},
+            {"91091e37b1ee6cf0aabd055e8f0989e5fc4cd47a3a7eff7bf16189806d2b5f00", "rule_date.txt"},
+            {"7ae2d1b149275ba1b89191e657730e1f6b135f9a80b6c6d977aa133f7be6ae55", "rule_phone_cn.txt"},
+            {"3e0c4367ad986da71ad9e5e5524b52a689cd759f489631af93a5351531f19a23", "rule_phone_local.txt"},
+    };
+
+    /**
+     * 按**文件内容哈希**反查内置项。
+     *
+     * @param sha256 小写十六进制 SHA-256；null / 空 / 长度不足一律返回 null
+     * @return 内容与某本内置表完全相同的那个内置项；否则 null
+     */
+    public static Item findByContentHash(String sha256) {
+        if (sha256 == null || sha256.length() != 64) return null;
+        String h = sha256.toLowerCase(java.util.Locale.ROOT);
+        for (String[] row : CONTENT_HASH_INDEX) {
+            if (row[0].equals(h)) {
+                for (Item it : ITEMS) if (it.asset.equals(row[1])) return it;
+                return null;   // 表里有、ITEMS 里没有 —— 清单与代码脱节，交测试抓
+            }
+        }
+        return null;
+    }
+
+    /** 清单里登记了多少条内容哈希（测试用，防表被误删）。 */
+    public static int contentHashIndexSize() {
+        return CONTENT_HASH_INDEX.length;
+    }
+
     /** 核心档总条数（界面显示「默认这套约 N 条」） */
     public static int coreEntries() {
         int n = 0;

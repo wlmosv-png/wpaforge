@@ -88,11 +88,28 @@ public final class DictStore {
         public AssetId assetId() {
             if (assetId == null) {
                 BuiltinDicts.Item bi = BuiltinDicts.find(name);
-                if (bi != null) {
-                    assetId = bi.assetId;
+                if (bi == null) {
+                    /* 2026-12-05（P0 改名绕过隔离）：名字落空时先按**内容哈希**
+                     * 反查内置表，再退 user: 命名空间。
+                     *
+                     * 旧实现名字一落空就直接造 user:<sha>，于是「03 内置字母数字
+                     * 混合.txt」改名成「03 副本.txt」后，身份从 builtin:alnum.txt
+                     * 跳到 user:<sha>，隔离状态整条丢失 —— 准入闸门看到一个
+                     * 「从没见过的用户字典」，回落 ENABLED 放行。
+                     *
+                     * 现在内容哈希命中内置表 → 仍用该内置身份 → 隔离/归档/模板
+                     * 状态照旧生效。改内容则不命中，按用户资产处理（合理：
+                     * 用户确实改动过这份文件）。 */
+                    String h0 = sha256Hex();
+                    BuiltinDicts.Item byHash =
+                            h0.isEmpty() ? null : BuiltinDicts.findByContentHash(h0);
+                    if (byHash != null) {
+                        assetId = byHash.assetId;
+                    } else {
+                        assetId = h0.isEmpty() ? null : AssetId.user(h0);
+                    }
                 } else {
-                    String h = sha256Hex();
-                    assetId = h.isEmpty() ? null : AssetId.user(h);
+                    assetId = bi.assetId;
                 }
             }
             return assetId;
@@ -102,6 +119,16 @@ public final class DictStore {
         public AssetMeta meta() {
             BuiltinDicts.Item bi = BuiltinDicts.find(name);
             if (bi != null) return bi.meta;
+            /* 2026-12-05（P0 改名绕过隔离）：与 {@link #assetId()} 同一判据。
+             *
+             * 只改 assetId 不够 —— 准入判定用的是 {@code check(file, id, fallback, store)}，
+             * 其中 fallback 就是本方法的结果。改名后若这里仍返回 ENABLED，
+             * 而 AssetStore 里又没有该 id 的记录，闸门照样放行。
+             * 两处必须同时按内容哈希兜底，否则只堵一半。 */
+            String h = sha256Hex();
+            BuiltinDicts.Item byHash =
+                    h.isEmpty() ? null : BuiltinDicts.findByContentHash(h);
+            if (byHash != null) return byHash.meta;
             return new AssetMeta(AssetMeta.Lifecycle.ENABLED,
                     AssetMeta.Quality.UNKNOWN, AssetMeta.Provenance.UNKNOWN,
                     "", "", "", "");

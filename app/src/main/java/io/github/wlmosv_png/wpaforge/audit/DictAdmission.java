@@ -213,18 +213,28 @@ public final class DictAdmission {
             fallback = bi.meta;
             id = bi.assetId;
         } else {
-            fallback = AssetMeta.of(AssetMeta.Lifecycle.ENABLED);
-            /* 与 DictStore.Entry.assetId() 同规则：非内置按内容哈希取身份。
+            /* 2026-12-05（P0 改名绕过隔离）：与 DictStore.Entry.assetId() 同规则。
+             *
+             * 名字落空时**先按内容哈希反查内置表**，命中则沿用该内置身份 ——
+             * 否则「03 副本.txt」这类改名文件会被当成全新用户字典放行。
              *
              * 为什么必须在这里也算一遍：AssetStore 里的记录键就是那个 id，
              * 服务端拿不到 Entry，只能从文件重新算。算不出来（读失败）时
              * 保持 id=null —— 宁可放行也不能因为读不了就误拦。 */
             String h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(file);
-            if (h != null && h.length() >= 16) {
-                try {
-                    id = AssetId.user(h);
-                } catch (IllegalArgumentException ignored) {
-                    id = null;
+            BuiltinDicts.Item byHash =
+                    (h == null || h.length() != 64) ? null : BuiltinDicts.findByContentHash(h);
+            if (byHash != null) {
+                fallback = byHash.meta;
+                id = byHash.assetId;
+            } else {
+                fallback = AssetMeta.of(AssetMeta.Lifecycle.ENABLED);
+                if (h != null && h.length() >= 16) {
+                    try {
+                        id = AssetId.user(h);
+                    } catch (IllegalArgumentException ignored) {
+                        id = null;
+                    }
                 }
             }
         }

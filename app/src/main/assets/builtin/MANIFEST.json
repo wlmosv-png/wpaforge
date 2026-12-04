@@ -1,7 +1,7 @@
 {
   "formatVersion": 1,
-  "generatedFor": "1.9.84",
-  "versionCode": "180",
+  "generatedFor": "1.9.85",
+  "versionCode": "181",
   "note": "本清单由 tools/gen-dict-manifest.py 生成；shapes 是按形态的粗分类，不等于「弱口令质量」。",
   "dicts": [
     {

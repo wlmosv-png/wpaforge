@@ -1,0 +1,272 @@
+{
+  "audit": {
+    "task": "WPAForge 1.9.85 收尾整改与独立验收",
+    "date": "2026-12-05",
+    "version": "1.9.85",
+    "versionCode": 181,
+    "branch": "fix/final-1.9.85-20261205",
+    "baselineTag": "freeze-pre-1.9.85",
+    "baselineCommit": "ba03434",
+    "baselineVersion": "1.9.84 (180)"
+  },
+  "gate": {
+    "passed": 10673,
+    "failed": 0,
+    "testClasses": 280,
+    "newTestClasses": 4,
+    "newAssertions": 139,
+    "siteLinkGate": "全部通过（1.9.85 / 181）",
+    "productionSources": 185,
+    "testSources": 280,
+    "allJavaSources": 465
+  },
+  "issues": [
+    {
+      "id": "P0-1",
+      "severity": "P0",
+      "module": "字典 / 身份",
+      "title": "字典改名绕过生命周期隔离",
+      "rootCause": "DictStore.Entry.assetId() 名字优先：find(name) 命中→builtin:<asset>，落空→user:<sha16>。改名后身份跳到 user: 命名空间，AssetStore 无记录，准入回落 ENABLED。",
+      "fix": "BuiltinDicts.findByContentHash() 提供出厂内容哈希→内置项反查表（13 条）。四处身份解析改「名字优先 + 内容哈希兜底」：DictStore.Entry.assetId / DictStore.Entry.meta / DictAdmission.checkByName / AssetId.of",
+      "files": [
+        "audit/BuiltinDicts.java",
+        "audit/DictStore.java",
+        "audit/DictAdmission.java",
+        "audit/AssetId.java",
+        "DictActivity.java"
+      ],
+      "test": "DictRenameIsolationTest 30 项全过",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": "独立复核发现 2 处漏网：AssetId.of（零调用点，仍补）与 DictActivity 三处展示（真实缺陷，隔离徽标消失），已一并修复。哈希表三方一致 0 不一致项。"
+    },
+    {
+      "id": "P1-1",
+      "severity": "P1",
+      "module": "多字典任务",
+      "title": "M-01 计划接力不预检准入",
+      "rootCause": "reportToPlan 的 st.advanced 分支直接 deriveForPlan 建下一本任务，不查准入；createPlanTask（恢复补建）同样不查。不可用字典先建任务、再在 executeTask 被拒，用户看到「闪一下变 DONE_MISS」。",
+      "fix": "两处加 while 循环预检：不可用则 skipped++ / skipReason=原因 / apply(MISS) 推进 / continue；可用才建任务。全部不可用落 DONE_MISS 终态，不死循环。",
+      "files": [
+        "CrackService.java",
+        "audit/DictPlan.java"
+      ],
+      "test": "PlanPrecheckTest 27 项全过",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": "关键设计约束（来自独立子代理）：不能「拒绝就不建」——会导致计划卡 RUNNING、队列无任务、下次启动重复撞同一本。必须推进。新增 DictPlan.Item.skipReason 字段区分「跑过但跳过候选」与「整本未执行」。"
+    },
+    {
+      "id": "P1-2",
+      "severity": "P1",
+      "module": "字典 / 快照",
+      "title": "DictSnapshot 空名/未落盘误判",
+      "rootCause": "onDisk() 要求 filePath 与 fileSha256 都非空。快照在 setDictionary 时建，若那次传了空 path（生成器先算候选后落盘），快照永久「未落盘」，此后文件确实在盘上界面仍说它死了。name 为空时直接显示「」。",
+      "fix": "DictSnapshot 新增 selfPathUsable()（只回答路径可信否，不宣布失效）、findOnDiskByContent()（两级匹配：有 fileSha256 比文件哈希；没有则读盘算 contentSha256）、findOnDiskByName()（仅提示）。restoreDictIfPossible 改三级判定。空名三处兜底。",
+      "files": [
+        "audit/DictSnapshot.java",
+        "MainActivity.java"
+      ],
+      "test": "DictSnapshotEmptyNameTest 25 项全过",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": "两级匹配是修复关键：真机撞到的正是「path 空 → fileSha256 也空」，只看 fileSha256 永远找不到。"
+    },
+    {
+      "id": "P1-3",
+      "severity": "P1",
+      "module": "UI / 弹窗",
+      "title": "剩余 13 处 AlertDialog 未统一",
+      "rootCause": "1.9.84 只统一了 3 处，剩余 13 处仍是系统 Material 弹窗，与 NetDialog 视觉断层。",
+      "fix": "13 处全部换 NetDialog，按类型分流：纯提示→info；不可逆→setDanger；表单→addNumberPasswordField（保留数字+掩码）+ setPositiveKeepOpen；列表→addIconItem。新增 NetDialog.addNumberPasswordField()。",
+      "files": [
+        "MainActivity.java",
+        "DictActivity.java",
+        "ui/NetDialog.java"
+      ],
+      "test": "AlertDialog 归零（grep 确认）；真机截图 o252 验证设置 PIN 弹窗",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": "13 处逐一判断，无机械替换。视觉验收只截 1 处作代表（其余共用同一组件），详见 UI-UX-VERIFICATION.md 的未覆盖项。"
+    },
+    {
+      "id": "P1-4",
+      "severity": "P1",
+      "module": "破解生命周期",
+      "title": "破解前/中/后完整生命周期未验证",
+      "rootCause": "1.9.83 报告明确标 NOT TESTED，需装机。",
+      "fix": "CrackLifecycleSimTest 57 项离线模拟（绝不执行真实 Wi-Fi/WPS）：破解前（目标/字典/准入拒绝）、破解中（状态流转/进度恒等/暂停恢复）、破解后（三终态/结论映射/序列化往返）、状态一致性、七类失真逐条核对。",
+      "files": [
+        "audit/CrackLifecycleSimTest.java"
+      ],
+      "test": "CrackLifecycleSimTest 57 项全过",
+      "status": "PARTIAL",
+      "touchesFrozenChain": false,
+      "notes": "纯函数层全覆盖，但 CrackService 作为 Android Service 的真实运行时（通知/WakeLock/进程重建/Activity 重建）仍 NOT TESTED —— JVM 无法实例化 Service。如实标 PARTIAL 不标 RESOLVED。"
+    },
+    {
+      "id": "P2-1",
+      "severity": "P2",
+      "module": "审计报告",
+      "title": "1.9.83 报告 7 处硬伤",
+      "rootCause": "定稿时漏同步 + 一处把未做写成已满足。",
+      "fix": "新增 CORRIGENDA-1.9.83.md，7 处逐条核实并给正确值与依据命令。不篡改历史报告正文，勘误表挂在其上。",
+      "files": [
+        "audit/CORRIGENDA-1.9.83.md"
+      ],
+      "test": "全部数字来自实际命令输出",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": "2 处性质比原判断更严重：①同一份报告内部前后矛盾（§8 vs §14 门禁数）②四路复核只做 1 路却写成要求已满足。"
+    },
+    {
+      "id": "P2-2",
+      "severity": "P2",
+      "module": "门禁脚本",
+      "title": "wpf-gate.sh 默认 android.jar 路径不存在",
+      "rootCause": "AJ 默认值写死成某个开发者机器的路径 /storage/emulated/0/Download/TGAutoSign-build/tools/libs/android.jar，本机不存在。不设 AJ 直接跑 → javac 输出几千条 package android.app does not exist，伪装成编译失败。",
+      "fix": "多级探测：AJ → ANDROID_HOME/ANDROID_SDK_ROOT → 项目内 → 系统常见位置。找不到明确报错 exit 3。支持路径含空格。启动时打印实际 jar 路径。脚本同步进仓库 tools/。",
+      "files": [
+        "tools/wpf-gate.sh"
+      ],
+      "test": "五种情况实测：不设 AJ / 显式有效 / 显式无效(exit 3) / 无 SDK(exit 3) / 路径含空格",
+      "status": "RESOLVED",
+      "touchesFrozenChain": false,
+      "notes": ""
+    },
+    {
+      "id": "A-03",
+      "severity": "P1",
+      "module": "字典 / 下载",
+      "title": "下载零来源记录、零完整性校验",
+      "rootCause": "下载链路无 sidecar 元数据层。",
+      "fix": "本轮不做。",
+      "files": [],
+      "test": "无",
+      "status": "DEFERRED",
+      "touchesFrozenChain": false,
+      "notes": "任务书明确：本轮不得将 A-03 扩展成下载元数据功能开发。保留现有下载和过滤行为。"
+    }
+  ],
+  "frozenBoundary": {
+    "method": "逐文件 git diff freeze-pre-1.9.85..HEAD，不使用 HEAD~1 相对基准",
+    "coreFilesChecked": 11,
+    "testFilesChecked": 11,
+    "totalChecked": 22,
+    "changed": 0,
+    "result": "全部 UNCHANGED",
+    "files": [
+      "audit/Adjudicator.java",
+      "audit/OfflineVerdict.java",
+      "audit/SuccessRule.java",
+      "audit/FailoverRule.java",
+      "audit/VerdictTally.java",
+      "audit/DumpsAttribution.java",
+      "audit/OfflineRunGuard.java",
+      "audit/OfflineImport.java",
+      "audit/CrackEngine.java",
+      "wps/WpsEngine.java",
+      "wps/WpsHitJudge.java",
+      "audit/EvidenceAttributionOrderTest.java",
+      "audit/DumpsVerdictChainTest.java",
+      "audit/EarlyVerdictTest.java",
+      "audit/AuthFailAttributionTest.java",
+      "audit/AuthCastAttributionTest.java",
+      "audit/PositionDependentVerdictTest.java",
+      "audit/SuccessRuleFalsePositiveTest.java",
+      "audit/VerdictScenarioMatrixTest.java",
+      "audit/UnifiedVerdictIntegrationTest.java",
+      "wps/WpsFalseHitRegressionTest.java",
+      "wps/WpsHitAttributionTest.java"
+    ]
+  },
+  "dataSafety": {
+    "assetsDictChanged": false,
+    "assetsDictFiles": 13,
+    "deviceBuiltinDicts": 11,
+    "deviceShaMatch": 11,
+    "deviceShaMismatch": 0,
+    "archived09": {
+      "movedToTrash": true,
+      "sha256": "76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3",
+      "matchesFactory": true,
+      "note": "A-08 的真机验证：上一轮标「代码 RESOLVED，设备 NOT TESTED」，现在设备上 09 确实进了回收站且内容未破坏"
+    }
+  },
+  "baseline": {
+    "main": "44754a077ddf556a562d9a2841db080775390016",
+    "mainUnchanged": true,
+    "originMain": "44754a077ddf556a562d9a2841db080775390016",
+    "originMainUnchanged": true,
+    "tagCount": 19,
+    "tagDeleted": 0,
+    "forcePushed": false,
+    "newTags": ["freeze-pre-1.9.85"]
+  },
+  "apk": {
+    "path": "build/out/wpaforge-1.9.85.apk",
+    "sizeBytes": 1969673,
+    "sha256": "1812a234f0cd7eafc856b9f9b4f54d845540ca78ef1d082a8995959cf8f350bb",
+    "versionName": "1.9.85",
+    "versionCode": 181,
+    "certSha256": "af5524cd554ae6ede3ec2747c7bed159b09bc4f6a43244a68b4622e9463225c8",
+    "certDN": "CN=wlmosv, OU=TGAutoSign, O=wlmosv, C=CN",
+    "signed": true,
+    "installedOnDevice": true,
+    "installedVersionCode": 181,
+    "manifestInApk": "1.9.85 / 181"
+  },
+  "independentVerification": {
+    "requiredPaths": 4,
+    "actualIndependent": 1,
+    "actualPartial": 1,
+    "actualSelfCheck": 2,
+    "details": {
+      "A_dictIsolation": {
+        "independence": "主代理自查（子代理 503 失败）",
+        "findings": "发现 2 处漏网：AssetId.of（零调用点）与 DictActivity 三处展示（真实缺陷：隔离徽标消失）",
+        "adopted": true
+      },
+      "B_taskState": {
+        "independence": "审计阶段独立（子代理成功返回）",
+        "findings": "3 条关键发现：①预检不能「拒绝就不建」（会导致死循环）②完整 8 处 find 调用点清单 ③CrackService 不可在 JVM 实例化",
+        "adopted": true
+      },
+      "C_uiUx": {
+        "independence": "主代理自查",
+        "findings": "13 处归零、设置 PIN 弹窗截图 o252、WPS 滚动修复复查有效",
+        "coverage": "视觉验收仅 1/13（只截 1 处作代表）"
+      },
+      "D_frozenBoundary": {
+        "independence": "主代理自查",
+        "findings": "22 个冻结文件全部 UNCHANGED",
+        "method": "逐文件 git diff，不用 HEAD~1"
+      }
+    },
+    "honestStatement": "这不是四路独立复核。上一轮把「只做 1 路」写成「四路要求已满足」，本轮不重复该错误。"
+  },
+  "notTested": [
+    "CrackService 真实运行时（通知/WakeLock/进程重建）—— JVM 无法实例化 Service",
+    "Activity 重建后的 UI 状态",
+    "服务重建后任务恢复",
+    "下载链路运行时行为 —— 禁止真实网络",
+    "09 归档的触发时序 —— 设备历史 logcat 已滚动覆盖",
+    "重复点击产生多弹窗 —— 需高频压测",
+    "键盘弹出后弹窗布局",
+    "其他分辨率 / 小屏裁切 —— 任务书明确不检查",
+    "13 处弹窗逐一视觉截图 —— 只截 1 处作代表"
+  ],
+  "constraintsRespected": [
+    "未修改 main",
+    "未强制推送",
+    "未删除或覆盖历史 tag",
+    "未擅自清理工作区",
+    "未覆盖用户字典（13 个 assets 字典零字节改动）",
+    "未清空应用数据",
+    "未执行真实 Wi-Fi/WPS 尝试",
+    "未修改手机显示设置",
+    "未修改任何判定链文件（22 个逐文件核对）",
+    "未索取或传递 keystore 密码（从记忆取用，未打印）",
+    "未将 A-03 扩展成功能开发"
+  ]
+}

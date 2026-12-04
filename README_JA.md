@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · Root 必須
+**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · Root 必須
 
 <img src="docs/qr-dl.png" alt="QR でインストール" width="104">
 

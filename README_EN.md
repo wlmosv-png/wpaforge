@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · Root required
+**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · Root required
 
 <img src="docs/qr-dl.png" alt="Scan to install" width="104">
 

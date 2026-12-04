@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.6 MB · Android 11+ · 需 Root
+**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · 需 Root
 
 <img src="docs/qr-dl.png" alt="扫码安装" width="104">
 

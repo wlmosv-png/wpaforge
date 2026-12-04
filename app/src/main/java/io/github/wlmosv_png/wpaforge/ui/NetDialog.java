@@ -89,12 +89,20 @@ public final class NetDialog {
         // 之前是整个 root 一起塞进 ScrollView，而多行输入框会吃掉滑动手势，
         // 于是内容一高，底部的按钮就够不到了 —— 用户的原话是
         // 「没办法正常编辑，都没有保存按钮」。按钮其实一直在，只是被顶出去了。
-        ScrollView bodyScroll = new ScrollView(ctx);
+        // 2026-12-05（U-03 第二批）：ScrollView 换成带 maxHeight 的实现，
+        // 布局权重从 weight=1 改成 WRAP_CONTENT。
+        //
+        // 旧写法是 height=0 + weight=1，配合窗口 height=82% 屏高：
+        // 内容只有三行时 body 仍然吃掉全部剩余高度，于是弹窗中间出现
+        // 一大片空白、按钮被推到底部（真机截图 o242 就是这个样子）。
+        // 现在 body 按内容自适应，超过上限（52% 屏高）才内部滚动。
+        ScrollView bodyScroll = new MaxHeightScrollView(
+                ctx, (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.52f));
         bodyScroll.setClipToPadding(false);
         bodyScroll.addView(body, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = px(12);
         root.addView(bodyScroll, blp);
 
@@ -139,7 +147,16 @@ public final class NetDialog {
              *
              * 现在给 82% 屏高：足够长的内容能滚动，短内容也不会撑满全屏
              * （Dialog 会按内容收缩，上限只是「不许超过」）。 */
-            lp.height = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.82f);
+            /* 2026-12-05（U-03 第二批）：height 从「恒等于 82% 屏高」改成
+             * 「不超过 82% 屏高」。
+             *
+             * 旧写法把窗口高度钉死，而 body 又是 weight=1 吃掉剩余空间 ——
+             * 内容只有三行时，弹窗仍是满屏高，中间一大片空白。
+             * 现在两者都改成「按内容自适应 + 上限」：
+             *   · 窗口：WRAP_CONTENT，最大 82% 屏高
+             *   · body：WRAP_CONTENT，最大 52% 屏高（超出才内部滚动）
+             * 短内容收缩、长内容滚动，两种形态都正常。 */
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
             w.setAttributes(lp);
         }
         dialog.setCanceledOnTouchOutside(true);
@@ -523,6 +540,10 @@ public final class NetDialog {
         lp.setMarginStart(px(4));
         lp.setMarginEnd(px(4));
         b.setLayoutParams(lp);
+        /* 三个按钮时每格只剩约 1/3 宽，AmberTheme 默认 14dp 左右内边距
+         * 会把「就用这个」这类四字标签挤成「就用这…」（真机 o242）。
+         * 收紧到 6dp，四字中文在 1/3 宽度下放得下。 */
+        b.setPadding(px(6), b.getPaddingTop(), px(6), b.getPaddingBottom());
         b.setSingleLine(true);
         b.setEllipsize(android.text.TextUtils.TruncateAt.END);
         b.setMinWidth(0);
@@ -581,4 +602,38 @@ public final class NetDialog {
     }
 
     public void dismiss() { dialog.dismiss(); }
+
+    /**
+     * 带最大高度的 ScrollView（2026-12-05，U-03 第二批）。
+     *
+     * <p>为什么需要它：{@code ScrollView} 在 LinearLayout 里配
+     * {@code height=0 + weight=1} 时会「吃掉全部剩余空间」——
+     * 内容三行的弹窗也会被撑到窗口高度，中间一片空白。
+     * 但直接改 {@code WRAP_CONTENT} 又会让长内容把按钮顶出屏幕。
+     *
+     * <p>Android 没有 {@code android:maxHeight} 这个通用属性，
+     * 只能自己覆写 {@link #onMeasure}：按内容量测，超过上限就截到上限。
+     * 于是短内容收缩、长内容内部滚动，两种情况都不用调用方操心。
+     */
+    private static final class MaxHeightScrollView extends ScrollView {
+        private final int maxHeightPx;
+
+        MaxHeightScrollView(Context c, int maxHeightPx) {
+            super(c);
+            this.maxHeightPx = maxHeightPx > 0 ? maxHeightPx : Integer.MAX_VALUE;
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int capped;
+            if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) {
+                capped = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST);
+            } else {
+                int want = MeasureSpec.getSize(heightSpec);
+                capped = MeasureSpec.makeMeasureSpec(
+                        Math.min(want, maxHeightPx), MeasureSpec.getMode(heightSpec));
+            }
+            super.onMeasure(widthSpec, capped);
+        }
+    }
 }

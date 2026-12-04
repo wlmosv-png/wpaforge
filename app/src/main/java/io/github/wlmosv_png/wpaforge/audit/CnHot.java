@@ -61,15 +61,12 @@ public final class CnHot {
             if (raw == null) continue;
             String s = raw.trim();
             if (s.isEmpty() || s.startsWith("#")) continue;
-            that:
-            {
-                if (s.length() < 8 || s.length() > 63) break that;
-                for (int i = 0; i < s.length(); i++) {
-                    char ch = s.charAt(i);
-                    if (ch < 33 || ch > 126) break that;   // 只收可见 ASCII，杜绝脏字符
-                }
-                set.add(s);
-            }
+            /* 闸门（2026-12-05 全系统审计）：旧实现手写 `ch < 33 || ch > 126`，
+             * 比 PassphraseGate 的 0x20–0x7E 更严 —— 连含空格的合法口令
+             * （如 "my pass 1"）都会被拒。方向上属于另一种漂移。
+             * 出厂 cn_top 无空格行，故当前无实际影响；但规则不一致本身就是债。
+             * 现在统一调 PassphraseGate。 */
+            if (PassphraseGate.accept(s)) set.add(s);
         }
         return new ArrayList<>(set);
     }

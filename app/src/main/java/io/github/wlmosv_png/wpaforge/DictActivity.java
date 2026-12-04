@@ -167,6 +167,22 @@ public class DictActivity extends Activity {
                     refresh();
                 });
             }
+            /* 停用资产对账（2026-12-05 全系统审计 A-08）。
+             *
+             * release() 被 .builtin_v<n> 标记挡住后就不再跑，于是「后来才被标
+             * ARCHIVED」的资产（真机实证：09 中文高频口令）永远留在字典目录里，
+             * 而同批 ARCHIVED 的 02/10 早已在回收站。
+             *
+             * reconcileRetired 只做 ARCHIVED 清理、无标记短路、幂等，
+             * 判据与 release() 完全一致（只清能证明是我们放的、用户没改过的）。
+             * 每次进字典管理页跑一次即可自愈。 */
+            final int retired = BuiltinDicts.reconcileRetired(this);
+            if (retired > 0) {
+                ui.post(() -> Toast.makeText(this,
+                        L.s("已把 " + retired + " 本停用字典移入回收站",
+                                retired + " retired dictionary(ies) moved to trash"),
+                        Toast.LENGTH_SHORT).show());
+            }
         }).start();
         refresh();
     }

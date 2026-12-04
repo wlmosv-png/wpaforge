@@ -82,8 +82,12 @@ public final class DictGenerator {
 
     private void add(String pw, Candidate.Origin origin) {
         if (pool.size() >= maxSize) return;
-        if (pw == null || pw.isEmpty()) return;
-        if (pw.length() < 8 || pw.length() > 63) return;   // WPA 合法长度，不补位
+        /* 闸门（2026-12-05 全系统审计）：旧实现只判长度。
+         * 当前配方产出的 336 条恰好全为 ASCII（实测 0 条非 ASCII），
+         * 所以没有实际影响；但 `importLines()` 会把用户自备词表灌进来 ——
+         * 那里不做字符集判断就会让中文/全角混入生成器产物。
+         * 统一调 PassphraseGate，语义与全链路一致。 */
+        if (!PassphraseGate.accept(pw)) return;
         if (!pool.containsKey(pw)) {
             pool.put(pw, new Candidate(pw, origin));
         }

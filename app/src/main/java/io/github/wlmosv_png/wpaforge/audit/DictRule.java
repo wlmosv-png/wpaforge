@@ -193,9 +193,22 @@ public final class DictRule {
         return out;
     }
 
-    /** WPA passphrase 长度区间（8–63）。与 TargetDictBuilder.add 同一口径。 */
+    /**
+     * WPA passphrase 长度区间（8–63）。
+     *
+     * <h3>2026-12-05 全系统审计：改用统一闸门</h3>
+     * 旧实现只判长度，于是规则文件写「前缀:密码」时展开出的中文候选
+     * 会一路通过 {@code DictStore.load} 规则分支 → {@code CrackEngine.tryOne}
+     * （那里的 {@code isValidLength} 也只判长度）→ **真的拿去连 AP**。
+     *
+     * <p>这是「统计说有 N 条，实际全是废串」的同类问题，而且更严重：
+     * 废串会白花在线时间。
+     *
+     * <p>现在与 {@link PassphraseGate} 同一口径（长度 + ASCII 0x20–0x7E）。
+     * 方法名保留是因为它在多处被引用；语义已收窄为「能当 WPA 口令」。
+     */
     static boolean isPassphraseLength(String s) {
-        return s != null && s.length() >= 8 && s.length() <= 63;
+        return PassphraseGate.accept(s);
     }
 
     private static String pad(long v, int width) {

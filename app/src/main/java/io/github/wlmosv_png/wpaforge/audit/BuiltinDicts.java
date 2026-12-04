@@ -630,6 +630,60 @@ public final class BuiltinDicts {
     }
 
     /**
+     * **对账**停用资产在盘上的残留（2026-12-05 全系统审计 A-08）。
+     *
+     * <h3>为什么需要它</h3>
+     * ARCHIVED 资产的「移入回收站」逻辑原本只写在 {@link #release} 里，
+     * 而 {@code release()} 的自动触发被 {@link #needsRelease} 用标记文件
+     * {@code .builtin_v8} 挡住 —— 标记存在就永不自动跑。
+     *
+     * 真机实证：09 中文高频口令.txt 状态已是 ARCHIVED，但文件仍在字典目录，
+     * 而同为 ARCHIVED 的 02 和 10 都进了回收站。差别不是判据，是**时机**：
+     * 02/10 是在某次 release() 真跑时被清的，09 之后才被标 ARCHIVED，
+     * 而那时标记已在，release() 再没跑过。
+     *
+     * <h3>与 release() 的区别</h3>
+     * <ul>
+     *   <li>{@code release()}：释放 ACTIVE 资产 + 清理废弃名 + 清理 ARCHIVED。
+     *       有标记短路，正常情况下一个版本只跑一次。</li>
+     *   <li>{@code reconcileRetired()}：**只做 ARCHIVED 清理**，无标记短路，
+     *       幂等，可在每次进入字典管理页时跑。</li>
+     * </ul>
+     *
+     * <h3>安全判据（与 release() 完全一致）</h3>
+     * 只有「能证明是我们放的、且用户没改过」才移走：
+     * {@code last == null || UNKNOWN.equals(last) || last.equals(diskHash)}。
+     * 用户改过的一律原地保留。
+     *
+     * @return 移入回收站的文件数
+     */
+    public static int reconcileRetired(Context ctx) {
+        File dir = DictStore.defaultDir(ctx);
+        if (dir == null || !dir.isDirectory()) return 0;
+        Manifest mani = Manifest.load(dir);
+        int trashed = 0;
+        boolean changed = false;
+        for (Item item : inactiveItems()) {
+            if (item.status != Status.ARCHIVED) continue;
+            String n = item.fileName();
+            File f = new File(dir, n);
+            if (!f.isFile() || f.length() <= 0) continue;
+            String h = sha256(f);
+            if (h == null) continue;
+            String last = mani.get(n);
+            if (last == null || UNKNOWN.equals(last) || last.equals(h)) {
+                if (DictTrash.trash(dir, f) != null) {
+                    trashed++;
+                    mani.remove(n);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) mani.save(dir);
+        return trashed;
+    }
+
+    /**
      * 释放内置字典到字典目录，并清理停用的旧内置表。
      *
      * <h3>每个文件走哪条分支（判据表）</h3>

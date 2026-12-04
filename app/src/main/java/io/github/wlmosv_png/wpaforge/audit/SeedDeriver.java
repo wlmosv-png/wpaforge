@@ -545,7 +545,15 @@ public final class SeedDeriver {
      * COMBO/MANGLE 的轮转名额，等于用废串把真候选往后挤。
      */
     static boolean isPassphraseLength(String s) {
-        return s != null && s.length() >= 8 && s.length() <= 63;
+        /* 2026-12-05 全系统审计：改为统一闸门。
+         *
+         * 旧实现只判长度，靠注释说「字符集由 TargetDictBuilder.add() 把关」。
+         * 但 VALUE 层与部分 MANGLE 层不经过 add()，直接把用户填的原始值
+         * 塞进 profile() —— 用户填中文姓名时，非 ASCII 会一路走到候选列表。
+         *
+         * 现在源头就按 PassphraseGate 判（长度 + ASCII 0x20–0x7E），
+         * 不依赖下游兜底。 */
+        return PassphraseGate.accept(s);
     }
 
     static boolean tooLongForCombining(String s) {

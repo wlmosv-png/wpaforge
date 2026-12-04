@@ -93,7 +93,12 @@ public final class PlanFilterStats {
                 while ((line = r.readLine()) != null) {
                     String t = line.replace("\uFEFF", "").trim();
                     if (t.isEmpty() || t.startsWith("#")) continue;
-                    if (t.length() < 8 || t.length() > 63) continue;   // 与 DictStore.load 同口径
+                    /* 闸门（2026-12-05 全系统审计）：旧注释写「与 DictStore.load 同口径」
+                     * 但只判了长度 —— 注释从 1.9.82 起就是错的。
+                     * 后果可量：出厂 08 年度高频口令 TOP 146.txt 在这里算 146，
+                     * DictStore.load 只得 145（差 contraseña）。
+                     * 现在统一调 PassphraseGate。 */
+                    if (!PassphraseGate.accept(t)) continue;
                     long id = CandidateId.of(t);
                     if (!seen.add(id)) continue;         // 计划内按身份去重
                     total++;

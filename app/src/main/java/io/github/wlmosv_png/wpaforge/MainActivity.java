@@ -293,6 +293,8 @@ public class MainActivity extends Activity {
     /** 设置页「破解设置」组里的派生预算行（文字随当前值刷新） */
     private Button languageBtn;
     private ScrollView mainScroll;
+    /** 上一次显示的页签下标（用于「切页才回顶部」判定）。 */
+    private int lastShownTab = -1;
     private TextView connectModeView;
     private TextView connectEmptyHint;
     private TextView connectDictView;
@@ -1291,6 +1293,26 @@ public class MainActivity extends Activity {
         // 只切可见性
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+        }
+
+        /* 切页后回到顶部（2026-12-05 全系统审计 U-01）。
+         *
+         * mainScroll 是**五个页面共用的同一个 ScrollView** ——
+         * pageObserve / pageAudit / pageConnect / pageWps / pageSettings
+         * 都 addView 到同一个 content。所以切页只是切可见性，
+         * scrollY 会沿用上一页的位置：用户在破解页滚到中部，切到 WPS 页
+         * 就停在「中部」，看起来像页面自己跳了。
+         *
+         * 真机反馈「进 WPS PIN 界面会自行跳到下面」有两层原因：
+         *   ① 这条 —— 跨页共用滚动位置，切页不重置；
+         *   ② buildWpsTab 末尾 runWpsEnvCheck() 写日志触发
+         *      wpsLogScroll.fullScroll(FOCUS_DOWN)（日志区自己的滚动，另修）。
+         *
+         * 这里修 ①：只在 index 真的变化时回顶部 ——
+         * 同一页内的滚动、以及页面重建后的恢复都不受影响。 */
+        if (mainScroll != null && index != lastShownTab) {
+            lastShownTab = index;
+            mainScroll.post(() -> mainScroll.scrollTo(0, 0));
         }
 
         // 离开观测页时停扫描与动画
@@ -16299,11 +16321,12 @@ public class MainActivity extends Activity {
             //
             // 现在只留当前模式 + 一句工作机制 + 一句前提条件。
             // 历史沿革收进「?」说明里（那里才是查资料的地方）。
-            sb.append(L.s("当前: Root 模式（推荐）", "Current: root mode (recommended)")).append("\n\n");
+            sb.append(L.s("当前执行通道：Root", "Current execution channel: root")).append("\n\n");
             sb.append(L.s(
-                    "通过 su 调用系统的 cmd wifi，全自动、不弹窗。\n"
+                    "这是当前唯一支持的执行通道：通过 su 调用系统 cmd wifi，全自动、不弹窗。\n"
                     + "需要设备已 root 并授权本应用。",
-                    "Invokes cmd wifi via su — fully automatic, no dialogs.\n"
+                    "This is the only supported execution channel: invokes cmd wifi via su, "
+                            + "fully automatic, no dialogs.\n"
                     + "Requires a rooted device with root granted to this app."));
             // 口径改成「秒/条」：原先这里写「0.1 条/秒」而上一段静态文案写
             //「实测约 1 秒/条」，同一张卡上自相矛盾（0.1 条/秒 = 10 秒/条）。

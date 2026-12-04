@@ -537,7 +537,29 @@ public final class DictSources {
                 return;
             }
             String safeName = src.name.replaceAll("[\\\\/:*?\"<>|]", "_");
+            /* 不覆盖用户已有文件（2026-12-05 全系统审计 A-06）。
+             *
+             * 旧实现直接 new File(destDir, safeName + ".txt")，重复下载同名源
+             * 会静默覆盖用户改过的版本 —— 与 DictTrash / BuiltinDicts.release
+             * 的「不覆盖用户改动」纪律不一致。
+             *
+             * 现在：目标已存在 → 加序号（-2、-3…），保留原文件。
+             * 用户想替换可以自己删旧的再下。 */
             File out = new File(destDir, safeName + ".txt");
+            if (out.exists()) {
+                int seq = 2;
+                File alt;
+                do {
+                    alt = new File(destDir, safeName + "-" + (seq++) + ".txt");
+                } while (alt.exists() && seq < 1000);
+                if (!alt.exists()) {
+                    out = alt;
+                    if (cb != null) {
+                        cb.onNote(L.s("同名文件已存在，本次保存为 " + out.getName(),
+                                "a file with that name exists; saving as " + out.getName()));
+                    }
+                }
+            }
 
             String[] urls = orderedUrls(src.url);
             int code = -1;
@@ -559,6 +581,24 @@ public final class DictSources {
                     c.connect();
                     int cc = c.getResponseCode();
                     if (cc == 200) {
+                        /* Content-Type 闸门（2026-12-05 全系统审计 A-05）。
+                         *
+                         * 旧实现只判 200，不读 Content-Type。某些镜像在文件不存在时
+                         * 返回 200 + HTML 错误页 —— 逐行 trim 后 HTML 片段可能被
+                         * 当成「≥8 字符的行」收进字典，用户拿到一本垃圾。
+                         *
+                         * 这里只拦**明确的** HTML/JSON 响应；空 Content-Type 或
+                         * octet-stream / text/plain 一律放行（很多 raw 镜像不设头）。 */
+                        String ctype = c.getContentType();
+                        if (ctype != null) {
+                            String low = ctype.toLowerCase(java.util.Locale.ROOT);
+                            if (low.contains("text/html") || low.contains("application/json")) {
+                                lastErr = L.s("服务器返回了网页而不是字典: ",
+                                        "server returned a web page, not a dictionary: ") + low;
+                                c.disconnect();
+                                continue;
+                            }
+                        }
                         conn = c;
                         code = cc;
                         usedUrl = u;
@@ -595,21 +635,60 @@ public final class DictSources {
             // 边读边过滤
             java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
             long downloaded = 0;
+            int dropped = 0;
             try (BufferedReader r = new BufferedReader(
                     new InputStreamReader(conn.getInputStream(), "UTF-8"), 1 << 16)) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     downloaded += line.length() + 1;
                     String t = line.trim();
-                    if (t.length() >= 8 && t.length() <= 63) seen.add(t);
+                    /* 闸门（2026-12-05 全系统审计 A-02）：
+                     * 旧实现只判长度 `t.length() >= 8 && t.length() <= 63`，
+                     * 不判字符集 —— 与 1.9.82 收口后的 PassphraseGate 不一致。
+                     * 后果：下载的字典里会有含非 ASCII 的行（中文/全角/emoji），
+                     * 保存成功、统计报 N 条，但 DictStore.load 会拒掉它们，
+                     * 用户看到的条数比实际能跑的多。
+                     *
+                     * 这正是 1.9.82 修掉的 F-01（merge/load 闸门分裂）的同类问题，
+                     * 当时只覆盖了 merge/save/load 四条路径，漏了下载。 */
+                    if (PassphraseGate.accept(t)) {
+                        seen.add(t);
+                    } else if (!t.isEmpty()) {
+                        dropped++;
+                    }
                     if (seen.size() % 500 == 0) cb.onProgress(downloaded, total);
                 }
             }
 
-            try (FileOutputStream fo = new FileOutputStream(out)) {
+            /* 原子写（2026-12-05 全系统审计 A-04）：
+             * 旧实现直接 new FileOutputStream(out)，网络中断/异常时
+             * 目标文件里留着半本字典，用户以为下载成功。
+             * 现在先写 .tmp，成功后 rename；失败删 tmp、保留原文件。 */
+            File tmp = new File(out.getAbsolutePath() + ".tmp");
+            try (FileOutputStream fo = new FileOutputStream(tmp)) {
                 for (String s : seen) {
                     fo.write((s + "\n").getBytes("UTF-8"));
                 }
+                fo.flush();
+                try {
+                    fo.getFD().sync();
+                } catch (Throwable ignored) {
+                    // 部分文件系统不支持 sync；不影响功能
+                }
+            }
+            if (!tmp.renameTo(out)) {
+                // rename 失败（跨分区/目标被占用）：退化为覆盖写，再删 tmp
+                try (FileOutputStream fo = new FileOutputStream(out)) {
+                    for (String s : seen) {
+                        fo.write((s + "\n").getBytes("UTF-8"));
+                    }
+                }
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
+            if (dropped > 0 && cb != null) {
+                cb.onNote(L.s("已剔除 " + dropped + " 条不合规记录（长度或字符集）",
+                        dropped + " entries dropped (length/charset)"));
             }
             cb.onDone(out, seen.size());
         } catch (Exception e) {

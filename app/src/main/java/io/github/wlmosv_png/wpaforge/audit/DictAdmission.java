@@ -183,7 +183,21 @@ public final class DictAdmission {
      *
      * <p>服务进程通常拿不到 UI 层的 {@link DictStore.Entry}，
      * 但内置表的状态可以从 {@link BuiltinDicts#find(String)} 直接查到。
-     * 用户自备表没有内置记录，走 {@code ENABLED + UNKNOWN} 兜底。
+     *
+     * <h3>2026-12-05 全系统审计 A-01 修复</h3>
+     * 旧实现里非内置字典的 {@code id} 恒为 null，于是：
+     * <pre>
+     *   用户在字典管理页停用一本自备字典
+     *     → UI 侧写入 AssetStore（id = user:&lt;sha256-16&gt;）
+     *     → 服务端 checkByName 拿不到 id
+     *     → check(file, null, ENABLED, store) 里 id==null 分支跳过 store
+     *     → 一律 ENABLED 放行
+     * </pre>
+     * 用户以为已停用的字典照样整本跑完。这是隔离被绕过。
+     *
+     * <p>现在按 {@link DictStore.Entry#assetId()} 的同一套规则兜底：
+     * 非内置 → 用**文件内容 sha256** 构造 {@code AssetId.user(...)}。
+     * 只要文件没被改动，服务端算出的 id 与 UI 侧完全一致，store 就能命中。
      */
     public static Decision checkByName(String dictName, File file, AssetStore store) {
         if (file == null || !file.isFile() || file.length() <= 0) {
@@ -200,6 +214,19 @@ public final class DictAdmission {
             id = bi.assetId;
         } else {
             fallback = AssetMeta.of(AssetMeta.Lifecycle.ENABLED);
+            /* 与 DictStore.Entry.assetId() 同规则：非内置按内容哈希取身份。
+             *
+             * 为什么必须在这里也算一遍：AssetStore 里的记录键就是那个 id，
+             * 服务端拿不到 Entry，只能从文件重新算。算不出来（读失败）时
+             * 保持 id=null —— 宁可放行也不能因为读不了就误拦。 */
+            String h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(file);
+            if (h != null && h.length() >= 16) {
+                try {
+                    id = AssetId.user(h);
+                } catch (IllegalArgumentException ignored) {
+                    id = null;
+                }
+            }
         }
         return check(file, id, fallback, store);
     }

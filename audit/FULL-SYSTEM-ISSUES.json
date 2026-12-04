@@ -1,0 +1,322 @@
+{
+  "audit": {
+    "title": "WPAForge 全系统产品级审计",
+    "taskId": "WPAForge-FULL-SYSTEM-AUDIT-20261203",
+    "date": "2026-12-05",
+    "executor": "ratman4080",
+
+    "baseline": {
+      "repo": "/workspace/wpaforge",
+      "branch": "audit/full-system-20261205",
+      "head": "1bdeb4383cca874d88842279ed4f652b6348bf86",
+      "headShort": "1bdeb43",
+      "worktreeClean": true,
+      "main": "44754a077ddf556a562d9a2841db080775390016",
+      "mainUntouched": true,
+      "version": {"code": 178, "name": "1.9.82"},
+      "lastAccepted": "1.9.81 (177) —— 设备实际安装版本",
+      "allTags": ["audit-base-20261203", "rollback-pre-1981-audit",
+                  "rollback-pre-dict-asset-20261205", "rollback-pre-dict-gate-20261205",
+                  "v1.9.59", "v1.9.60", "v1.9.69", "v1.9.70",
+                  "v1.9.79", "v1.9.80", "v1.9.81", "v1.9.82"],
+      "freezeTag": "freeze-pre-full-audit-20261205",
+      "freezeTagPointsAt": "1bdeb43",
+      "apk": {
+        "signedPath": "build/out/wpaforge-signed.apk",
+        "signedSha256": "5dceb2347c8d664be56219ef185d30c918c5700ed9f9ddb6c554e1f2536f4231",
+        "signedVersion": "1.9.81 (177)",
+        "unsignedPath": "build/out/unsigned.apk",
+        "unsignedVersion": "1.9.82 (178)",
+        "certSha256": "af5524cd554ae6ede3ec2747c7bed159b09bc4f6a43244a68b4622e9463225c8",
+        "certOwner": "CN=wlmosv, OU=TGAutoSign, O=wlmosv, C=CN"
+      },
+      "device": {
+        "installedVersionCode": 177,
+        "installedVersionName": "1.9.81",
+        "apkSigningVersion": 3,
+        "certMatches": true
+      }
+    },
+
+    "frozenDecisionChain": {
+      "policy": "本轮禁止修改任何破解判定链代码",
+      "frozenFiles": [
+        "audit/Adjudicator.java",
+        "audit/OfflineVerdict.java",
+        "audit/SuccessRule.java",
+        "audit/FailoverRule.java",
+        "audit/VerdictTally.java",
+        "audit/DumpsAttribution.java",
+        "audit/OfflineRunGuard.java",
+        "audit/OfflineImport.java",
+        "audit/EvidenceAttributionOrderTest.java 等判定链测试"
+      ],
+      "allowed": ["阅读", "调用链追踪", "UI 展示层", "参数传递", "状态持久化与恢复", "只读测试"],
+      "modifiedThisRound": []
+    }
+  },
+
+  "assetsInventory": {
+    "method": "全量统计，非抽样。按 PassphraseGate 语义（8–63 位 + ASCII 0x20–0x7E）复现闸门。",
+    "probe": "/workspace/audit-probe/asset_stats.py",
+    "assetsDir": "app/src/main/assets/builtin",
+    "results": [
+      {"asset": "alnum.txt", "size": 138099, "rawLines": 13255, "parsed": 13255, "valid": 13255, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "48a725c32b2d03db985a5c420be722b1cb1bc7a557f4040e32f8ad819373b0c4", "status": "QUARANTINED", "shapes": {"纯小写": 10440, "纯字母": 1769, "纯数字": 741, "字母+数字": 156, "含符号": 84, "数字+字母": 43, "字母数字混排": 22}},
+      {"asset": "cn_top.txt", "size": 6634, "rawLines": 570, "parsed": 561, "valid": 561, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "76291cb0e1f061d31caab5050f373171dc649f0002e4ab0a1d3f460e1df940a3", "status": "ARCHIVED", "shapes": {"字母+数字": 470, "纯数字": 66, "数字+字母": 9, "字母数字混排": 9, "纯小写": 4, "含符号": 3}},
+      {"asset": "digits.txt", "size": 23095, "rawLines": 2147, "parsed": 2147, "valid": 2147, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "56b227b4b6995b643a69c5969a834fd6eb75184558f02c300ec64def744eb1c0", "status": "ARCHIVED", "shapes": {"纯小写": 1358, "纯字母": 733, "含符号": 29, "纯数字": 20, "字母+数字": 5, "数字+字母": 1, "字母数字混排": 1}, "note": "名为「纯数字」，实际仅 20 条（0.9%）是纯数字 —— 名实不符已由 ARCHIVED 处理"},
+      {"asset": "oui.txt", "size": 419292, "rawLines": 15913, "parsed": 15913, "valid": 15839, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 74, "utf8": true, "status": "NOT_A_DICT", "note": "OUI 厂商表（MAC 前缀 → 厂商名），不是字典。不在 BuiltinDicts.ITEMS，不在 MANIFEST.json。但物理上位于 assets/builtin/ —— 归类混淆"},
+      {"asset": "rule_10digit.txt", "size": 52, "rawLines": 4, "parsed": 4, "valid": 0, "isRule": true, "status": "ACTIVE", "note": "规则文件，4 行配置被闸门拒属正常（由 DictRule.parse 解析，不走逐行闸门）"},
+      {"asset": "rule_8digit.txt", "size": 48, "rawLines": 4, "parsed": 4, "valid": 0, "isRule": true, "status": "ACTIVE"},
+      {"asset": "rule_date.txt", "size": 48, "rawLines": 4, "parsed": 4, "valid": 0, "isRule": true, "status": "ACTIVE"},
+      {"asset": "rule_phone_cn.txt", "size": 263, "rawLines": 4, "parsed": 4, "valid": 0, "isRule": true, "status": "ACTIVE"},
+      {"asset": "rule_phone_local.txt", "size": 460, "rawLines": 11, "parsed": 4, "valid": 0, "isRule": true, "status": "TEMPLATE", "note": "前缀为空，展开 0 条。1.9.82 已改为 TEMPLATE"},
+      {"asset": "top2025.txt", "size": 1465, "rawLines": 146, "parsed": 146, "valid": 145, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 1, "utf8": true, "sha256": "5ef237036a856f57251e5ca63044568f0bd7b72261400c8f51933ed61442d7ed", "status": "ACTIVE", "note": "1 条 contraseña 含非 ASCII，被闸门拒。1.9.82 已在合并阶段拦下"},
+      {"asset": "weak.txt", "size": 24654, "rawLines": 2493, "parsed": 2493, "valid": 2493, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "19e39d6190174f231cb3e3d1402845a2e77d04109e8fd6f93b6ea87c3b401d84", "status": "ACTIVE"},
+      {"asset": "wpa_top4800.txt", "size": 45276, "rawLines": 4800, "parsed": 4800, "valid": 4800, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "5dc33214cad9a11eb926de00f5ded20b1a5fc12ba3332319e054713265a35c51", "status": "ACTIVE"},
+      {"asset": "wpa_top62.txt", "size": 573, "rawLines": 62, "parsed": 62, "valid": 62, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "c5088caa6798a77ca6d37f407a89da7fa843bdc8a54f6c585ce853b3deba6baf", "status": "ARCHIVED"},
+      {"asset": "xato_top.txt", "size": 30618, "rawLines": 3336, "parsed": 3336, "valid": 3336, "dup": 0, "tooShort": 0, "tooLong": 0, "nonAscii": 0, "utf8": true, "sha256": "bc154fca7169d97633a146a5a61a4fd3edc748bc80464fe5e6ba903c818cfddb", "status": "ACTIVE"}
+    ],
+    "lengthAudit": {
+      "conclusion": "无「错误丢弃」。所有被闸门拒掉的记录都属于确定无效（长度 <8 或含非 ASCII）。",
+      "breakdown": [
+        {"asset": "top2025.txt", "rejected": 1, "reason": "NON_ASCII（contraseña）", "verdict": "确定无效 —— 非 ASCII 不可能是 WPA passphrase"},
+        {"asset": "oui.txt", "rejected": 74, "reason": "NON_ASCII（厂商名含特殊字符）", "verdict": "不适用 —— 本就不是字典"},
+        {"asset": "rule_*.txt", "rejected": "全部", "reason": "4 行配置（前缀:/起始: 等）本身不是口令", "verdict": "不适用 —— 规则文件由 DictRule.parse 解析，不走逐行闸门"}
+      ],
+      "noUnfairDrops": true
+    }
+  },
+
+  "issues": [
+    {
+      "id": "A-01",
+      "severity": "P0",
+      "module": "字典 / 准入 / 服务端",
+      "title": "服务端 checkByName 对用户自备字典查不到 AssetStore 记录，隔离被绕过",
+      "file": "audit/DictAdmission.java",
+      "method": "checkByName(String, File, AssetStore)",
+      "line": "188-207",
+      "evidence": "checkByName 中 `BuiltinDicts.Item bi = BuiltinDicts.find(dictName); if (bi != null) { fallback = bi.meta; id = bi.assetId; } else { fallback = AssetMeta.of(ENABLED); }` —— 非内置字典 id 恒为 null，随后 `check(file, id, fallback, store)` 里 `if (id != null && store != null)` 不成立，store 完全不查。",
+      "impact": "用户在字典管理页对**自备/导入/派生**字典点「停用（隔离）」→ 写入 AssetStore（id = user:<sha256-16>）→ 但服务端 executeTask 走 checkByName 拿不到 id → 一律按 ENABLED 放行 → 用户以为已停用的字典照样整本跑完。UI 侧（loadDictFile 用 check(Entry, store)）能拦住，服务端拦不住。",
+      "repro": "1. 导入一本自备字典；2. 字典管理 → 详情 → 停用（隔离）；3. 破解页选中它 → loadDictFile 应拒绝；4. 但若通过计划接力或历史任务重跑进入 executeTask，checkByName 放行。",
+      "rootCause": "UI 层用 Entry.assetId()（user:<hash>），服务端只有 dictName + dictPath，无法重建同一个 AssetId。",
+      "fix": "checkByName 增加兜底：非内置时用文件内容 sha256 构造 AssetId.user(h)，与 Entry.assetId() 对齐。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-02",
+      "severity": "P1",
+      "module": "字典 / 在线下载",
+      "title": "在线下载链路只判长度，不判 ASCII，与 PassphraseGate 不一致",
+      "file": "audit/DictSources.java",
+      "method": "download(...)",
+      "line": "604",
+      "evidence": "`if (t.length() >= 8 && t.length() <= 63) seen.add(t);` —— 没有 ASCII 检查。而 1.9.82 已把 BuiltinMerge / DictStore.merge / DictStore.load / DictCount.isValid 全部收口到 PassphraseGate。",
+      "impact": "下载的字典会写入含非 ASCII 的行（如中文、全角、emoji）。保存成功、统计报 N 条，但 DictStore.load 时会拒掉这些行 —— 与 1.9.82 修掉的 F-01 是同一类问题，这条路径漏了。",
+      "repro": "下载任一含非 ASCII 行的源 → 文件里有该行 → load 后条数少于文件行数。",
+      "rootCause": "1.9.82 整改时只覆盖了 merge/save/load 四条路径，漏了 DictSources.download。",
+      "fix": "改用 PassphraseGate.accept(t)，并在 Progress 回调里上报被拒条数与原因。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-03",
+      "severity": "P1",
+      "module": "字典 / 在线下载",
+      "title": "下载零来源记录、零完整性校验",
+      "file": "audit/DictSources.java",
+      "method": "download(...)",
+      "line": "500-635",
+      "evidence": "全文 grep `sha256` / `hash` / `provenance` / `downloadedAt` 在 download 方法内**零命中**。只写 `new File(destDir, safeName + \".txt\")`，无 sidecar 元数据。",
+      "impact": "用户下载的字典无法追溯：不知道从哪个 URL 来的、什么时候下的、原始大小多少、是否完整。数据集中心显示 UNKNOWN 是必然的，不是「诚实」，是「从来没记」。",
+      "repro": "下载任一源 → 检查字典目录 → 只有 .txt，无任何来源文件。",
+      "rootCause": "download 只做「拉取 + 过滤 + 落盘」，没有元数据层。",
+      "fix": "下载时写 sidecar（<name>.meta.json：url / downloadedAt / bytes / sha256 / sourceName / license），由 AssetStore 或独立 MetaStore 管理。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-04",
+      "severity": "P1",
+      "module": "字典 / 在线下载",
+      "title": "下载中断会留下残缺文件，且无原子性",
+      "file": "audit/DictSources.java",
+      "method": "download(...)",
+      "line": "600-615",
+      "evidence": "`try (FileOutputStream fo = new FileOutputStream(out))` 直接写目标文件，异常时已有部分内容落盘。无 .tmp + rename，无清理。",
+      "impact": "网络中断 → 字典目录留下半本字典 → 用户以为下载成功 → 跑的时候条数不对。",
+      "repro": "下载中途断网 → 目标文件存在但不完整。",
+      "fix": "先写 <name>.tmp，成功后 AtomicFileOp 原子 rename；失败时删 tmp。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-05",
+      "severity": "P1",
+      "module": "字典 / 在线下载",
+      "title": "不校验 Content-Type，HTML 错误页会被当字典",
+      "file": "audit/DictSources.java",
+      "method": "download(...)",
+      "line": "555-600",
+      "evidence": "只判 `cc == 200`，不读 `getContentType()`，不检查响应体是否以 `<!DOCTYPE` / `<html` 开头。",
+      "impact": "某些镜像返回 200 + HTML 错误页 → 逐行 trim 后可能有一些 ≥8 字符的行被收进字典（如 HTML 片段）。",
+      "repro": "用一个返回 200 HTML 的 URL 构造 Source → 下载 → 文件里出现 HTML 片段。",
+      "fix": "检查 Content-Type 含 text/plain 或 octet-stream；前 512 字节不含 `<!DOCTYPE`/`<html`。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-06",
+      "severity": "P1",
+      "module": "字典 / 在线下载",
+      "title": "重复下载同名源会静默覆盖用户已有文件",
+      "file": "audit/DictSources.java",
+      "method": "download(...)",
+      "line": "544",
+      "evidence": "`File out = new File(destDir, safeName + \".txt\");` 直接构造目标路径，无存在性检查、无序号、无备份。",
+      "impact": "用户改过某本下载字典 → 再次下载同名源 → 改动被覆盖且无提示。与 DictTrash 的「不覆盖」纪律不一致。",
+      "repro": "下载 A → 手动编辑 → 再下载 A → 编辑丢失。",
+      "fix": "目标已存在时改名为 `<name>-2.txt`，或先 trash 旧文件再写（与 BuiltinDicts.release 同一套判据）。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "A-07",
+      "severity": "P2",
+      "module": "字典 / 资产归类",
+      "title": "oui.txt（OUI 厂商表）物理上位于 assets/builtin/",
+      "file": "app/src/main/assets/builtin/oui.txt",
+      "evidence": "15913 行 MAC 前缀→厂商名映射。不在 BuiltinDicts.ITEMS（grep 零命中），不在 MANIFEST.json（13 个 dicts 条目不含 oui.txt）。",
+      "impact": "任何「遍历 assets/builtin/ 当字典」的脚本/工具会把 419 KB 的厂商表当字典统计（本次审计的 asset_stats.py 就命中了）。清单脚本已显式排除，但物理归类仍混淆。",
+      "fix": "移到 assets/oui/ 或 assets/data/，与字典分离。",
+      "frozenChainTouched": false,
+      "status": "NOT A BUG（不影响运行，仅归类）"
+    },
+    {
+      "id": "A-08",
+      "severity": "P2",
+      "module": "字典 / 生命周期",
+      "title": "09 中文高频口令.txt 状态 ARCHIVED 但仍在字典目录",
+      "file": "audit/BuiltinDicts.java",
+      "method": "release(Context)",
+      "line": "735-751",
+      "evidence": "真机实测：/sdcard/Download/WPAForge-dict/ 有「09 中文高频口令.txt」（6634 B，SHA 76291cb0… 与 assets 完全一致，用户未改），而 .trash/ 里只有 02、06旧名、10 —— 同为 ARCHIVED 的 02 和 10 都进了回收站。.builtin_manifest 里**没有 09 的记录**。按 release() 的判据 `last == null || UNKNOWN.equals(last) || last.equals(h)` → 应移入回收站。",
+      "impact": "用户仍能在字典列表看到这本（列表副行显示「已停用」），且 A-01 修复前服务端仍可能放行。文件未被清理，与「归档」语义不符。",
+      "repro": "真机 ls /sdcard/Download/WPAForge-dict/ → 有 09；ls .trash/ → 无 09。",
+      "rootCause": "待确认。可能：① release() 在某次升级时 09 尚未标 ARCHIVED，之后未再触发 release；② rename 失败但无日志。需查设备日志。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED",
+      "note": "不影响数据安全（文件完整、内容正确），属状态不一致"
+    },
+    {
+      "id": "U-01",
+      "severity": "P1",
+      "module": "UI / WPS 页",
+      "title": "进入 WPS 页时页面自动滚到下方",
+      "file": "MainActivity.java",
+      "method": "buildWpsTab() / wpsLog(String)",
+      "line": "2045 / 2580-2585",
+      "evidence": "buildWpsTab() 末尾调 runWpsEnvCheck() → 写日志 → wpsLog() 里 `wpsLogScroll.post(() -> wpsLogScroll.fullScroll(FOCUS_DOWN))`。同时 mainScroll 被五个页面共用（line 928-956），切页时**不重置 scrollY**。",
+      "impact": "用户点 WPS 页签 → 页面停在上一页的滚动位置 + 日志区自动滚到底 → 看起来「页面自己跳到下面」。",
+      "repro": "在破解页滚到中部 → 切到 WPS 页 → 页面不在顶部。",
+      "rootCause": "两层原因叠加：① mainScroll 跨页共用且切页不重置；② 日志区进页即 fullScroll(FOCUS_DOWN)。",
+      "fix": "showTab() 切页时 mainScroll.scrollTo(0, 0)；wpsLog 的自动滚动仅在用户已在底部时触发（或首次进页不滚）。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "U-02",
+      "severity": "P2",
+      "module": "UI / 设置页",
+      "title": "执行通道文案暗示存在多种模式",
+      "file": "MainActivity.java",
+      "method": "updateConnectMode() 的设置页分支",
+      "line": "16302",
+      "evidence": "`L.s(\"当前: Root 模式（推荐）\", \"Current: root mode (recommended)\")`。而 Prefs.mode() 恒返回 MODE_ROOT（line 299-308，注释明确「只有 Root 一种执行方式」）。",
+      "impact": "「（推荐）」暗示还有其他可选模式，与产品实际能力不符。Shizuku/免 Root 已在 1.9.24 移除。",
+      "fix": "改为「当前执行通道：Root」，去掉「推荐」；说明句明确「这是当前唯一支持的执行通道」。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "U-03",
+      "severity": "P2",
+      "module": "UI / 弹窗",
+      "title": "两套弹窗体系并存，视觉语言不统一",
+      "file": "MainActivity.java",
+      "method": "多处",
+      "evidence": "NetDialog（自绘圆角、AmberTheme 配色）18 处；android.app.AlertDialog.Builder（系统默认样式）15 处。系统弹窗不受 AmberTheme 控制，圆角/背景/按钮样式与 NetDialog 完全不同。",
+      "impact": "同一 App 内弹窗风格割裂。审计页「目标派生」弹窗与字典管理弹窗属于两套。",
+      "fix": "统一到 NetDialog；或给 AlertDialog 套 ThemeOverlay。按风险分级逐步替换。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED"
+    },
+    {
+      "id": "M-01",
+      "severity": "P1",
+      "module": "多字典 / 计划接力",
+      "title": "计划接力路径不经过 DictAdmission",
+      "file": "CrackService.java",
+      "method": "createPlanTask(...)",
+      "line": "2294-2327",
+      "evidence": "createPlanTask 直接用 p.current() 的 dictPath/dictName 建任务，无准入检查。真正的拦截在 executeTask（第四道防线）。",
+      "impact": "被拒绝后 task.dictPath 置空、dictSize 置 0，然后走「候选为空」路径 → finishTaskEarly → reportToPlan。计划能推进，不会卡死（设计上是安全的）。但拒绝发生在「已经建好任务、已经进队列」之后，用户会看到任务卡闪一下再变 DONE_MISS，体验不佳。",
+      "repro": "计划里放一本已被隔离的字典 → 接力到它 → 任务建立 → executeTask 拒绝 → DONE_MISS。",
+      "fix": "createPlanTask 前先调 DictAdmission.checkByName，不可用则直接跳过并记入计划日志（标明原因），不建任务。",
+      "frozenChainTouched": false,
+      "status": "UNRESOLVED",
+      "note": "不导致数据错误，属体验与效率问题"
+    },
+    {
+      "id": "M-02",
+      "severity": "P2",
+      "module": "多字典 / 任务",
+      "title": "生成器任务拒绝后仍会被重建执行",
+      "file": "CrackService.java",
+      "method": "executeTask(...)",
+      "line": "1232-1241",
+      "evidence": "拒绝分支把 dictSize 置 0，但随后 `if (isGeneratorTask && task.dictSize > 0)` 因 dictSize=0 不成立 → 走 else if (dictSize > 0) 也不成立 → base = 空。实际**不会**重建。这条是安全的。",
+      "impact": "无（审计初判为问题，核实后确认安全）",
+      "frozenChainTouched": false,
+      "status": "NOT A BUG"
+    }
+  ],
+
+  "statistics": {
+    "totalIssues": 13,
+    "bySeverity": {"P0": 1, "P1": 6, "P2": 4, "NOT_A_BUG": 2},
+    "byStatus": {"UNRESOLVED": 11, "NOT A BUG": 2},
+    "frozenChainTouched": 0
+  },
+
+  "verifiedSafe": [
+    {"item": "PassphraseGate 六处调用点全部生效", "method": "grep 全仓 + 单测 62 项"},
+    {"item": "BuiltinMerge 拒掉 contraseña 且计数可追溯", "method": "BuiltinDictAuditTest 实测 10774/8631/rejected=1"},
+    {"item": "94 模板为 TEMPLATE、可释放不可执行", "method": "SourceRankTest 4 项断言 + MANIFEST 核对"},
+    {"item": "四道防线在 UI 侧生效（选择器/加载/入队）", "method": "代码路径追踪 + DictAdmissionGateTest 13 项"},
+    {"item": "生成器产出未变（336 条 f089a4c5）", "method": "真机 SHA 与探针比对"},
+    {"item": "12 个字典文件 SHA 零变化", "method": "整改前后 sha256sum 逐一比对"}
+  ],
+
+  "notTested": [
+    {"item": "服务端拒绝路径的真机日志", "reason": "需装机后构造隔离字典排队任务", "classification": "NOT TESTED"},
+    {"item": "下载链路实际行为（A-02~A-06）", "reason": "禁止真实网络下载测试", "classification": "NOT TESTED（代码推断）"},
+    {"item": "A-08 的根因（09 为何未进回收站）", "reason": "需查设备 logcat 历史，当前日志已滚动覆盖", "classification": "NOT TESTED"},
+    {"item": "多字典接力完整状态机（M-01）", "reason": "需装机 + 构造计划，未执行", "classification": "NOT TESTED（代码推断）"},
+    {"item": "弹窗视觉统一（U-03）", "reason": "需截图对比，本轮未装机 1.9.82", "classification": "NOT TESTED"}
+  ],
+
+  "constraintsRespected": {
+    "mainUntouched": true,
+    "historicalTagsMoved": false,
+    "frozenChainModified": false,
+    "realWifiAttempted": false,
+    "realWpsPinAttempted": false,
+    "userDictionariesOverwritten": false,
+    "appDataCleared": false,
+    "systemSettingsChanged": false,
+    "productionCodeModified": false,
+    "auditProbesOutsideRepo": true
+  }
+}

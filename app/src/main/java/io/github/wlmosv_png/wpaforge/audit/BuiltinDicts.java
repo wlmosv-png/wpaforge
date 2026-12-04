@@ -857,7 +857,7 @@ public final class BuiltinDicts {
     }
 
     /** 文件 sha256；失败返回 null（读不了就当用户改过，保留） */
-    static String sha256(File f) {
+    public static String sha256(File f) {
         try (InputStream in = new FileInputStream(f)) {
             return sha256(in);
         } catch (Exception e) {

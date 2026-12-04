@@ -164,6 +164,16 @@ public final class DictPlan {
         public State local = State.IDLE;
         /** 本次跳过了多少候选（已确定错误 + 未确定），仅用于界面。 */
         public int skipped = 0;
+        /**
+         * 准入预检拒绝原因（2026-12-05，M-01）。
+         *
+         * <p>与 {@link #skipped} 语义不同：{@code skipped} 是「跑过了但跳过若干
+         * 候选」，本字段是「整本都没跑，因为准入闸门拒绝」。界面必须分开显示 ——
+         * 用户需要知道「这本根本没执行」，而不是「执行了但跳过一些」。
+         *
+         * <p>空串 = 没被跳过。非空即拒绝原因（已本地化）。
+         */
+        public String skipReason = "";
 
         public Item() {}
 
@@ -544,6 +554,7 @@ public final class DictPlan {
                 e.put("size", it.dictSize);
                 e.put("local", it.local.name());
                 e.put("skipped", it.skipped);
+                e.put("skipReason", it.skipReason == null ? "" : it.skipReason);
                 arr.put(e);
             }
             o.put("items", arr);
@@ -594,6 +605,7 @@ public final class DictPlan {
                         it.local = State.valueOf(e.optString("local", State.IDLE.name()));
                     } catch (Exception ex) { it.local = State.IDLE; }
                     it.skipped = Math.max(0, e.optInt("skipped", 0));
+                    it.skipReason = e.optString("skipReason", "");
                     // offset 不能超过字典长度：越界说明文件被换过或写坏了，
                     // 保守归零（重跑这本），不要留下一个越界的死状态。
                     if (it.dictSize > 0 && it.offset > it.dictSize) it.offset = 0;
@@ -675,6 +687,7 @@ public final class DictPlan {
             it.dictSize = 0;
             it.local = State.IDLE;
             it.skipped = 0;
+            it.skipReason = "";
         }
     }
 

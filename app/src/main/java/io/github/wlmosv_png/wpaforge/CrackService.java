@@ -2149,12 +2149,56 @@ public class CrackService extends Service {
                 o.name(), p.state.name(), p.displayIndex(), p.items.size()));
 
         if (st.advanced) {
-            DictPlan.Item nx = p.current();
-            if (nx != null) {
+            /* 接力前预检（2026-12-05，M-01）。
+             *
+             * 旧实现直接 deriveForPlan 建下一本任务，不查准入 —— 那本若已被
+             * 停用/隔离/归档/删除，任务会先建起来、再在 executeTask 的第四道
+             * 防线被拒，用户看到「任务闪一下就变 DONE_MISS」，既没说明原因，
+             * 也让计划多走了一格。
+             *
+             * 现在循环推进：不可用的本记入 skipped 并按 MISS 语义前进，
+             * 直到遇到第一本可用的为止。**不是「拒绝就不建」** —— 那会让计划
+             * 卡在 RUNNING、队列无任务、下次启动重复撞同一本（审计指出的
+             * 死循环风险）。
+             *
+             * 全部不可用时走到计划终态（DONE_MISS），不会死循环：
+             * apply(MISS) 在「无余本」时落 DONE_MISS，isTerminal() 为真，
+             * 后续 apply 被终态拦截。guard 是额外的保险，防 items 被并发改。
+             *
+             * 预检通过 ≠ 已执行：这里只判断「能不能跑」，实际执行仍在
+             * executeTask，第四道防线原样保留。 */
+            final io.github.wlmosv_png.wpaforge.audit.AssetStore __ps =
+                    io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                            io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+            int guard = 0;
+            while (st.advanced && guard++ <= p.items.size()) {
+                DictPlan.Item nx = p.current();
+                if (nx == null) break;
+
+                java.io.File __nf = (nx.path == null || nx.path.isEmpty())
+                        ? null : new java.io.File(nx.path);
+                io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __nd =
+                        io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                                nx.name, __nf, __ps);
+                if (!__nd.allowed) {
+                    nx.skipped++;
+                    nx.skipReason = __nd.reason == null ? "" : __nd.reason;
+                    log(L.f("跳过「%s」（第 %d/%d 本）：%s",
+                            "skipping \"%s\" (#%d of %d): %s",
+                            nx.name, p.displayIndex(), p.items.size(), __nd.reason));
+                    st = p.apply(DictPlan.Outcome.MISS);
+                    if (!p.save(DictPlan.fileFor(this, planFileKey))) {
+                        log(L.s("计划落盘失败：跳过的记录可能不被保留",
+                                "failed to persist the plan (skip may not be recorded)"));
+                    }
+                    LAST_PLAN_SUMMARY = p.summary();
+                    continue;
+                }
+
                 TaskQueue.Task nt = TaskQueue.deriveForPlan(this, ft, nx.path, nx.name,
                         p.skipPolicyId, p.forceRerun, nx.offset);
-                // 把这一本的**内容身份**一起写到派生任务上：续命/去重靠它，
-                // 不是靠路径（路径会变）。缺失会导致下一本无法按内容识别历史。
+                /* 把这一本的**内容身份**一起写到派生任务上：续命/去重靠它，
+                 * 不是靠路径（路径会变）。缺失会导致下一本无法按内容识别历史。 */
                 if (nt != null && nx.sha256 != null && !nx.sha256.isEmpty()
                         && !nx.sha256.equals(nt.dictSha)) {
                     nt.dictSha = nx.sha256;
@@ -2166,6 +2210,15 @@ public class CrackService extends Service {
                 if (nt == null) {
                     log(L.s("派生下一本失败 —— 计划停在这里，可手动继续",
                             "failed to derive the next task; the plan stays here"));
+                }
+                break;
+            }
+            /* 预检把计划推进到终态时，残留 PENDING 也要作废（与下面 else 分支同理） */
+            if (p.state.isTerminal()) {
+                int killed2 = TaskQueue.stopPlanTasks(this);
+                if (killed2 > 0) {
+                    log(L.f("计划结束：已作废 %d 条残留计划任务",
+                            "plan ended: %d leftover plan task(s) invalidated", killed2));
                 }
             }
         } else if (p.state.isTerminal()) {
@@ -2299,6 +2352,55 @@ public class CrackService extends Service {
 
     /** 幂等补建当前字典的任务；返回 false = 让正常流程继续跑它。 */
     private boolean createPlanTask(DictPlan p, String dictPath, String dictName, int offset) {
+        /* 恢复补建前预检（2026-12-05，M-01）。
+         *
+         * 与 reportToPlan 的接力预检同一判据、同一处理方式：不可用的本
+         * 记入 skipped + skipReason，按 MISS 语义推进，直到遇到可用的。
+         * 全部不可用 → 计划落终态，返回 false 让调用方走普通队列。
+         *
+         * 必须在这里也做：进程被杀后恢复时，recoverPlanForRun 的
+         * CREATE_NEXT 分支直接调本方法，不经过 reportToPlan ——
+         * 只在接力路径预检会漏掉「重启后撞上已隔离字典」这一半。
+         *
+         * 服务端第四道防线（executeTask 里的 checkByName）原样保留。 */
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore __rs =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+        int guard = 0;
+        while (guard++ <= p.items.size()) {
+            java.io.File __rf = (dictPath == null || dictPath.isEmpty())
+                    ? null : new java.io.File(dictPath);
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __rd =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                            dictName, __rf, __rs);
+            if (__rd.allowed) break;
+
+            DictPlan.Item bad = p.current();
+            if (bad != null) {
+                bad.skipped++;
+                bad.skipReason = __rd.reason == null ? "" : __rd.reason;
+            }
+            log(L.f("恢复时跳过「%s」：%s",
+                    "skipping \"%s\" on recovery: %s", dictName, __rd.reason));
+            DictPlan.Step sp = p.apply(DictPlan.Outcome.MISS);
+            p.save(DictPlan.fileFor(this, planFileKey));
+            LAST_PLAN_SUMMARY = p.summary();
+            if (p.state.isTerminal() || !sp.advanced) {
+                /* 没有下一本了：计划终结，不留假任务 */
+                int killed = TaskQueue.stopPlanTasks(this);
+                if (killed > 0) {
+                    log(L.f("计划结束：已作废 %d 条残留计划任务",
+                            "plan ended: %d leftover plan task(s) invalidated", killed));
+                }
+                return true;   // 已处理完（不启动执行）
+            }
+            DictPlan.Item next = p.current();
+            if (next == null) return true;
+            dictPath = next.path;
+            dictName = next.name;
+            offset = next.offset;
+        }
+
         TaskQueue.Task seed = null;
         for (TaskQueue.Task t : TaskQueue.load(this)) {
             if (t.dictPath != null && !t.dictPath.isEmpty() && t.dictPath.equals(dictPath)) {

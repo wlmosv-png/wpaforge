@@ -92,3 +92,24 @@ CrackService.executeTask(task)
 ## 6. 未验证
 
 服务端拒绝路径的真机日志 —— 需装机后构造隔离字典排队任务。**NOT TESTED**。
+
+---
+
+## 7. 必答要素（任务书 §14 要求）
+
+| 问题 | 回答 |
+|---|---|
+| 检查了哪些真实文件？ | `MainActivity.java`（showDictPicker / loadDictFile / startConnect / restoreDictIfPossible / applyDict）、`CrackService.java`（executeTask / createPlanTask）、`audit/DictAdmission.java`、`audit/AssetStore.java`、`audit/DictStore.java`、`audit/BuiltinDicts.java` |
+| 检查了哪些实际调用链？ | 字典选择 4 条（选择器/加载/入队/服务端）+ 任务入队 + 状态源唯一性 6 项（当前字典/生命周期/可执行条数/任务状态/计划状态/破解结果） |
+| 哪些问题是已复现的？ | **A-01**（P0）—— 用户停用自备字典后服务端放行，`UserDictAdmissionTest` S5 实证（修前 ALLOW，修后 DENY） |
+| 哪些只是设计风险？ | 「隔离由文件名决定身份」—— 改名/复制即绕过，独立复核 S9 实证（03 改名后 ALLOW valid=13255），但属架构选择非实现 bug |
+| 哪些问题没有证据？ | 服务端拒绝路径的真机日志 —— **NOT TESTED** |
+| 哪些已修复？ | A-01（checkByName 用文件 sha256 构造 AssetId.user 兜底） |
+| 哪些尚未修复？ | 「隔离非硬边界」（改名绕过）、M-01（计划接力不预检） |
+| 哪些判定不应修复？ | 无 |
+| 为什么不修复改名绕过？ | 本质是「内容即身份 vs 名字即身份」的架构选择，改起来会动整个 `AssetId` 体系，风险不小，建议单独一轮 |
+| 哪些涉及冻结判定链？ | **无**。`CrackEngine` 的判定语义完全未动 |
+| 哪些测试是真实运行的离线模拟？ | `UserDictAdmissionTest` 13 项（含 store 落盘+重载）、`DictAdmissionGateTest` 62 项 |
+| 哪些测试没有执行？ | 真机上的四道防线实际表现 —— **NOT TESTED**（需装机） |
+| 是否存在数据变化？ | **无**。用户字典零改动 |
+| 是否存在回归？ | **无**。门禁 10523/0 |

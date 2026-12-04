@@ -410,7 +410,8 @@
       "impact": "任何「遍历 assets/builtin/ 当字典」的脚本/工具会把 419 KB 的厂商表当字典统计（本次审计的 asset_stats.py 就命中了）。清单脚本已显式排除，但物理归类仍混淆。",
       "fix": "移到 assets/oui/ 或 assets/data/，与字典分离。",
       "frozenChainTouched": false,
-      "status": "NOT A BUG（不影响运行，仅归类）"
+      "status": "NOT A BUG",
+      "note": "不影响运行，仅目录归类"
     },
     {
       "id": "A-08",
@@ -523,10 +524,10 @@
       "NOT_A_BUG": 2
     },
     "byStatus": {
-      "RESOLVED": 9,
-      "PARTIAL": 1,
-      "UNRESOLVED": 2,
-      "NOT A BUG": 2
+      "RESOLVED": 8,
+      "UNRESOLVED": 3,
+      "NOT A BUG": 2,
+      "PARTIAL": 1
     },
     "frozenChainTouched": 0,
     "independentReview": "独立复核挑出 8 处，其中 3 处实质缺陷（A-09 闸门未收口、A-08 根因、A-01 表述过强），已全部处理"

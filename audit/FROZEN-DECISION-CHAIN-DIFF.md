@@ -102,3 +102,24 @@ audit/FULL-SYSTEM-ISSUES.json                                                   
 3. 提出独立整改建议
 4. 标记 FROZEN / DEFERRED
 5. **不擅自修改**
+
+---
+
+## 6. 必答要素（任务书 §14 要求）
+
+| 问题 | 回答 |
+|---|---|
+| 检查了哪些真实文件？ | 17 个冻结文件全部 `git diff` 检查；本轮改动 12 个 Java 文件逐一核对性质 |
+| 检查了哪些实际调用链？ | 判定链入口 `CrackEngine.tryOne` → `isValidLength` → `Adjudicator`；确认本轮未修改任何一环 |
+| 哪些问题是已复现的？ | 无判定链缺陷 |
+| 哪些只是设计风险？ | 无 |
+| 哪些问题没有证据？ | 无 |
+| 哪些已修复？ | 无（判定链无需修复） |
+| 哪些尚未修复？ | 无 |
+| 哪些判定不应修复？ | 全部 —— 属冻结区 |
+| 为什么不修复？ | 任务书 §1.3 明确禁止修改判定链 |
+| 哪些涉及冻结判定链？ | **本轮 0 个文件触碰**。`git diff --name-only freeze-pre-full-audit-20261205 HEAD -- '*.java' \| grep -iE "Adjudicator\|Verdict\|SuccessRule\|FailoverRule\|Tally\|Attribution\|Offline"` 输出为空 |
+| 哪些测试是真实运行的离线模拟？ | 既有判定链测试全部通过（`AdjudicatorMatrixTest` / `SuccessRuleFalsePositiveTest` / `VerdictScenarioMatrixTest` 等） |
+| 哪些测试没有执行？ | 无（判定链测试全部在门禁内跑） |
+| 是否存在数据变化？ | **无** |
+| 是否存在回归？ | **无** |

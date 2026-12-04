@@ -241,3 +241,26 @@ git revert 3d82639
 ```
 
 **main 始终是 `44754a0`，未受影响。**
+
+---
+
+## 6. 必答要素（任务书 §14 要求）
+
+| 问题 | 回答 |
+|---|---|
+| 检查了哪些真实文件？ | 改动 12 个 Java 文件：`MainActivity` / `DictActivity` / `BuiltinDicts` / `CnHot` / `DictAdmission` / `DictGenerator` / `DictRule` / `DictSources` / `PlanFilterStats` / `SeedDeriver` + 3 个新测试 |
+| 检查了哪些实际调用链？ | `checkByName` → `AssetId.user` → `AssetStore.effectiveMeta`；`DictSources.download` → `PassphraseGate` → 原子写；`showTab` → `mainScroll.scrollTo(0,0)`；`release()` → `reconcileRetired` |
+| 哪些问题是已复现的？ | A-01（S5 实证）、A-02（top2025 146 vs 145）、A-09（五处闸门偏差）、A-08（真机 09 在目录但 ARCHIVED） |
+| 哪些只是设计风险？ | 无 |
+| 哪些问题没有证据？ | 下载链路运行时行为（禁止真实网络）—— 仅代码审读 |
+| 哪些已修复？ | **8 项**：A-01 A-02 A-04 A-05 A-06 A-08 A-09 U-02 |
+| 哪些尚未修复？ | **3 项**：A-03（下载元数据层）、U-03（弹窗统一）、M-01（计划接力不预检）；**1 项 PARTIAL**：U-01 |
+| 哪些判定不应修复？ | A-07（oui.txt 归类）、M-02（生成器重建，核实安全） |
+| 为什么不修复 A-03？ | 需新增 sidecar 元数据层（url/downloadedAt/sha256/sourceName/license）+ 保留原始响应副本 + 处理日志，属独立功能迭代 |
+| 为什么不修复 U-03？ | 需视觉设计决策 + 15 处截图对比，属独立 UI 专项 |
+| 为什么不修复 M-01？ | 不导致数据错误、不导致计划卡死，优先级低于 P0/P1 |
+| 哪些涉及冻结判定链？ | **无**。`git diff` 确认 0 个 Java 文件触碰判定链；`CrackEngine.isValidLength` 保持原样未动 |
+| 哪些测试是真实运行的离线模拟？ | 门禁 10523 项（275 类）；新增 `UserDictAdmissionTest` 13 项、`PassphraseGateCoverageTest` 353 项；既有 `DictAdmissionGateTest` 62 项 |
+| 哪些测试没有执行？ | 真机装机验证、下载链路运行时、多字典接力完整状态机、UI 视觉 —— **全部 NOT TESTED** |
+| 是否存在数据变化？ | **无**。12 个真机字典 SHA 整改前后逐一比对完全一致；assets 零字节改动；生成器产出仍 `f089a4c5…` |
+| 是否存在回归？ | **无**。10157 → 10523 通过，0 失败 |

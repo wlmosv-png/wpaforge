@@ -47,7 +47,11 @@
 | 数字+字母 | 43 | 0.3% |
 | 字母数字混排 | 22 | 0.2% |
 
-长度：8 位 4526、9 位 3437、10 位 2741、11 位 1280、12 位 719、13+ 共 551。
+长度：8 位 4526、9 位 3437、10 位 2741、11 位 1280、12 位 719、13+ 共 **552**。
+
+（校验：4526+3437+2741+1280+719+552 = 13255 ✓）
+
+13+ 明细：13 位 325、14 位 133、15 位 51、16 位 22、17 位 11、18 位 5、20 位 2、21 位 2、22 位 1。
 
 **名称「字母数字混合」不成立** —— 真正混排仅 0.2%，78.8% 是纯小写英文词。QUARANTINED 判定正确。
 
@@ -131,7 +135,7 @@ DictGenerator.quick(200000)
 | ARCHIVED | ❌ | ❌ | 回收站 | 已停用（02/09/10） |
 | 用户停用 | 不动 | ❌ | 原地 | AssetStore 持久化 |
 
-**验证**：`DictAdmissionGateTest` 13 项 + `UserDictAdmissionTest` 13 项，两条路径结论一致。
+**验证**：`DictAdmissionGateTest` **62 项** + `UserDictAdmissionTest` **13 项**，两条路径结论一致。
 
 ---
 
@@ -146,7 +150,7 @@ DictGenerator.quick(200000)
 | A-05 | P1 | 不校验 Content-Type | RESOLVED |
 | A-06 | P1 | 重复下载静默覆盖 | RESOLVED |
 | A-07 | P2 | oui.txt 归类混淆 | NOT A BUG |
-| A-08 | P2 | 09 ARCHIVED 但仍在目录 | UNRESOLVED |
+| A-08 | P2 | 09 ARCHIVED 但仍在目录 | RESOLVED（reconcileRetired） |
 
 ---
 
@@ -167,3 +171,24 @@ DictGenerator.quick(200000)
 **薄弱环节在「在线下载」**：它没有元数据层，过滤是流式一次性的，被丢弃的记录永久消失。这不满足任务书「用户主动下载的字典，默认保护原始文件」的要求。
 
 **建议（下轮）**：为下载路径引入 sidecar 元数据（`<name>.meta.json`）+ 保留原始响应副本 + 处理日志。这是功能增强，不是修 bug，故本轮未做。
+
+---
+
+## 8. 必答要素（任务书 §14 要求）
+
+| 问题 | 回答 |
+|---|---|
+| 检查了哪些真实文件？ | `app/src/main/assets/builtin/` 全部 14 个文件（13 个字典 + oui.txt）；真机 `/sdcard/Download/WPAForge-dict/` 12 个 + `.trash/` 3 个；私有目录 0 个 |
+| 检查了哪些实际调用链？ | `DictStore.scan` → `Entry.count()` → `DictCount.of` → `PassphraseGate.accept`；`DictSources.download` → `PassphraseGate` → 落盘 |
+| 哪些问题是已复现的？ | A-01（用户停用后服务端放行，S5 实证）、A-02（top2025 146 vs 145）、A-08（09 在目录但 ARCHIVED，真机 ls 实证） |
+| 哪些只是设计风险？ | A-07（oui.txt 归类）—— 不影响运行 |
+| 哪些问题没有证据？ | 无。全部有文件/SHA/行数/代码行号支撑 |
+| 哪些已修复？ | A-01 / A-02 / A-04 / A-05 / A-06 / A-08 / A-09 |
+| 哪些尚未修复？ | A-03（下载元数据层，功能增强） |
+| 哪些判定不应修复？ | A-07（oui.txt 归类，属目录组织而非功能缺陷） |
+| 为什么不修复？ | A-03 需要新增 sidecar 元数据结构 + 持久化 + UI 展示，属独立功能迭代，不应塞进 bug 修复轮 |
+| 哪些涉及冻结判定链？ | **无**。`CrackEngine.isValidLength` 保持只判长度未动（冻结区） |
+| 哪些测试是真实运行的离线模拟？ | 资产统计（全量，非抽样）、`DictAdmissionGateTest` 62 项、`UserDictAdmissionTest` 13 项、`PassphraseGateCoverageTest` 353 项 |
+| 哪些测试没有执行？ | 下载链路运行时行为（禁止真实网络）、A-08 的历史触发时序（需设备历史 logcat） |
+| 是否存在数据变化？ | **无**。12 个真机字典 SHA 整改前后逐一比对完全一致；assets 零字节改动 |
+| 是否存在回归？ | **无**。门禁 10523 通过 / 0 失败 |

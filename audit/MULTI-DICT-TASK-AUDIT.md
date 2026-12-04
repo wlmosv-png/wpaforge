@@ -100,3 +100,24 @@ else { base = new ArrayList<>(); }                 // 走这里
 | 快速连续点击去重 | 同上 |
 
 **以上全部标记 NOT TESTED（代码推断）。**
+
+---
+
+## 7. 必答要素（任务书 §14 要求）
+
+| 问题 | 回答 |
+|---|---|
+| 检查了哪些真实文件？ | `audit/TaskQueue.java`、`audit/DictPlan.java`、`audit/DictResume.java`、`CrackService.java`（executeTask / loadPlanForRun / createPlanTask / finishTaskEarly / reportToPlan） |
+| 检查了哪些实际调用链？ | `MainActivity.startConnect` → `TaskQueue.enqueue` / `enqueuePlan` → `CrackService.executeTask` → `DictAdmission.checkByName` → `DictStore.load` → `finishTask` / `finishTaskEarly` → `reportToPlan` |
+| 哪些问题是已复现的？ | M-01（计划接力不预检准入）—— 代码路径确认，但**未在真机复现**（需装机） |
+| 哪些只是设计风险？ | M-01 属体验问题，不导致数据错误 |
+| 哪些问题没有证据？ | 服务重建后计划恢复、历史任务重开、快速连续点击去重 —— **全部 NOT TESTED**，只有代码推断 |
+| 哪些已修复？ | 无（本轮未改多字典代码） |
+| 哪些尚未修复？ | M-01（计划接力不预检准入） |
+| 哪些判定不应修复？ | M-02（生成器任务拒绝后重建）—— 核实后确认 `dictSize=0` 使两个重建分支都不成立，安全 |
+| 为什么不修复 M-01？ | 不导致数据错误、不导致计划卡死（`finishTaskEarly` 会 `reportToPlan`），优先级低于 P0/P1 数据问题 |
+| 哪些涉及冻结判定链？ | **无**。判定链的 `missConfirmedFail` / `missInconclusive` 只读取不修改 |
+| 哪些测试是真实运行的离线模拟？ | 既有 `DictRelayChainTest` 60 项、`DictPlanTest` 52 项、`DictResumeAndPlanTest` 75 项、`DictExecChainTest` 12 项（全部通过） |
+| 哪些测试没有执行？ | 服务重建、进程重建、历史任务重开、快速连续点击 —— **均需装机，NOT TESTED** |
+| 是否存在数据变化？ | **无**。本轮未改动多字典相关生产代码 |
+| 是否存在回归？ | **无** |

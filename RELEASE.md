@@ -1,5 +1,5 @@
 <!-- GitHub Release 正文。标题填：WPAForge 1.9.79 · 字典体系整改 -->
-<!-- tag: v1.9.82   target: fix/dict-gate-lifecycle-20261205 -->
+<!-- tag: v1.9.83   target: audit/full-system-20261205 -->
 
 # WPAForge 1.9.79 (175)
 

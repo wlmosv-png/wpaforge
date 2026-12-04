@@ -1,5 +1,82 @@
 # Changelog
 
+## [1.9.83] - 2026-12-05
+
+> ### 全系统审计整改：闸门收口补全、隔离准入修复、下载链路加固、WPS 滚动修复
+
+本轮来自 `WPAForge-FULL-SYSTEM-AUDIT-20261203`。**破解判定链零改动。**
+
+### 一、P0：服务端隔离被绕过（A-01）
+
+`DictAdmission.checkByName` 对非内置字典 `id` 恒为 `null`，跳过 `AssetStore` 查询。
+用户在字典管理页停用一本自备字典 → 写入 store（键 `user:<sha256-16>`）→
+服务端算不出同一个 id → 一律 `ENABLED` 放行。
+
+修复：非内置时按**文件内容 sha256** 构造 `AssetId.user(...)`，
+与 `DictStore.Entry.assetId()` 同规则。文件未改动则两边 id 一致。
+`BuiltinDicts.sha256(File)` 提升为 `public`。
+
+### 二、P1：闸门收口补全五处（A-09）
+
+1.9.82 声称「PassphraseGate 是唯一闸门」，但独立复核全仓扫描发现还有五处各写各的：
+
+| 位置 | 旧规则 | 可复现后果 |
+|---|---|---|
+| `PlanFilterStats:96` | 只判长度 | 出厂 `08 年度高频口令 TOP 146.txt` 在此算 **146**，`load` 得 **145** |
+| `DictRule.expand` | 只判长度 | 规则写 `前缀:密码` → 中文候选直通 `CrackEngine.tryOne` |
+| `CnHot` | `ch < 33 \|\| ch > 126` | 比闸门更严，`"my pass 1"` 被拒 |
+| `DictGenerator.add` | 只判长度 | `importLines` 灌中文时不拦 |
+| `SeedDeriver` | 只判长度 | VALUE 层不经 `add()`，中文姓名直通 |
+
+全部改调 `PassphraseGate.accept()`。
+`CrackEngine.isValidLength` **不动**（判定链冻结区，它是最后防御不是唯一闸门）。
+
+新增 `PassphraseGateCoverageTest`（353 项）锁住这五处。
+
+### 三、P1：下载链路加固（A-02/A-04/A-05/A-06）
+
+| 问题 | 修复 |
+|---|---|
+| 只判长度不判 ASCII | 改用 `PassphraseGate.accept`，统计剔除条数并上报 |
+| 直接写目标文件，中断留残缺 | 先写 `.tmp` + `fsync`，成功后 `renameTo` |
+| 只判 200，HTML 错误页当字典 | `Content-Type` 含 `text/html` / `application/json` 时换通道 |
+| 同名源静默覆盖用户文件 | 已存在时加 `-2`/`-3` 序号，保留原文件 |
+
+### 四、P2：09 归档状态不自愈（A-08）
+
+ARCHIVED 清理只写在 `release()` 里，而 `release()` 被 `.builtin_v8` 标记挡住后
+永不自动跑。09 是在标记写入**之后**才被标 ARCHIVED 的，于是永远留在字典目录
+（02/10 是更早那次 `release()` 清的）。
+
+新增 `BuiltinDicts.reconcileRetired(Context)`：只清 ARCHIVED、无标记短路、幂等、
+判据与 `release()` 完全一致。字典管理页每次进入跑一次即自愈。
+
+### 五、UI：WPS 页滚动 + 执行通道文案（U-01/U-02）
+
+**U-01** 两层根因：
+1. `mainScroll` 五页共用，切页不重置 `scrollY` → **已修**（`lastShownTab` + `scrollTo(0,0)`）
+2. `buildWpsTab` 调 `runWpsEnvCheck` 写日志触发 `fullScroll(FOCUS_DOWN)` → 属日志区自身滚动，留待真机确认
+
+**U-02** `"当前: Root 模式（推荐）"` → `"当前执行通道：Root"`，
+说明句加「这是当前**唯一**支持的执行通道」。
+（`Prefs.mode()` 恒返回 `MODE_ROOT`，Shizuku/免 Root 已在 1.9.24 移除）
+
+### 六、未修（记录在案）
+
+- **A-03** 下载零来源记录 —— 需新增 sidecar 元数据层，属功能迭代
+- **U-03** 两套弹窗并存（NetDialog 18 处 / AlertDialog 15 处）—— 需视觉设计决策
+- **M-01** 计划接力不预检准入 —— 不导致数据错误，属体验优化
+- **改名绕过隔离** —— 「内容即身份 vs 名字即身份」的架构选择，需独立决策
+
+### 七、测试
+
+新增 3 个测试类：
+- `UserDictAdmissionTest` 13 项（UI 与服务端 id 一致性）
+- `PassphraseGateCoverageTest` 353 项（五处闸门收口）
+- `DictAdmissionGateTest` 62 项（1.9.82 已有，本轮保持）
+
+全量门禁：**10523 通过 / 0 失败 / 275 类**（1.9.82 为 10157/0/273）。
+
 ## [1.9.82] - 2026-12-05
 
 > ### 字典链路整改：统一闸门、隔离不可执行、空模板单独状态

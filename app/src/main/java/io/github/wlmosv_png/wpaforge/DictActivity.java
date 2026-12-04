@@ -1289,8 +1289,15 @@ public class DictActivity extends Activity {
         } else {
             sb.append(L.s("来源说明: " + pnote + "\n", "Source note: " + pnote + "\n"));
         }
+        /* 2026-12-05（P0 改名绕过隔离，展示侧）：名字 → 内容哈希两级 */
         io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
                 io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
+        if (bi == null) {
+            String __h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(e.file);
+            bi = (__h == null || __h.length() != 64)
+                    ? null : io.github.wlmosv_png.wpaforge.audit.BuiltinDicts
+                            .findByContentHash(__h);
+        }
         if (bi != null) {
             String lic = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.licenseOf(bi.asset);
             sb.append(L.s("许可证: " + (lic.isEmpty() ? "未声明" : lic) + "\n",
@@ -2111,8 +2118,18 @@ public class DictActivity extends Activity {
          *
          * 现在状态放在最前面（紧跟文件名），保证任何语言、任何长度下
          * 用户第一眼看到的就是「这本能不能用」。 */
+        /* 2026-12-05（P0 改名绕过隔离，展示侧）：
+         * 只按名字查会让「改名后的隔离字典」丢掉「已隔离」徽标 ——
+         * 用户看到一本看起来正常的字典，实际准入会拒绝它，两处说法打架。
+         * 改为「名字 → 内容哈希」两级，与 DictStore.Entry.assetId() 同一判据。 */
         io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
                 io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
+        if (bi == null) {
+            String __h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(e.file);
+            bi = (__h == null || __h.length() != 64)
+                    ? null : io.github.wlmosv_png.wpaforge.audit.BuiltinDicts
+                            .findByContentHash(__h);
+        }
         if (bi != null
                 && bi.status != io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Status.ACTIVE) {
             String badge;
@@ -2560,8 +2577,15 @@ public class DictActivity extends Activity {
         // 内置字典顺带交代「为什么留着」——用户有权知道这份表凭什么占位置
         String sub = L.s("共 " + lines.size() + " 条，已显示 " + n + " 条",
                 lines.size() + " total, " + n + " shown");
+        /* 2026-12-05（P0 改名绕过隔离，展示侧）：名字 → 内容哈希两级 */
         io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
                 io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
+        if (bi == null) {
+            String __h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(e.file);
+            bi = (__h == null || __h.length() != 64)
+                    ? null : io.github.wlmosv_png.wpaforge.audit.BuiltinDicts
+                            .findByContentHash(__h);
+        }
         if (bi != null) sub = sub + "\n" + bi.reason();
         final NetDialog d = new NetDialog(this, L.s("字典内容：", "Contents: ") + e.name, sub);
 

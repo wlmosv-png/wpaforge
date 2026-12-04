@@ -132,6 +132,19 @@ public final class AssetId {
         if (bi != null) {
             return builtin(bi.asset, bi.asset.startsWith("rule_"));
         }
+        /* 2026-12-05（P0 改名绕过隔离）：名字落空时按内容哈希反查内置表。
+         *
+         * 本方法目前**零调用点**（生产与测试都没有），是历史遗留的兜底入口。
+         * 但它是 public 的，将来有人用它取身份就会重新引入「改名即绕过」。
+         * 与其留个陷阱，不如现在补上与 DictStore.Entry.assetId() 一致的兜底。
+         *
+         * 判定顺序与另两处完全相同：名字 → 内容哈希 → user:。 */
+        BuiltinDicts.Item byHash =
+                (sha256 == null || sha256.length() != 64)
+                        ? null : BuiltinDicts.findByContentHash(sha256);
+        if (byHash != null) {
+            return builtin(byHash.asset, byHash.asset.startsWith("rule_"));
+        }
         return user(sha256);
     }
 

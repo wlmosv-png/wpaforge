@@ -1408,8 +1408,44 @@ public final class TaskQueue {
     public static Task deriveForPlan(Context ctx, Task from, String dictPath, String dictName,
                                      int skipPolicyId, boolean forceRerun, int offset,
                                      String dictSha, int execOffset) {
-        if (ctx == null || from == null) return null;
+        /* 1.9.87：ctx 允许为 null（与 enqueue / ensurePlanTask 一致）——
+         * 注入 StoreIo 的测试与「服务未绑定」场景都走这条。旧实现要求 ctx 非空，
+         * 而 enqueue 允许为空，两个入口行为不一致，导致同一段调用在测试里
+         * 静默返回 null。 */
+        if (from == null) return null;
         List<Task> list = load(ctx);
+        /*
+         * 1.9.87（P0）：派生必须**幂等**。
+         *
+         * 真机实证：同一本字典在队列里出现了两条任务（一条 STOPPED、一条 PAUSED），
+         * 根因是两条路径各调了一次派生。虽然那次的具体病灶已经修掉，
+         * 但「派生」这个动作本身就该自带去重 —— 只要它可能被调用两次，
+         * 队列就一定会出现重复项，而重复项会被 nextPending 逐条执行。
+         *
+         * <p>判据：**同目标 + 同字典路径 + 仍是活动态**（PENDING/RUNNING/PAUSED）。
+         * 命中则复用并校正由计划说了算的字段，不新建。
+         * 已终结（DONE_* / STOPPED）的不复用 —— 那是历史记录，必须保留。
+         */
+        for (Task t0 : list) {
+            if (t0 == null || !t0.fromPlan) continue;
+            /* 跳过 seed 自身：它可能是同一目标上的另一本字典，
+             * 也可能是「用户点开始」那条种子任务。命中它会把任务
+             * 改写成下一本，破坏调用方语义。 */
+            if (from.id != null && from.id.equals(t0.id)) continue;
+            String tp = t0.dictPath == null ? "" : t0.dictPath;
+            if (dictPath != null && !dictPath.isEmpty() && dictPath.equals(tp)
+                    && isLive(t0.state)
+                    && t0.ssid != null && t0.ssid.equals(from.ssid)) {
+                t0.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
+                t0.forceRerun = forceRerun;
+                t0.offset = Math.max(0, offset);
+                if (execOffset >= 0 && execOffset > t0.resumeFrom()) {
+                    t0.execIndex = Math.max(0, execOffset);
+                }
+                if (dictSha != null && !dictSha.isEmpty()) t0.dictSha = dictSha;
+                return save(ctx, list) ? t0 : null;
+            }
+        }
         Task t = Task.from(from.toNetRecord(), dictPath, dictName,
                 from.useTargetDict, from.useSmartSort, from.crackMode, from.seedsJson);
         t.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
@@ -1556,6 +1592,50 @@ public final class TaskQueue {
      */
     public static boolean isLive(State s) {
         return s == State.PENDING || s == State.RUNNING || s == State.PAUSED;
+    }
+
+    /**
+     * 清理**重复的计划任务**（1.9.87）。
+     *
+     * <h3>为什么需要它（而不是只靠 deriveForPlan 幂等）</h3>
+     * 幂等只能防「以后不再重复」。但真机上已经存在的重复项（同一目标 +
+     * 同一字典路径 + 多条活动任务）会被 {@code nextPending} 逐条执行 ——
+     * 用户看到的是「同一本字典跑了两遍」。旧版本产生的这类脏队列必须能自愈。
+     *
+     * <p>规则：同一 {@code targetKey} + 同一 {@code dictPath} 的多条 fromPlan 活动任务中，
+     * <b>保留进度最靠后的一条</b>（{@code resumeFrom()} 最大，其次取最新的），
+     * 其余置 STOPPED 并写 {@code skipReason}，让用户知道它们为什么没跑。
+     *
+     * <p>不碰：非计划任务、已终结任务、不同目标的同名任务。
+     *
+     * @return 被作废的条数
+     */
+    public static int dedupePlanTasks(Context ctx) {
+        List<Task> list = load(ctx);
+        if (list == null || list.size() < 2) return 0;
+        java.util.Map<String, Task> keep = new java.util.HashMap<>();
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || !t.fromPlan || !isLive(t.state)) continue;
+            String key = TriedSet.targetKey(t.bssid, t.ssid) + "|"
+                    + (t.dictPath == null ? "" : t.dictPath);
+            Task prev = keep.get(key);
+            if (prev == null) {
+                keep.put(key, t);
+                continue;
+            }
+            /* 保留进度更靠后的那条；并列则保留创建更晚的（更可能是当前有效任务）。 */
+            Task winner = prev.resumeFrom() > t.resumeFrom() ? prev
+                    : (prev.resumeFrom() < t.resumeFrom() ? t
+                    : (prev.createdAt >= t.createdAt ? prev : t));
+            Task loser = winner == prev ? t : prev;
+            loser.state = State.STOPPED;
+            loser.skipReason = "重复的计划任务（同一本字典已在队列中），已自动作废";
+            keep.put(key, winner);
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
     }
 
     /**

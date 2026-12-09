@@ -553,17 +553,32 @@ public class DictActivity extends Activity {
      * <p>身份用**完整内容 SHA-256**：同一份内容换个名字再加一次会被拒（提示重复），
      * 而内容改过的同名文件会被当成新字典（进度不沿用）。
      */
+    /**
+     * 「加入选中」。
+     *
+     * <h3>1.9.87 修复（P0）：删掉「没选中就全选」的兜底</h3>
+     * 旧实现：用户一本都没勾，就 {@code src.addAll(DictStore.scanBoth(this))} ——
+     * <b>把目录里所有字典一次性塞进计划</b>。这正是用户说的
+     * 「不知道某些字典为什么会被自动加入」的直接来源：他只是点了「加入选中」，
+     * 却得到十几本自己从没选过的字典（含已隔离的）。
+     *
+     * <p>任务书硬要求：**不允许隐式扩大用户选择的字典范围**。
+     * 所以现在：没选中任何一本 → 明确提示「请先勾选」，什么都不加。
+     */
     private void planAddSelected() {
-        // 只把「明确选中的」加入计划；没有选中任何一本时，退回把全部字典加入
-        // （这是「加入选中」按钮在没有多选上下文时的兜底，见 plan 卡文案）。
         // 匹配用 File 身份（绝对路径），不能拿 Entry 跟 String 比 —— 那会恒 false。
         List<DictStore.Entry> src = new ArrayList<>();
         if (!selected.isEmpty()) {
             for (DictStore.Entry e : DictStore.scanBoth(this)) {
                 if (isSelected(e)) src.add(e);
             }
-        } else {
-            src.addAll(DictStore.scanBoth(this));
+        }
+        if (src.isEmpty()) {
+            Toast.makeText(this,
+                    L.s("请先长按字典进入多选，勾选要加入计划的字典",
+                        "Long-press a dictionary to multi-select, then pick the ones to add"),
+                    Toast.LENGTH_LONG).show();
+            return;
         }
         addEntriesToPlan(src);
     }
@@ -2405,15 +2420,41 @@ public class DictActivity extends Activity {
      * 把一批字典加入计划（身份去重 + 顺序追加）。{@link #planAddSelected} 与
      * {@link #togglePlanMembership} 共用这一条，保证「只加明确选中的、重复不加」。
      */
+    /**
+     * 把一批字典加入计划（身份去重 + 准入过滤 + 顺序追加）。
+     *
+     * <h3>1.9.87 修复（P0）：加计划时就要过准入</h3>
+     * 旧实现只做「内容 SHA 去重」，**完全不看生命周期**。于是用户可以把
+     * 一本已隔离 / 已归档 / 文件已删除的字典放进计划，等到点开始时才被拒 ——
+     * 或者更糟：它被记成一次「未命中」，用户以为密码不在这本里。
+     *
+     * <p>现在分三类如实回报：
+     * <ul>
+     *   <li>{@code added} —— 真的加进去了；</li>
+     *   <li>{@code dup} —— 同一份内容已在计划里（按 SHA 判，不是按名字）；</li>
+     *   <li>{@code blocked} —— 准入拒绝，**带原因**，不加入。</li>
+     * </ul>
+     * 三类都告诉用户，不再把「不可用」混进「重复」里糊过去。
+     */
     private void addEntriesToPlan(List<DictStore.Entry> src) {
         if (src == null || src.isEmpty()) {
             Toast.makeText(this, L.s("没有可加入的字典", "Nothing to add"),
                     Toast.LENGTH_SHORT).show();
             return;
         }
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore store =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
         DictPlan q = DictPlan.load(DictPlan.fileFor(this, planKey()));
         int added = 0, dup = 0;
+        List<String> blocked = new ArrayList<>();
         for (DictStore.Entry e : src) {
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.check(e, store);
+            if (!d.allowed) {
+                blocked.add(e.name + " —— " + d.reason);
+                continue;
+            }
             DictPlan.Item it = new DictPlan.Item(e.file.getAbsolutePath(), e.name);
             it.sha256 = DictPlan.sha256Of(e.file);
             it.parseRules = DictPlan.PARSE_RULES_VERSION;
@@ -2422,10 +2463,27 @@ public class DictActivity extends Activity {
         }
         if (q.targetKey.isEmpty()) q.targetKey = Prefs.targetKey(this);
         q.save(DictPlan.fileFor(this, planKey()));
-        Toast.makeText(this, L.s("已加入 " + added + " 本"
-                        + (dup > 0 ? "（" + dup + " 本重复，已忽略）" : ""),
-                "Added " + added + (dup > 0 ? " (" + dup + " duplicates ignored)" : "")),
-                Toast.LENGTH_SHORT).show();
+
+        StringBuilder msg = new StringBuilder(L.s("已加入 " + added + " 本",
+                "Added " + added));
+        if (dup > 0) {
+            msg.append(L.s("，" + dup + " 本重复已忽略", ", " + dup + " duplicate(s) ignored"));
+        }
+        if (!blocked.isEmpty()) {
+            msg.append(L.s("，" + blocked.size() + " 本不可用已跳过",
+                    ", " + blocked.size() + " unusable skipped"));
+        }
+        Toast.makeText(this, msg.toString(), Toast.LENGTH_LONG).show();
+        if (!blocked.isEmpty()) {
+            /* 被拒的本必须**逐条说明原因** —— 用户需要知道是哪一本、为什么，
+             * 而不是只看到「已跳过 3 本」。 */
+            StringBuilder detail = new StringBuilder(
+                    L.s("以下字典不可用，未加入计划：\n\n", "Not added (unusable):\n\n"));
+            for (String b : blocked) detail.append("· ").append(b).append('\n');
+            io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                    L.s("部分字典未加入", "Some dictionaries were not added"),
+                    detail.toString());
+        }
         refresh();
     }
 

@@ -13942,20 +13942,16 @@ public class MainActivity extends Activity {
             io.github.wlmosv_png.wpaforge.audit.DictPlan live =
                     svc == null ? null : svc.planForDisplay();
             if (live != null && !live.items.isEmpty() && !live.state.isTerminal()) {
-                io.github.wlmosv_png.wpaforge.audit.DictPlan.Item cur = live.current();
-                String next = (live.index + 1 < live.items.size())
-                        ? live.items.get(live.index + 1).name : L.s("（最后一本）", "(last)");
+                /* 1.9.87：整体进度改为**结构化口径** —— 完成 / 跳过 / 失败 / 剩余
+                 * 分别计数，整体百分比只按「已得出结论的本数」算，
+                 * 当前本自己的进度单独展示。不再用一个浮点数冒充全部信息。 */
+                io.github.wlmosv_png.wpaforge.audit.DictPlan.Progress pg = live.snapshot();
                 if (pb.length() > 0) pb.append("\n");
-                // 1.9.69：cur.dictSize 为 0（计划还没回写条数）时不要显示刺眼的 "0/0"。
-                String curProg = "";
-                if (cur != null && cur.dictSize > 0) {
-                    curProg = "  " + cur.offset + "/" + cur.dictSize;
+                pb.append(L.s(pg.labelZh(), pg.labelEn()));
+                if (pg.currentPercent > 0) {
+                    pb.append(L.s("　（本本 " + pg.currentPercent + "%）",
+                            " (this one " + pg.currentPercent + "%)"));
                 }
-                pb.append(L.f("第 %d/%d 本 · 「%s」%s · 下一本「%s」 · 整体 %d%%",
-                        "#%d of %d · \"%s\"%s · next \"%s\" · %d%% overall",
-                        live.displayIndex(), live.items.size(),
-                        cur == null ? "-" : cur.name, curProg,
-                        next, Math.round(live.progress() * 100)));
             }
         }
         if (planLineView != null) {
@@ -14337,6 +14333,9 @@ public class MainActivity extends Activity {
                 offerRestartTerminalPlan(p);
                 return;
             }
+            /* 1.9.87（P0）：启动前逐本预检 —— 不可用的本要**说出来**，
+             * 一本都不可用就直接拦住，不要让用户点了开始却什么都没发生。 */
+            if (!validatePlanBeforeStart(p)) return;
         }
 
         // B 方案：目标被 forget 过（不在系统已保存列表）且本网络有已试记录时，
@@ -14348,6 +14347,77 @@ public class MainActivity extends Activity {
             // 字典续命：先按内容 SHA 找历史进度（异步算 SHA，避免大字典卡主线程）。
             maybeOfferResumeThenStart();
         }
+    }
+
+    /**
+     * 启动前对**整个计划**逐本预检（1.9.87）。
+     *
+     * <h3>为什么必须在 UI 侧也做一遍</h3>
+     * 服务端已有 {@code precheckPlanCurrent}，但它发生在**任务已经建好之后**。
+     * 对用户来说，那时「开始」已经按下了，界面会闪一下再跳到第 N 本 ——
+     * 完全看不出发生过什么。
+     *
+     * <p>这里在**入队之前**把清单算清楚：
+     * <ul>
+     *   <li>可执行的本 → 计数；</li>
+     *   <li>不可用的本 → 收集「名称 + 原因」；</li>
+     *   <li>一本都不可用 → 直接拒绝启动，并把原因逐条列出来；</li>
+     *   <li>部分不可用 → 明确告知会跳过哪几本、为什么，然后照常启动。</li>
+     * </ul>
+     * 这就是任务书要求的「不能静默失败」「必须告诉用户具体是哪一本、为什么」。
+     *
+     * @return true = 可以启动；false = 已向用户说明原因，不要启动
+     */
+    private boolean validatePlanBeforeStart(io.github.wlmosv_png.wpaforge.audit.DictPlan p) {
+        if (p == null || p.items.isEmpty()) return true;
+        io.github.wlmosv_png.wpaforge.audit.AssetStore store =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+
+        java.util.List<String> blocked = new java.util.ArrayList<>();
+        int usable = 0;
+        for (io.github.wlmosv_png.wpaforge.audit.DictPlan.Item it : p.items) {
+            java.io.File f = (it.path == null || it.path.isEmpty())
+                    ? null : new java.io.File(it.path);
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(it.name, f, store);
+            if (d.allowed) {
+                usable++;
+            } else {
+                blocked.add("· " + it.name + " —— " + d.reason);
+            }
+        }
+
+        if (usable == 0) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(L.s("计划里这 " + p.items.size() + " 本字典都不能执行：\n\n",
+                    "None of the " + p.items.size() + " dictionaries in this plan can run:\n\n"));
+            for (String b : blocked) sb.append(b).append('\n');
+            sb.append(L.s("\n请到「字典管理」处理这些字典，或在计划里把它们移出后再开始。",
+                    "\nFix them in Dictionary management, or remove them from the plan, "
+                            + "then start again."));
+            appendStreamColored(L.s("无法开始：计划内字典全部不可用",
+                    "Cannot start: no usable dictionary in the plan"), DANGER);
+            io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                    L.s("没有可执行的字典", "No runnable dictionary"), sb.toString());
+            return false;
+        }
+
+        if (!blocked.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(L.s("以下 " + blocked.size() + " 本会被跳过（不参与本次执行）：\n\n",
+                    blocked.size() + " dictionaries will be skipped:\n\n"));
+            for (String b : blocked) sb.append(b).append('\n');
+            sb.append(L.s("\n其余 " + usable + " 本会按计划顺序执行。",
+                    "\nThe other " + usable + " will run in plan order."));
+            appendStream(L.s("计划预检：跳过 " + blocked.size() + " 本，执行 " + usable + " 本",
+                    "preflight: " + blocked.size() + " skipped, " + usable + " will run"));
+            for (String b : blocked) appendStream("  " + b);
+            Toast.makeText(this, L.s("将跳过 " + blocked.size() + " 本不可用字典（详情见日志）",
+                    "Skipping " + blocked.size() + " unusable dictionaries (see log)"),
+                    Toast.LENGTH_LONG).show();
+        }
+        return true;
     }
 
     /**
@@ -14534,8 +14604,20 @@ public class MainActivity extends Activity {
          *   · 上次选的、中途被隔离的
          *   · 计划里存的旧路径
          * 任一种都可能已经不是 ACTIVE。这里拒绝并**保留当前字典** ——
-         * 用户不该因为点了开始就丢掉手上那本还能用的。 */
-        if (currentDictPath != null && !currentDictPath.isEmpty()) {
+         * 用户不该因为点了开始就丢掉手上那本还能用的。
+         *
+         * <h3>1.9.87 修复（P0）：多字典模式不得用单字典的 currentDictPath 把关</h3>
+         * 旧实现无条件检查 {@code currentDictPath}。而多字典模式下这个字段是
+         * **上一轮单字典模式留下的残留**（可能是空、也可能是某本已被隔离的旧字典）。
+         * 后果：用户排好十几本字典、点开始，却被一句
+         * 「当前字典不可用：该字典已隔离」挡住 —— 而那本根本不在本次计划里。
+         * 用户反馈的「添加十几本字典后点开始无法启动」正是这条。
+         *
+         * <p>现在：多字典模式**完全不看 currentDictPath**，改由
+         * {@link #validatePlanBeforeStart} 对整个计划做逐本预检；
+         * 单字典模式保持原样（它才是 currentDictPath 的语义归属）。
+         */
+        if (!usePlanMode && currentDictPath != null && !currentDictPath.isEmpty()) {
             java.io.File __cf = new java.io.File(currentDictPath);
             io.github.wlmosv_png.wpaforge.audit.AssetStore __cs =
                     io.github.wlmosv_png.wpaforge.audit.AssetStore.load(

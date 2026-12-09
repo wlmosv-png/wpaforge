@@ -566,6 +566,102 @@ public final class DictPlan {
     /** 「第 i+1 / 共 n 本」这类文案用的序号（1 起）。 */
     public int displayIndex() { return items.isEmpty() ? 0 : index + 1; }
 
+    /**
+     * **计划整体进度快照**（1.9.87）。
+     *
+     * <h3>为什么必须单独一个对象</h3>
+     * 旧实现只有一个 {@code progress()} 浮点数，而且算法是
+     * {@code (index + 当前本进度) / 总本数} —— 它把「被跳过的本」算成完成，
+     * 把「失败的」也算成完成，还把「还没回填 dictSize 的当前本」算成 0。
+     * 界面上只能显示一个百分比，用户看不出「跳过 3 本」和「跑完 3 本」的区别。
+     *
+     * <p>任务书要求：跳过不得计为成功，且必须分别展示已完成 / 已跳过 / 失败 /
+     * 等待 / 执行中。所以这里给出结构化计数，百分比只作为辅助。
+     *
+     * <h3>百分比口径（明确写死，不虚构精度）</h3>
+     * <pre>
+     *   整体进度 = (已完成 + 已跳过 + 已失败) / 总本数
+     * </pre>
+     * 即「已得出结论的本数占比」。当前本**不**按内部条数折算进整体进度 ——
+     * 不同字典的条数差几十倍，折算出来的百分比没有可比性（任务书：
+     * 「如果字典之间无法使用统一的执行量衡量，就不要虚构精确百分比」）。
+     * 当前本自己的进度单独展示。
+     */
+    public static final class Progress {
+        /** 计划内字典总数。 */
+        public int total;
+        /** 已得出结论：跑完且未命中（local == DONE_MISS）。 */
+        public int done;
+        /** 其中**因为不可用被跳过**的条数（skipped > 0 且没真正执行）。 */
+        public int skipped;
+        /** 执行出错（local == ERROR / BLOCKED）。 */
+        public int failed;
+        /** 命中（local == DONE_HIT）。 */
+        public int hit;
+        /** 用户已停止的本数。 */
+        public int stopped;
+        /** 还在等待执行（local == IDLE）。 */
+        public int waiting;
+        /** 正在执行（local == RUNNING）。 */
+        public int running;
+        /** 整体百分比 0..100（只按「已得出结论的本数」算）。 */
+        public int percent;
+        /** 当前是第几本（1 起）。 */
+        public int currentIndex;
+        /** 当前本的名称。 */
+        public String currentName = "";
+        /** 当前本内部进度 0..100（独立于整体进度）。 */
+        public int currentPercent;
+
+        public String labelZh() {
+            return "第 " + currentIndex + "/" + total + " 本 · 完成 " + done
+                    + " · 跳过 " + skipped + " · 失败 " + failed
+                    + " · 剩余 " + (waiting + running)
+                    + " · 整体 " + percent + "%";
+        }
+
+        public String labelEn() {
+            return "#" + currentIndex + "/" + total + " · done " + done
+                    + " · skipped " + skipped + " · failed " + failed
+                    + " · left " + (waiting + running)
+                    + " · " + percent + "% overall";
+        }
+    }
+
+    /** 计算整体进度快照（纯函数，可穷举测试）。 */
+    public Progress snapshot() {
+        Progress r = new Progress();
+        r.total = items.size();
+        if (items.isEmpty()) return r;
+        r.currentIndex = displayIndex();
+        Item cur = current();
+        if (cur != null) {
+            r.currentName = cur.name == null ? "" : cur.name;
+            r.currentPercent = Math.round(cur.progress() * 100);
+        }
+        for (Item it : items) {
+            if (it == null) continue;
+            switch (it.local) {
+                case DONE_HIT:  r.hit++;    break;
+                case DONE_MISS:
+                    r.done++;
+                    /* 明确区分「跑完没命中」与「根本没跑（不可用被跳过）」。
+                     * 判据是 skipReason 非空 —— 那是准入拒绝时写的唯一标记。 */
+                    if (it.skipReason != null && !it.skipReason.isEmpty()) r.skipped++;
+                    break;
+                case ERROR:
+                case BLOCKED:   r.failed++; break;
+                case STOPPED:   r.stopped++; break;
+                case RUNNING:   r.running++; break;
+                default:        r.waiting++; break;
+            }
+        }
+        int concluded = r.done + r.failed + r.stopped + r.hit;
+        r.percent = r.total <= 0 ? 0
+                : Math.min(100, Math.round(concluded * 100f / r.total));
+        return r;
+    }
+
     // ================================================================ 落盘
 
     /** 旧版单一计划文件名（迁移源）。 */

@@ -1,5 +1,115 @@
 # Changelog
 
+## [1.9.87] - 2026-12-09
+
+> ### 字典执行体系结构性整改
+>
+> 本轮不是修 Bug，而是把「隔离是什么」「谁能推进计划」「不可用怎么表达」
+> 「整体进度怎么算」四件事钉成契约。**破解判定链（DIRECT / INFERRED / NONE）零改动。**
+
+### 一、隔离机制溯源（任务书最高优先级）
+
+**结论：现有隔离只有两个来源，没有第三个。**
+
+| 来源 | 位置 | 性质 |
+|---|---|---|
+| 内置表硬编码 | `BuiltinDicts.ITEMS` 里的 `Status.QUARANTINED` / `ARCHIVED` / `TEMPLATE` | 随包发布的**审计结论** |
+| 用户显式操作 | `DictActivity.applyLifecycle` → `AssetLifecycle.setLifecycle` | 用户点「停用 / 归档 / 重新启用」 |
+
+**关键证据**：真机上 `/data/data/.../files/dict-assets.v1` **不存在** ——
+说明用户从未手动隔离过任何字典。03「内置字母数字混合」的 QUARANTINED
+完全来自 `BuiltinDicts.java:387` 的硬编码（78.8% 是英文词典词，名称不成立）。
+
+`CrackService` 与 `MainActivity` **全文没有** `AssetLifecycle.setLifecycle` 调用 ——
+执行过程不会产生隔离副作用。
+
+**语义混用清单**（任务书要求拆清）：
+
+| 枚举值 | 真实含义 | 是否阻断执行 |
+|---|---|---|
+| `ENABLED` | 可用 | 否 |
+| `QUARANTINED` | 内置表内容审计不通过 / 用户手动停用 | 是 |
+| `ARCHIVED` | 用户归档（文件在回收站） | 是 |
+| `IMPORTING` | 导入未完成 | 是 |
+| `MISSING` | 记录在、文件没了 | 是 |
+
+前两个语义被同一个枚举承载：**「审计结论」与「用户选择」混在一起**。
+本轮不拆枚举（改动面过大、会破坏兼容），但明确规则：
+**任何非 ENABLED 一律阻断执行，且必须向用户显示原因**。
+
+### 二、P0：十几本字典点开始无法启动（用户反馈）
+
+**根因**：`MainActivity.startConnectAfterGuards` 的准入闸门无条件检查
+`currentDictPath`。而多字典模式下这个字段是**上一轮单字典模式留下的残留**
+（可能是空，也可能是某本已被隔离的旧字典）。一旦它指向隔离字典，
+整条计划被一句「当前字典不可用」挡住 —— 而那本根本不在本次计划里。
+
+**修复**：闸门加 `!usePlanMode` 前置条件；多字典改由新增的
+`validatePlanBeforeStart(p)` 对整个计划逐本预检：
+- 全部不可用 → 拒绝启动，**逐条列出哪一本、为什么**；
+- 部分不可用 → 明确告知会跳过哪几本，然后照常启动。
+
+### 三、P0：字典被静默自动加入计划
+
+`DictActivity.planAddSelected` 旧实现：**用户一本都没勾选时，把目录里所有字典
+一次性塞进计划**。这正是「不知道某些字典为什么会被自动加入」的直接来源。
+
+**修复**：删掉兜底。没勾选 → 明确提示「请先长按进入多选」，什么都不加。
+
+### 四、P0：加入计划时不做准入
+
+`addEntriesToPlan` 旧实现只做「内容 SHA 去重」，不看生命周期。
+用户可以把已隔离 / 已归档 / 文件已删的字典放进计划，等到点开始才被拒。
+
+**修复**：加计划前先过 `DictAdmission.check`，分三类如实回报：
+`added` / `dup` / `blocked`（带原因，并弹窗逐条列出）。
+
+### 五、P0：重复派生（1.9.86 引入的回归）
+
+`skipCurrentPlanItem` 自己做了 `apply(MISS)` + `precheckPlanCurrent` + `deriveForPlan`，
+而 `executeTask` 返回后 `finishTaskEarly → reportToPlan` 又做一遍。
+真机实证：队列里同一本字典两条任务（一条 STOPPED、一条 PAUSED），
+日志「跳过「03 内置字母数字混合」」打印两次。
+
+**修复**：`skipCurrentPlanItem` 只记事实（任务状态 + skipReason + 条目 skipped），
+推进与派生交给**唯一责任方** `reportToPlan`。
+
+### 六、P0：`stopAll` 漏作废 PAUSED 任务
+
+旧实现：当前任务只在 `RUNNING` 时改 STOPPED；排队循环只处理 `PENDING`。
+用户「先暂停、再停止」时，那条 PAUSED 任务被原样留在队列里
+（queue.json 实测两条同名任务）。
+
+**修复**：判据统一到 `TaskQueue.isLive`（PENDING|RUNNING|PAUSED），
+与 `nextPending` / `hasWork` / `stopPlanTasks` 完全一致。
+
+### 七、派生幂等 + 队列自愈
+
+`deriveForPlan` 现在自带去重：同目标 + 同字典路径 + 活动态 → 复用不新建。
+新增 `dedupePlanTasks`：`runQueue` 开跑前清理已存在的重复项
+（保留进度最靠后的一条，其余置 STOPPED 并写原因）。旧版本留下的脏队列能自愈。
+
+### 八、整体进度（产品需求）
+
+旧实现只有一个 `progress()` 浮点数，把「跳过」算成完成、把「失败」也算完成。
+新增 `DictPlan.snapshot()` 返回结构化 `Progress`：
+
+```
+第 3/5 本 · 完成 2 · 跳过 1 · 失败 1 · 剩余 1 · 整体 60%
+```
+
+**百分比口径（明确写死）**：`已得出结论的本数 / 总本数`。
+当前本**不**按内部条数折算进整体进度 —— 不同字典条数差几十倍，
+折算出来的百分比没有可比性。当前本自己的进度单独显示。
+
+### 九、测试
+
+新增 `DictExecutionContractTest`（36 项）：隔离来源、准入阻断、派生幂等、
+作废范围、进度口径、唯一责任方。
+
+门禁：**10824 通过 / 0 失败 / 282 个测试类**。
+
+
 ## [1.9.86] - 2026-12-09
 
 > ### 多字典任务系统全链路可靠性整改 + 性能专项

@@ -723,17 +723,27 @@ public class CrackService extends Service {
          * 用户明确要求：停止必须持久化，且不得被错误恢复成自动继续。 */
         planStop();
 
-        // 当前任务立刻标为已停止
-        TaskQueue.Task cur = currentTask;
-        if (cur != null && cur.state == TaskQueue.State.RUNNING) {
-            cur.state = TaskQueue.State.STOPPED;
-            TaskQueue.update(this, cur);
-        }
-        // 排队中的一并作废（点停止 = 不想跑了）
+        /*
+         * 1.9.87 修复（P0）：**统一作废全部活动任务**。
+         *
+         * 旧实现有两个洞，真机实证（2026-12-09 12:30/12:31）：
+         *   ① 当前任务只在 {@code state == RUNNING} 时才改成 STOPPED ——
+         *      用户是「先暂停、再停止」时，那一刻任务是 PAUSED，
+         *      **这条 PAUSED 任务被原样留在队列里**；
+         *   ② 排队循环只处理 PENDING，PAUSED / RUNNING 都不碰。
+         *
+         * 结果：队列里留下一条 PAUSED 的计划任务（queue.json 实测两条同名任务，
+         * 一条 STOPPED 一条 PAUSED，execIndex 都是 4）。下次启动它被
+         * nextPending 选中，计划已经被清空 → 被当成普通任务跑掉。
+         *
+         * <p>现在：判据统一到 {@link TaskQueue#isLive}（PENDING|RUNNING|PAUSED），
+         * 与 {@code nextPending} / {@code hasWork} / {@code stopPlanTasks} 完全一致。
+         * 「停止」的语义是**这条队列不再有活干**，不允许任何状态漏网。
+         */
         List<TaskQueue.Task> all = TaskQueue.load(this);
         boolean changed = false;
         for (TaskQueue.Task t : all) {
-            if (t.state == TaskQueue.State.PENDING) {
+            if (t != null && TaskQueue.isLive(t.state)) {
                 t.state = TaskQueue.State.STOPPED;
                 changed = true;
             }
@@ -1038,6 +1048,17 @@ public class CrackService extends Service {
         acquireLocks();
         ensureSystemWhitelist();
         showKeepAliveOverlay();
+        /* 1.9.87：开跑前先自愈「同一本字典多条活动任务」的脏队列。
+         * 旧版本可能已经留下这种队列；不清掉，nextPending 会把同一本跑两遍。 */
+        try {
+            int dup = TaskQueue.dedupePlanTasks(this);
+            if (dup > 0) {
+                log(L.f("队列自愈：作废 %d 条重复的计划任务（同一本字典只保留一条）",
+                        "queue self-heal: %d duplicate plan task(s) voided "
+                                + "(one per dictionary)", dup));
+                notifyQueue();
+            }
+        } catch (Throwable ignored) { }
         planMode = loadPlanForRun();
         planBlockedThisRun = false;
         userPausedThisRun = false;
@@ -2601,11 +2622,30 @@ public class CrackService extends Service {
      */
     private void skipCurrentPlanItem(TaskQueue.Task task, String reason) {
         String why = reason == null ? "" : reason;
+        /*
+         * 1.9.87 修复（P0，1.9.86 引入的回归）：**这里只记事实，不推进计划**。
+         *
+         * 1.9.86 把准入闸门提到置 RUNNING 之前，并在拒绝分支调用了本方法；
+         * 但本方法当时**自己**又做了一次 `apply(MISS)` + `precheckPlanCurrent`
+         * + `deriveForPlan`。而调用它的 executeTask 返回后，runQueue 循环继续，
+         * finishTaskEarly → reportToPlan 里**再做一次同样的推进与派生**。
+         *
+         * 结果（真机 2026-12-09 12:30/12:31 日志 + queue.json 实证）：
+         * 队列里同一本字典出现**两条任务**（一条 STOPPED、一条 PAUSED），
+         * 日志里「跳过「03 内置字母数字混合」」打印了两次。
+         *
+         * <p><b>现在唯一的计划推进责任方是 {@link #reportToPlan}</b>：
+         * 本方法只把「这本没跑起来、原因是 X」写到任务与当前条目上，
+         * 然后交给 finishTaskEarly → reportToPlan 统一推进与派生。
+         * 禁止任何其他路径再调 apply()/deriveForPlan()。
+         */
         task.state = TaskQueue.State.STOPPED;
         task.skipReason = why;
         TaskQueue.update(this, task);
-        log(L.s("任务结束（未开跑）：字典不可用，按跳过处理", "task ended before running: "
-                + "dictionary not usable, treated as skipped"));
+        log(L.f("任务未开跑：字典「%s」不可用 —— %s",
+                "task not started: dictionary \"%s\" is not usable - %s",
+                task.dictName, why));
+
         DictPlan p = plan;
         if (planMode && p != null && !p.items.isEmpty()) {
             DictPlan.Item cur = p.current();
@@ -2613,35 +2653,10 @@ public class CrackService extends Service {
                 cur.skipped++;
                 cur.skipReason = why;
             }
-            DictPlan.Step st = p.apply(DictPlan.Outcome.MISS);
-            if (!p.save(DictPlan.fileFor(this, planFileKey))) {
-                log(L.s("计划落盘失败：跳过的记录可能不被保留",
-                        "failed to persist the plan (skip may not be recorded)"));
-            }
-            LAST_PLAN_SUMMARY = p.summary();
-            if (st.advanced && precheckPlanCurrent(p)) {
-                DictPlan.Item nx = p.current();
-                if (nx != null) {
-                    TaskQueue.Task nt = TaskQueue.deriveForPlan(this, task, nx.path, nx.name,
-                            p.skipPolicyId, p.forceRerun, nx.offset, nx.sha256, nx.execOffset);
-                    log(L.f("自动继续下一本「%s」（第 %d/%d 本）",
-                            "auto-advancing to \"%s\" (#%d of %d)",
-                            nx.name, p.displayIndex(), p.items.size()));
-                    if (nt == null) {
-                        log(L.s("派生下一本失败 —— 计划停在这里，可手动继续",
-                                "failed to derive the next task; the plan stays here"));
-                    }
-                }
-            } else if (p.state.isTerminal()) {
-                int killed = TaskQueue.stopPlanTasks(this);
-                if (killed > 0) {
-                    log(L.f("计划结束：已作废 %d 条残留计划任务",
-                            "plan ended: %d leftover plan task(s) invalidated", killed));
-                }
-            }
         }
-        for (UiCallback cb : callbacks) cb.onTaskDone(task, null, task.state.name());
-        notifyQueue();
+        /* 推进与派生交给唯一责任方。 */
+        finishTaskEarly(task, TaskQueue.State.DONE_MISS,
+                L.s("字典不可用（按跳过处理）", "dictionary not usable (skipped)"));
     }
 
     /**

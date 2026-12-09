@@ -178,12 +178,14 @@ ext4 on f2fs 存储，单线程，`/tmp` 为同一存储。
 | 回滚锚点（后） | `anchor-1.9.86-pre-sign` → `40ca151` |
 | 工作区 | 干净（0 项改动） |
 | 版本号 | 1.9.86 / versionCode 182 |
-| 未签名 APK | `/workspace/wpaforge/build/out/wpaforge-1.9.86-unsigned.apk` |
-| APK 大小 | 1,966,507 B |
-| APK SHA-256 | `2f5538ccf9d2398a6abb0e643720d289bb799f8e08eef7d6eec9b04ae86ca66c` |
+| 已签名 APK | `/workspace/wpaforge/build/out/wpaforge-1.9.86.apk` |
+| 用户可取副本 | `/sdcard/Download/WPAForge-1.9.86.apk` |
+| APK 大小 | 1,977,865 B |
+| APK SHA-256 | `ea8c90b38bcbb6c1bb4f0ad1bc3fe1a05910300c9ea5ac4c5bc88411a0fd760e` |
 | 包名 | `io.github.wlmosv_png.wpaforge` |
 | minSdk / targetSdk | 26 / 35 |
-| 签名 | **未完成** —— keystore 密码只存在于环境变量，本地任何文件均无记录；未自行猜测或复用 debug key |
+| 签名 | **已完成**：`release.jks`，别名 `wlmosv`，证书 SHA-256 `af5524cd…25c8`（与 1.9.85 同一证书），v2 + v3 签名验证通过 |
+| 装机 | **已完成**：`pm install -r` → Success；`versionCode=182 / versionName=1.9.86`；`firstInstallTime` 仍为 2026-10-10（同签名覆盖，数据与计划保留） |
 
 ### 产物与源码一致性
 
@@ -193,7 +195,20 @@ ext4 on f2fs 存储，单线程，`/tmp` 为同一存储。
 - 确认测试类 `MultiDictReliabilityTest` **未**被编进 dex（`*Test.java` 排除规则生效）
 - `AndroidManifest.xml` 版本：`versionCode='182' versionName='1.9.86'`（aapt2 dump badging 实测）
 
-### 签名缺口说明
+### 签名与装机记录（2026-12-09 12:26）
+
+`2-build-dex.sh` 签名成功，验签结果：
+- `Signer #1 certificate DN: CN=wlmosv, OU=TGAutoSign, O=wlmosv, C=CN`
+- 证书 SHA-256：`af5524cd554ae6ede3ec2747c7bed159b09bc4f6a43244a68b4622e9463225c8`（与 1.9.85 完全一致）
+- 签名方案：v2 ✓、v3 ✓（v1 false，与 1.9.85 一致，minSdk 26 无需 v1）
+- 装机前 1.9.85 (181) → 装机后 1.9.86 (182)，`firstInstallTime` 未变 = 覆盖安装成功
+
+产物完整性：
+- `classes.dex` / `AndroidManifest.xml` / `resources.arsc` 三者均 **STORED**（不压缩）
+- 无 `res.orig` / `.bak` / `__pycache__` 残留
+- dex 中确认新符号各 1 处；`MultiDictReliabilityTest` 未编入
+
+### 签名口令来源（历史记录）
 
 `2-build-dex.sh` 要求 `WP_FORGE_KS` / `WP_FORGE_KS_PASS` / `WP_FORGE_KS_ALIAS` 三个环境变量。
 已确认：

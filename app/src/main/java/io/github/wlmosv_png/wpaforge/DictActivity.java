@@ -26,7 +26,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -1163,14 +1166,24 @@ public class DictActivity extends Activity {
     }
 
     /**
-     * 数据集中心总览（2026-12-05 阶段 D）。
+     * 数据资产中心总览（1.9.88 重设计）。
      *
-     * <p>回答六个问题：总数 / 正常 / 待审查 / 隔离 / 归档 / 最近审计。
-     * 每本可点进详情页。
+     * <h3>为什么重做</h3>
+     * 旧版用「生命周期」维度组织：启用 / 隔离 / 归档。但用户看到 16 项、11 项「启用」，
+     * 完全不知道其中 5 项是规则模板（只有 4 行配置）、1 项是模板（展开 0 条）、
+     * 1 项是派生数据（含隐私线索）、1 项是生成器产物。这些是**用途**差异，
+     * 不是状态差异 —— 用状态表达用途，用户永远看不懂。
      *
-     * <p><b>数字全部来自真实扫描</b>：不硬编码、不估算。
-     * 计数用 {@link DictStore.Entry#count()}，状态用
-     * {@link io.github.wlmosv_png.wpaforge.audit.AssetStore#effectiveMeta}。
+     * <p>新版按**普通用户能看懂的问题**组织：
+     * <pre>
+     *   ① 我能直接用的字典有几本？（固定词表 + 已配置的规则）
+     *   ② 需要先填参数才能用的？（规则模板）
+     *   ③ 需要注意的？（来源不明 / 含重复 / 含杂质）
+     *   ④ 已经不参与执行的？（你停用的 / 归档的 / 文件缺失的）
+     * </pre>
+     * 每个数字都有明确口径，且**资产数 ≠ 可用字典数**。
+     *
+     * <p>本页只读展示 + 进入详情。所有破坏性操作都在详情页里，带影响范围说明。
      */
     private void showAssetHub() {
         final java.util.List<DictStore.Entry> all = DictStore.scanBoth(this);
@@ -1180,70 +1193,108 @@ public class DictActivity extends Activity {
                                 .fileFor(getFilesDir()));
         final java.util.List<File> trashed = DictTrash.list(DictStore.defaultDir(this));
 
-        int enabled = 0, warn = 0, quarantined = 0, archived = 0;
+        /* ---- 分类计数（口径明确，互斥）---- */
+        int wordlists = 0;      // 固定词表（启用）
+        int rules = 0;          // 规则（启用且能展开）
+        int templates = 0;      // 模板（启用但展开 0 条）
+        int derived = 0;        // 派生数据
+        int generator = 0;      // 生成器产物
+        int quarantined = 0;    // 你停用的
+        int missing = 0;        // 文件缺失
+        int warn = 0;           // 启用项里 needsWarning 的
         final java.util.List<DictStore.Entry> needReview = new ArrayList<>();
         for (DictStore.Entry e : all) {
             io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
-            switch (m.lifecycle) {
-                case QUARANTINED: quarantined++; break;
-                case ARCHIVED:    archived++;    break;
-                case MISSING:     break;
-                default:          enabled++;     break;
+            if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+                quarantined++;
+                continue;
             }
-            if (m.needsWarning() && m.lifecycle
-                    == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ENABLED) {
+            if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+                missing++;
+                continue;
+            }
+            /* 启用项按**用途角色**细分 */
+            io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
+            io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                    io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                            e.name, e.isRule, c.validRecordCount > 0,
+                            e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
+            switch (role) {
+                case TEMPLATE: templates++; break;
+                case DERIVED:   derived++;   break;
+                case GENERATOR: generator++; break;
+                case RULE:      rules++;     break;
+                default:        wordlists++; break;
+            }
+            if (m.needsWarning()) {
                 warn++;
                 needReview.add(e);
             }
         }
-        archived += trashed.size();
-
-        /* 统计必须**分两个维度**展示（2026-12-05 修正）。
-         *
-         * 旧实现把「启用/隔离/归档」与「待审查」写成同级列表，用户自然相加：
-         *   13 + 8 + 1 + 4 = 26 ≠ 18
-         * 而 8 是**质量/来源**维度，与生命周期**正交**，本来就该与 13 重叠。
-         *
-         * 现在明确分两组：
-         *   ① 生命周期（互斥，合计 = 总数）
-         *   ② 其中需要留意（质量/来源，与 ① 重叠，不参与合计）
-         *
-         * 并显式写出「合计」与「其中」，让用户一眼看出哪个能加、哪个不能加。 */
+        final int enabled = wordlists + rules + templates + derived + generator;
+        final int usable = wordlists + rules + derived + generator;   // 排除模板
         final int total = all.size() + trashed.size();
+
         StringBuilder body = new StringBuilder();
-        body.append(L.s("共 " + total + " 项数据资产\n\n", total + " data assets in total\n\n"));
+        body.append(L.s("共 " + total + " 项数据（含回收站）\n\n",
+                total + " data items (trash included)\n\n"));
 
-        body.append(L.s("【生命周期】（互斥，合计 " + total + "）\n",
-                "[Lifecycle] (mutually exclusive, sums to " + total + ")\n"));
-        body.append(L.s("· 启用 " + enabled + " 项\n", "· Enabled: " + enabled + "\n"));
-        body.append(L.s("· 隔离 " + quarantined + " 项（内容与名称不符，不发布）\n",
-                "· Quarantined: " + quarantined + " (content does not match its name)\n"));
-        body.append(L.s("· 归档 " + archived + " 项（在回收站，可恢复）\n",
-                "· Archived: " + archived + " (in trash, recoverable)\n"));
-        final int lcSum = enabled + quarantined + archived;
-        body.append(L.s("  小计 " + lcSum + " / " + total
-                        + (lcSum == total ? " ✓" : "（差额 " + (total - lcSum) + "）") + "\n\n",
-                "  subtotal " + lcSum + " / " + total
-                        + (lcSum == total ? " OK" : " (gap " + (total - lcSum) + ")") + "\n\n"));
+        body.append(L.s("【能直接用的字典】", "[Directly usable dictionaries]")).append('\n');
+        body.append(L.s("· 固定词表 " + wordlists + " 本（选中就能跑）\n",
+                "· " + wordlists + " wordlists (ready to run)\n"));
+        body.append(L.s("· 区间规则 " + rules + " 本（按范围展开成字典）\n",
+                "· " + rules + " range rules (expand to a dictionary)\n"));
+        body.append(L.s("· 派生数据 " + derived + " 本（按目标生成，含你的线索）\n",
+                "· " + derived + " derived (from target, includes your hints)\n"));
+        body.append(L.s("· 生成器产物 " + generator + " 本\n",
+                "· " + generator + " generator output\n"));
+        body.append(L.s("  小计 " + usable + " 本可参与执行\n\n",
+                "  subtotal " + usable + " runnable\n\n"));
 
-        body.append(L.s("【其中需要留意】（质量/来源维度，与上面重叠，不参与合计）\n",
-                "[Worth noting] (quality/source axis; overlaps the above, not additive)\n"));
-        body.append(L.s("· 启用项里有 " + warn + " 项来源不明或含可量化杂质\n",
-                "· " + warn + " enabled item(s) have unknown source or measurable impurities\n"));
+        body.append(L.s("【需要先配置才能用的】", "[Need setup first]")).append('\n');
+        if (templates > 0) {
+            body.append(L.s("· " + templates + " 个规则模板（还没填参数，现在跑不了）\n\n",
+                    "· " + templates + " rule template(s) (no parameters yet)\n\n"));
+        } else {
+            body.append(L.s("· 无\n\n", "· none\n\n"));
+        }
+
+        body.append(L.s("【已经不参与执行的】", "[Not in execution]")).append('\n');
+        body.append(L.s("· 你停用的 " + quarantined + " 项\n",
+                "· " + quarantined + " quarantined by you\n"));
+        body.append(L.s("· 文件缺失 " + missing + " 项\n",
+                "· " + missing + " missing file\n"));
+        body.append(L.s("· 已归档（回收站）" + trashed.size() + " 项，可恢复\n\n",
+                "· " + trashed.size() + " archived in trash, recoverable\n\n"));
+
+        body.append(L.s("【需要留意的】", "[Worth checking]")).append('\n');
+        if (warn > 0) {
+            body.append(L.s("· 启用项里有 " + warn + " 项来源未确认或含重复/杂质\n",
+                    "· " + warn + " enabled item(s) have unconfirmed source or duplicates\n"));
+        } else {
+            body.append(L.s("· 无\n", "· none\n"));
+        }
+        body.append(L.s("\n资产数 ≠ 可用字典数：规则模板和已停用项都不参与执行。",
+                "\nItems ≠ runnable: templates and quarantined are excluded."));
 
         io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
-                        L.s("数据集中心", "Data asset center"), body.toString());
+                        L.s("数据资产中心", "Data asset center"), body.toString());
 
-        d.addHint(L.s("点一本查看详情", "Tap one for details"));
+        d.addHint(L.s("点一本查看详情与操作", "Tap one for details & actions"));
         for (final DictStore.Entry e : all) {
             final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
-            String badge = m.badge();
+            final io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
+            final io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                    io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                            e.name, e.isRule, c.validRecordCount > 0,
+                            e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
+            String badge = roleBadge(role, m);
             d.addItem(L.s(e.name + "   · " + badge, e.name + "   · " + badge),
                     dd -> showAssetDetail(e, store));
         }
         if (!trashed.isEmpty()) {
-            d.addHint(L.s("回收站（已归档）", "Trash (archived)"));
+            d.addHint(L.s("回收站（已归档，可恢复）", "Trash (archived, recoverable)"));
             for (final File f : trashed) {
                 final String nm = f.getName().replaceAll("\\.(txt|lst|dic)$", "");
                 d.addItem(L.s(nm + "   · 已归档 · 可恢复", nm + "   · archived · recoverable"),
@@ -1252,6 +1303,24 @@ public class DictActivity extends Activity {
         }
         d.setNegative(L.s("关闭", "Close"), null);
         d.show();
+    }
+
+    /** 首页清单行的角色徽标（普通用户语言）。 */
+    private String roleBadge(io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role,
+                             io.github.wlmosv_png.wpaforge.audit.AssetMeta m) {
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+            return L.s("已停用", "disabled");
+        }
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+            return L.s("文件缺失", "missing");
+        }
+        switch (role) {
+            case TEMPLATE:  return L.s("模板·需先配置", "template");
+            case DERIVED:   return L.s("派生数据", "derived");
+            case GENERATOR: return L.s("生成器产物", "generator");
+            case RULE:      return L.s("区间规则", "rule");
+            default:        return L.s("可执行", "runnable");
+        }
     }
 
     /** 取某本的生效元数据：持久化优先，回退到内置默认。 */
@@ -1263,98 +1332,148 @@ public class DictActivity extends Activity {
     }
 
     /**
-     * 数据集详情页（2026-12-05 阶段 D）。
+     * 某资产与其它资产的内容重复关系（1.9.88）。
      *
-     * <p>六个区块：概览 / 数据统计 / 来源与许可证 / 质量报告 / 历史记录 / 管理操作。
-     * 每个数字都标明来源，未知就说未知。
+     * <p>计算是**真实内容比对**：读全部文件、去重、求交集。
+     * 只报告「完全相同」与「高重叠」两类值得用户关心的关系；
+     * 轻微重叠（<20%）不打扰。
+     */
+    private String dupeRelationsFor(DictStore.Entry me,
+                                    io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
+        try {
+            final java.util.List<DictStore.Entry> all = DictStore.scanBoth(this);
+            java.util.List<String> names = new ArrayList<>();
+            java.util.List<String> shas = new ArrayList<>();
+            java.util.List<java.util.Set<String>> sets = new ArrayList<>();
+            for (DictStore.Entry e : all) {
+                names.add(e.name);
+                String h = io.github.wlmosv_png.wpaforge.audit.DictPlan.sha256Of(e.file);
+                shas.add(h == null ? "" : h);
+                java.util.List<String> lines = new ArrayList<>();
+                try {
+                    BufferedReader br = new BufferedReader(new InputStreamReader(
+                            new java.io.FileInputStream(e.file), java.nio.charset.StandardCharsets.UTF_8));
+                    String ln;
+                    while ((ln = br.readLine()) != null) lines.add(ln);
+                    br.close();
+                } catch (Throwable ignored) { }
+                sets.add(io.github.wlmosv_png.wpaforge.audit.AssetDupes.toSet(lines));
+            }
+            java.util.List<io.github.wlmosv_png.wpaforge.audit.AssetDupes.Pair> rels =
+                    io.github.wlmosv_png.wpaforge.audit.AssetDupes.analyze(names, shas, sets);
+            StringBuilder sb = new StringBuilder();
+            boolean found = false;
+            for (io.github.wlmosv_png.wpaforge.audit.AssetDupes.Pair p : rels) {
+                if (!p.a.equals(me.name) && !p.b.equals(me.name)) continue;
+                found = true;
+                String other = p.a.equals(me.name) ? p.b : p.a;
+                sb.append(L.s("· 与「" + other + "」：" + p.describeZh() + "\n",
+                        "· vs \"" + other + "\": " + p.describeEn() + "\n"));
+            }
+            if (!found) {
+                sb.append(L.s("· 与其它数据没有明显重复\n",
+                        "· No significant duplication with others\n"));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return L.s("· 重复关系计算失败\n", "· dup analysis failed\n");
+        }
+    }
+
+    /**
+     * 数据详情页（1.9.88 重设计）。
+     *
+     * <p>按普通用户能理解的问题组织，六个区块：
+     * 用途 / 数据 / 来源 / 质量 / 重复关系 / 操作。
+     * 技术术语（生命周期 / 质量维度 / 来源维度）只在末尾的「详细诊断」里保留。
      */
     private void showAssetDetail(final DictStore.Entry e,
                                  final io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
         final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
         final io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
         final io.github.wlmosv_png.wpaforge.audit.AssetId id = e.assetId();
+        final io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                        e.name, e.isRule, c.validRecordCount > 0,
+                        e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
 
         StringBuilder sb = new StringBuilder();
 
-        // ── 1. 概览 ──
-        sb.append(L.s("【概览】\n", "[Overview]\n"));
-        sb.append(L.s("名称: " + e.name + "\n", "Name: " + e.name + "\n"));
-        sb.append(L.s("文件: " + e.file.getName() + "\n", "File: " + e.file.getName() + "\n"));
-        sb.append(L.s("类型: " + (e.isRule ? "规则数据集" : "普通词表") + "\n",
-                "Type: " + (e.isRule ? "rule dataset" : "plain wordlist") + "\n"));
-        sb.append(L.s("生命周期: " + m.lifecycleLabel() + "\n",
-                "Lifecycle: " + m.lifecycleLabel() + "\n"));
-        sb.append(L.s("质量: " + m.qualityLabel() + "\n",
-                "Quality: " + m.qualityLabel() + "\n"));
-        sb.append(L.s("来源: " + m.provenanceLabel() + "\n",
-                "Source: " + m.provenanceLabel() + "\n"));
-        if (id != null) {
-            sb.append(L.s("资产 ID: " + id.value + "\n", "Asset ID: " + id.value + "\n"));
+        /* ── 1. 这是什么 / 能不能用 ── */
+        sb.append(L.s("【这是什么】\n", "[What is this]\n"));
+        sb.append(L.s("· " + io.github.wlmosv_png.wpaforge.audit.AssetRole.explainZh(role) + "\n",
+                "· " + io.github.wlmosv_png.wpaforge.audit.AssetRole.explainEn(role) + "\n"));
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+            sb.append(L.s("· 状态：你已停用（不参与执行）\n",
+                    "· Status: disabled by you\n"));
+        } else if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+            sb.append(L.s("· 状态：文件缺失（记录还在，文件不见了）\n",
+                    "· Status: file missing\n"));
+        } else if (io.github.wlmosv_png.wpaforge.audit.AssetRole.needsSetup(role)) {
+            sb.append(L.s("· 状态：需要先填参数才能用\n",
+                    "· Status: needs setup\n"));
+        } else {
+            sb.append(L.s("· 状态：可参与执行\n", "· Status: runnable\n"));
         }
+        sb.append(L.s("· 文件：" + e.file.getAbsolutePath() + "（" + e.sizeLabel() + "）\n",
+                "· File: " + e.file.getAbsolutePath() + " (" + e.sizeLabel() + ")\n"));
 
-        // ── 2. 数据统计（十个字段，只用该用的）──
-        sb.append("\n").append(L.s("【数据统计】\n", "[Statistics]\n"));
+        /* ── 2. 数据量 ── */
+        sb.append("\n").append(L.s("【数据量】\n", "[Data]\n"));
         sb.append(c.detail());
 
-        // ── 3. 来源与许可证 ──
-        sb.append("\n").append(L.s("【来源与许可证】\n", "[Source & license]\n"));
+        /* ── 3. 来源 ── */
+        sb.append("\n").append(L.s("【来源】\n", "[Source]\n"));
         String pnote = m.provenanceNote();
         if (pnote.isEmpty()) {
-            sb.append(L.s("来源说明: 未记录（UNKNOWN）\n", "Source note: not recorded (UNKNOWN)\n"));
+            sb.append(L.s("· 来源无法确认（不是数据无效，只是不知道从哪来的）\n",
+                    "· Source cannot be confirmed (data may still be valid)\n"));
         } else {
-            sb.append(L.s("来源说明: " + pnote + "\n", "Source note: " + pnote + "\n"));
-        }
-        /* 2026-12-05（P0 改名绕过隔离，展示侧）：名字 → 内容哈希两级 */
-        io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
-                io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
-        if (bi == null) {
-            String __h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(e.file);
-            bi = (__h == null || __h.length() != 64)
-                    ? null : io.github.wlmosv_png.wpaforge.audit.BuiltinDicts
-                            .findByContentHash(__h);
-        }
-        if (bi != null) {
-            String lic = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.licenseOf(bi.asset);
-            sb.append(L.s("许可证: " + (lic.isEmpty() ? "未声明" : lic) + "\n",
-                    "License: " + (lic.isEmpty() ? "not declared" : lic) + "\n"));
-        } else {
-            sb.append(L.s("许可证: 用户自备，未声明\n", "License: user-supplied, not declared\n"));
+            sb.append(L.s("· " + pnote + "\n", "· " + pnote + "\n"));
         }
 
-        // ── 4. 质量报告 ──
-        sb.append("\n").append(L.s("【质量报告】\n", "[Quality report]\n"));
+        /* ── 4. 质量 ── */
+        sb.append("\n").append(L.s("【质量】\n", "[Quality]\n"));
         String qnote = m.qualityNote();
         if (qnote.isEmpty()) {
-            sb.append(L.s("未审计（UNKNOWN）—— 不做任何质量判断\n",
-                    "Not audited (UNKNOWN) — no quality judgement\n"));
+            sb.append(L.s("· 未审计 —— 不做任何质量判断，不因此降低推荐度\n",
+                    "· Not audited — no judgement, no penalty\n"));
         } else {
             sb.append(qnote).append('\n');
         }
         if (c.invalidRecordCount > 0) {
-            sb.append(L.s("· 长度/字符不合规: " + c.invalidRecordCount + " 条\n",
+            sb.append(L.s("· 长度/字符不合规：" + c.invalidRecordCount + " 条\n",
                     "· Bad length/charset: " + c.invalidRecordCount + "\n"));
         }
         if (c.duplicateRecordCount > 0) {
-            sb.append(L.s("· 文件内重复: " + c.duplicateRecordCount + " 条\n",
-                    "· Duplicates: " + c.duplicateRecordCount + "\n"));
+            sb.append(L.s("· 文件内重复：" + c.duplicateRecordCount + " 条\n",
+                    "· Duplicates inside: " + c.duplicateRecordCount + "\n"));
         }
 
-        // ── 5. 历史记录 ──
-        sb.append("\n").append(L.s("【历史记录】\n", "[History]\n"));
+        /* ── 5. 重复关系（跨资产）── */
+        sb.append("\n").append(L.s("【与其它数据的关系】\n", "[Relations to others]\n"));
+        sb.append(dupeRelationsFor(e, store));
+
+        /* ── 6. 详细诊断（保留技术口径，供追溯）── */
+        sb.append("\n").append(L.s("【详细诊断】\n", "[Technical]\n"));
+        sb.append(L.s("· 生命周期: " + m.lifecycleLabel()
+                + " · 质量: " + m.qualityLabel()
+                + " · 来源: " + m.provenanceLabel() + "\n",
+                "· lifecycle: " + m.lifecycleLabel()
+                + " · quality: " + m.qualityLabel()
+                + " · provenance: " + m.provenanceLabel() + "\n"));
+        if (id != null) {
+            sb.append(L.s("· 资产 ID: " + id.value + "\n", "· asset ID: " + id.value + "\n"));
+        }
         java.util.List<io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord> migs =
                 id == null ? new ArrayList<>() : store.migrationsOf(id);
-        if (migs.isEmpty()) {
-            sb.append(L.s("暂无迁移记录\n", "No migrations recorded\n"));
-        } else {
+        if (!migs.isEmpty()) {
             java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
                     "MM-dd HH:mm", java.util.Locale.ROOT);
+            sb.append(L.s("· 变更记录:\n", "· changes:\n"));
             for (io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord r : migs) {
-                sb.append("· ").append(fmt.format(new java.util.Date(r.at)))
-                        .append(' ').append(r.result);
-                if (r.hashPreserved()) {
-                    sb.append(L.s("（哈希一致）", " (hash preserved)"));
-                }
-                sb.append('\n');
+                sb.append("    ").append(fmt.format(new java.util.Date(r.at)))
+                        .append(' ').append(r.result).append('\n');
             }
         }
 

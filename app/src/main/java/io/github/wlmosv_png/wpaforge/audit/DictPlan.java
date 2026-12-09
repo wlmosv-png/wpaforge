@@ -193,10 +193,56 @@ public final class DictPlan {
             return execOffset >= 0 ? execOffset : Math.max(0, offset);
         }
 
+        /**
+         * **单点写入**两个游标（1.9.86）。
+         *
+         * <h3>为什么必须收敛成一个入口</h3>
+         * {@link #offset} 是「已证实错误的边界」（只由 DIRECT 推进），
+         * {@link #execOffset} 是「执行到哪」。两者语义不同、正常时前者 ≤ 后者。
+         * 但旧代码在 {@code reportToPlan} 里各写各的，一旦某一轮全是 TIMEOUT，
+         * 就会写成 {@code offset=0, execOffset=44} —— 而恢复路径只读 {@code offset}
+         * （或只读 execOffset），两边各取一半，用户看到「已试 45 条」却从头跑。
+         *
+         * <p>现在规定：
+         * <ul>
+         *   <li>{@code offset} 只前进不后退（DIRECT 边界是单调的）；</li>
+         *   <li>{@code execOffset} 取「本次执行位置」与「已有执行位置」的较大值；</li>
+         *   <li>任何调用方都不许直接给这两个字段赋值，一律走这里。</li>
+         * </ul>
+         */
+        public void setCursor(int directBoundary, int executed) {
+            int b = Math.max(0, directBoundary);
+            int e = executed < 0 ? -1 : Math.max(0, executed);
+            if (b > offset) offset = b;
+            if (e >= 0 && e > execOffset) execOffset = e;
+            /* 一致性护栏：执行位置不可能小于已证实边界。
+             * 若出现这种数据（旧文件/跨版本），以较大的那个为准 ——
+             * 宁可少跑一条也不要拿着错位的游标去对候选。 */
+            if (execOffset >= 0 && execOffset < offset) execOffset = offset;
+        }
+
+        /**
+         * 反序列化后的**一致性归一**（1.9.86）。
+         *
+         * <p>旧计划文件里可能存在 {@code execOffset < offset}、或
+         * {@code execOffset > dictSize}、或 {@code offset > dictSize} 的组合。
+         * 这些都不可能由正常流程产生，说明文件被换过或写坏了 ——
+         * 保留它们会让「续跑从哪开始」变成一个不可预测的值。
+         */
+        public void normalizeCursor() {
+            if (dictSize > 0) {
+                if (offset > dictSize) offset = 0;
+                if (execOffset > dictSize) execOffset = -1;
+            }
+            if (offset < 0) offset = 0;
+            if (execOffset >= 0 && execOffset < offset) execOffset = offset;
+        }
+
         public float progress() {
             if (dictSize <= 0) return 0f;
             return Math.min(1f, (float) resumeStart() / dictSize);
         }
+
     }
 
     // ================================================================ 数据
@@ -353,6 +399,34 @@ public final class DictPlan {
     public static State recover(State onDisk) {
         if (onDisk == State.RUNNING) return State.PAUSED;
         return onDisk == null ? State.IDLE : onDisk;
+    }
+
+    /**
+     * **就地**归一（1.9.86）。与 {@link #recover(State)} 的差别：它同时修正
+     * 当前条目的 {@link Item#local}。
+     *
+     * <h3>为什么必须一起改</h3>
+     * 旧实现只把顶层 {@code state} 从 RUNNING 改成 PAUSED，
+     * {@code Item.local} 仍停在上一次写下的值。而
+     * {@code PlanRecovery.decide} 的推进判据是 <b>{@code cur.local}</b>：
+     * 上一轮若死在 {@code apply()} 之后、{@code save()} 之前，
+     * {@code local} 可能是 {@code DONE_MISS}，于是恢复时会把
+     * <b>一本根本没跑完的字典当成已完成推进</b> —— 直接漏跑一本。
+     *
+     * <p>所以归一必须成对：顶层状态与条目状态要么都是 RUNNING，要么都是 PAUSED。
+     * 只改一边就会制造「状态自相矛盾」的计划文件。
+     *
+     * @return 归一后的顶层状态（便于调用方串起来落盘）
+     */
+    public State recoverInPlace() {
+        if (state == State.RUNNING) {
+            state = State.PAUSED;
+            Item it = current();
+            if (it != null && it.local == State.RUNNING) it.local = State.PAUSED;
+        } else if (state == null) {
+            state = State.IDLE;
+        }
+        return state;
     }
 
     /**
@@ -558,7 +632,12 @@ public final class DictPlan {
                 arr.put(e);
             }
             o.put("items", arr);
-        } catch (Exception ignored) { }
+        } catch (Exception ex) {
+            /* 1.9.86：序列化出问题必须**显式标记**，由 save() 拒绝写盘。
+             * 旧代码只吞异常，于是可能写出「可解析但缺字段」的 JSON，
+             * 下次启动读回来就是一本没有 local/offset 的字典 —— 静默丢进度。 */
+            lastSerializeFailed = true;
+        }
         return o.toString();
     }
 
@@ -606,9 +685,11 @@ public final class DictPlan {
                     } catch (Exception ex) { it.local = State.IDLE; }
                     it.skipped = Math.max(0, e.optInt("skipped", 0));
                     it.skipReason = e.optString("skipReason", "");
-                    // offset 不能超过字典长度：越界说明文件被换过或写坏了，
-                    // 保守归零（重跑这本），不要留下一个越界的死状态。
-                    if (it.dictSize > 0 && it.offset > it.dictSize) it.offset = 0;
+                    /* 1.9.86：游标一致性归一收敛到 Item 自己身上。
+                     * 旧代码只处理「offset 越界」，没管 execOffset ——
+                     * 而恢复路径优先读 execOffset，于是越界的 execOffset
+                     * （文件被换过/写坏）会被当成有效起点，直接跳过整本。 */
+                    it.normalizeCursor();
                     p.items.add(it);
                 }
             }
@@ -622,32 +703,100 @@ public final class DictPlan {
     /**
      * 原子落盘：写 {@code .tmp} → {@code rename} 覆盖。
      *
-     * <p>成功时 {@link #rev} 自增。**失败不改内存里的 rev**，
-     * 这样调用方可以据此判断「盘上还是上一版」，而不是假装写成功了。
+     * <h3>1.9.86：失败必须**回滚内存**</h3>
+     * 旧实现的语义漏洞：调用方先 {@code apply(...)} 改内存，再 {@code save(...)}；
+     * 一旦 {@code save} 失败（磁盘满 / SELinux / 目录被删），代码只打一行日志，
+     * **内存仍是新状态、盘上还是旧状态**。此后：
+     * <ul>
+     *   <li>{@code planForDisplay()} 让界面显示新状态（其实没落盘）；</li>
+     *   <li>{@code planStop()} 又以这份内存为基准再写一次 —— 若第二次侥幸成功，
+     *       盘上就出现「rev 只 +1 但内容跨了两步」的跳跃。</li>
+     * </ul>
+     * 现在：成功时把落盘文本记进 {@link #lastSavedJson}；失败时用它把内存**原样恢复**，
+     * 保证「内存 == 盘上」这条不变式在任何分支都成立。
+     *
+     * <p>另外 {@link #toJsonString()} 内部吞异常会产出**可解析但缺字段**的 JSON，
+     * 旧代码把它当成功写盘。现在用 {@link #lastSerializeFailed} 标记，
+     * 序列化出问题就拒绝写盘。
      */
     public boolean save(File f) {
         if (f == null) return false;
         try {
             File dir = f.getParentFile();
             if (dir != null && !dir.exists() && !dir.mkdirs()) return false;
+            lastSerializeFailed = false;
+            /* rev 必须在**序列化之前**自增：否则写出去的文本里还是旧 rev，
+             * 而内存已经是新 rev —— 读回来「修订号 +1」这条断言立刻红，
+             * 更要紧的是「盘上 rev 只前进」这条故障注入依据被破坏。 */
             rev = rev + 1;
+            String payload = toJsonString();
+            if (lastSerializeFailed || payload == null || payload.isEmpty()) {
+                rev = rev - 1;
+                return false;      // 残缺 JSON 绝不写盘（宁可这次不保存）
+            }
             File tmp = new File(f.getAbsolutePath() + ".tmp");
             try (OutputStreamWriter w = new OutputStreamWriter(
                     new FileOutputStream(tmp), java.nio.charset.StandardCharsets.UTF_8)) {
-                w.write(toJsonString());
+                w.write(payload);
                 w.flush();
             }
             // 原子替换：**绝不先删目标**（旧写法失败即丢整个计划）。
             if (!AtomicFileOp.moveAtomic(tmp, f)) {
                 tmp.delete();
                 rev = rev - 1;          // 没写成功就不装作写成功了
+                restoreFromLastSaved(); // 内存回滚：不许内存与盘分叉
                 return false;
             }
+            lastSavedJson = payload;    // 成功才更新基准
             return true;
         } catch (Throwable t) {
+            restoreFromLastSaved();
             return false;
         }
     }
+
+    /** 最近一次**成功**落盘的文本；用于失败回滚。空串 = 还没成功过。 */
+    private String lastSavedJson = "";
+
+    /** {@link #toJsonString()} 本次是否发生过序列化异常（残缺 JSON 标记）。 */
+    private transient boolean lastSerializeFailed = false;
+
+    /**
+     * 把内存恢复成「上一次成功落盘」的样子。
+     *
+     * <p>没有基准（第一次就没写成功）时**不动内存** —— 此时内存里的东西是
+     * 唯一的一份，丢掉它比留着更糟。
+     */
+    private void restoreFromLastSaved() {
+        if (lastSavedJson == null || lastSavedJson.isEmpty()) return;
+        try {
+            DictPlan back = fromJsonString(lastSavedJson);
+            if (back.items.isEmpty() && !items.isEmpty()) return;   // 解析不出可信内容就不动
+            this.rev = back.rev;
+            this.planId = back.planId;
+            this.state = back.state;
+            this.index = back.index;
+            this.autoAdvance = back.autoAdvance;
+            this.skipPolicyId = back.skipPolicyId;
+            this.forceRerun = back.forceRerun;
+            this.targetKey = back.targetKey;
+            this.targetSsid = back.targetSsid;
+            this.targetBssid = back.targetBssid;
+            this.targetRssi = back.targetRssi;
+            this.targetFreq = back.targetFreq;
+            this.targetSec = back.targetSec;
+            this.items.clear();
+            this.items.addAll(back.items);
+        } catch (Throwable ignored) {
+            // 回滚本身失败也只能放着 —— 但绝不假装成功
+        }
+    }
+
+    /** 载入成功后把盘上文本记为回滚基准（由 {@link #load} 调用）。 */
+    private void adoptAsSaved(String raw) {
+        lastSavedJson = raw == null ? "" : raw;
+    }
+
 
     public static DictPlan load(File f) {
         if (f == null || !f.isFile() || f.length() <= 0 || f.length() > (1 << 20)) {
@@ -658,8 +807,14 @@ public final class DictPlan {
             byte[] buf = new byte[1 << 14];
             int r;
             while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
-            return fromJsonString(new String(bo.toByteArray(),
-                    java.nio.charset.StandardCharsets.UTF_8));
+            String raw = new String(bo.toByteArray(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            DictPlan p = fromJsonString(raw);
+            /* 1.9.86：载入成功即把这份文本记为回滚基准。
+             * 之后任何一次 save 失败，都能把内存恢复到「盘上真实的样子」，
+             * 而不是留着一份只在内存里存在的新状态。 */
+            if (p != null && !p.items.isEmpty()) p.adoptAsSaved(raw);
+            return p;
         } catch (Throwable t) {
             return new DictPlan();
         }
@@ -684,6 +839,14 @@ public final class DictPlan {
         state = State.IDLE;
         for (Item it : items) {
             it.offset = 0;
+            /*
+             * 1.9.86 修复（P1）：必须同时把执行游标归零。
+             *
+             * 旧实现漏了 execOffset，于是「重置进度」后 resumeStart() 仍返回
+             * 上次的执行位置（例如 44）→ 用户点了重置，计划却从第 45 条开始跑。
+             * 语义（「回到未开始」）被破坏，而且从界面上完全看不出来。
+             */
+            it.execOffset = -1;
             it.dictSize = 0;
             it.local = State.IDLE;
             it.skipped = 0;

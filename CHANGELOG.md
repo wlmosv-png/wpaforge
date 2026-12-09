@@ -1,5 +1,151 @@
 # Changelog
 
+## [1.9.86] - 2026-12-09
+
+> ### 多字典任务系统全链路可靠性整改 + 性能专项
+>
+> 本轮不是给已知 Bug 打补丁，而是把「计划 / 队列 / 执行游标 / 准入 / 持久化 / 界面」
+> 六处的一致性收敛成明确契约。**破解判定链（DIRECT / INFERRED / NONE）零改动**，
+> 不降低任何判定标准，不把 INFERRED / NONE 变成 SUCCESS。
+
+### 一、P0：计划与队列状态分叉（用户报的「说结束了还在跑」）
+
+真机日志实证：`10:25:00 计划已随停止落盘（STOPPED）` → `10:25:05 从第 12 条继续`。
+
+两个病灶同时存在：
+
+| 位置 | 旧行为 | 后果 |
+|---|---|---|
+| `CrackService.runQueue` finally | 只清 `planMode`，`plan` 字段留着 | `planForDisplay()` 永远返回上一轮的旧计划，界面永远显示「已结束 / 当前第 N 本」 |
+| `TaskQueue.stopPlanTasks` | 只把 `PENDING → STOPPED` | `PAUSED`/`RUNNING` 的计划任务留在队头，下次被当**普通任务**跑掉 |
+
+修复：finally 同时清 `plan`/`planFileKey`；`planForDisplay()` 以 `planMode` 为前提；
+`stopPlanTasks` 覆盖 `PENDING|RUNNING|PAUSED`（判据收敛到新增的 `TaskQueue.isLive`，
+`nextPending`/`hasWork` 也走同一个定义，不再有三份重复判据）。
+
+另加一道硬闸：`runQueue` 取到任务后，若 `task.fromPlan` 而当前没有 RUNNING 的计划，
+**一律作废并记日志**，绝不把它当单字典任务执行。
+
+### 二、P0：执行游标双轨分叉（「已试 45 条却从头跑」）
+
+`Item.offset`（DIRECT 边界，全 TIMEOUT 时恒 0）与 `Item.execOffset`（真实执行位置）
+被各写各的；恢复路径一半读前者、一半读后者。
+
+修复：新增 `Item.setCursor(directBoundary, executed)` 作为**唯一写入口**
+（offset 只前进不后退、execOffset 取较大值、强制 `execOffset >= offset`）；
+新增 `Item.normalizeCursor()` 在反序列化时清除越界游标；
+`reportToPlan` / `deriveForPlan` / `ensurePlanTask` / `applyPlanOverrides` 全部改用它。
+
+### 三、P0：`recover` 只改顶层状态，把没跑完的当已完成推进
+
+`DictPlan.recover` 只把 `state` 从 RUNNING 改成 PAUSED，`Item.local` 不动。
+而 `PlanRecovery.decide` 的推进判据是 `cur.local` —— 崩溃窗口里 `local` 可能是
+`DONE_MISS`，恢复时就会**把一本根本没跑完的字典当成已完成，直接漏跑一本**。
+
+修复：新增 `DictPlan.recoverInPlace()`，成对归一顶层与条目状态。
+
+### 四、P1：`resetProgress` 漏清 `execOffset`
+
+用户点「重置进度」后 `resumeStart()` 仍返回旧位置（如 44），计划从第 45 条开始跑。
+修复：显式 `execOffset = -1`。
+
+### 五、P1：第一本字典完全没有准入预检
+
+后续每一本都有预检（`reportToPlan` / `createPlanTask`），**唯独启动接管的第一本漏着**。
+于是第一本若已被隔离/停用/删除：建任务 → 置 RUNNING → 执行时被拒 → 候选为空 →
+`DONE_MISS` → 计划按 MISS 前进。用户只看到「任务闪一下就变未命中」，既不知道
+这本根本没跑，也不知道原因。
+
+修复：新增统一实现 `precheckPlanCurrent(p)`，**三处共用**（启动接管、接力前进、
+恢复补建）。不可用的本记 `skipped` + `skipReason` 并按 MISS 语义推进；
+全部不可用则计划落终态并作废残留任务。
+
+同时把 `executeTask` 的顺序改成「先过准入，再置 RUNNING」——旧顺序会在盘上留下
+「RUNNING 且 dictPath 已被清空」的坏状态。不可用时走新增的
+`skipCurrentPlanItem()`：任务记 `STOPPED` + `skipReason`（不是 `DONE_MISS`——
+那是对用户说谎），计划按 MISS 前进。
+
+### 六、P1：`onBlocked` 之后队列继续吃任务
+
+旧实现只置 `running=false` + `stopSelfSafe()`，既没有 `stopRequested=true`，
+也没把 BLOCKED 上报计划。于是环境已坏却把后面每一本都跑成 STOPPED，
+计划永远停在 RUNNING。
+
+修复：先 `reportToPlan(ft, false)` 落 BLOCKED，再 `stopRequested = true`。
+
+### 七、P1：`finishTask` 的 DONE_MISS 分支会覆盖用户刚按的「停止」
+
+旧实现只在 PAUSED 分支回读盘上状态。引擎收尾那几十~几百毫秒里用户点停止：
+`stopAll` 落 STOPPED → `finishTask` 用内存的 DONE_MISS 写回 → 停止被抹成
+「跑完了没命中」，计划还因此自动前进下一本。
+
+修复：回读提到函数最前面，四个分支共用同一份 `onDisk`；`stoppedOnDisk` 时
+一律按 STOPPED 处理。
+
+### 八、P1：`revivePlanTask` 只认 PAUSED，RUNNING 假复活
+
+`PlanRecovery.decide` 的判据是 `PAUSED || RUNNING`，但 `revivePlanTask` 只改 PAUSED。
+盘上残留 RUNNING 时：计划被落成 RUNNING → 复活函数静默什么都不做 → 那条 RUNNING
+带着旧 `execIndex` 直接被跑，「上一轮没跑完」这件事被完全掩盖。
+
+修复：两种状态都归一为 PENDING 并置 `interrupted`；改不到任务时返回 false，
+调用方把计划回落为 PAUSED 并写日志（不假装成功）。
+
+### 九、P1：`planStop` 用空键读盘，静默不落 STOPPED
+
+`planFileKey` 为空时 `fileFor(ctx, "")` 落到 `plans/unbound.plan.json`，
+读到空计划直接 return —— 真正的计划文件仍是 RUNNING，下次启动照样自动继续。
+
+修复：键为空时按「当前队列目标」推导；落盘失败显式写日志告警。
+
+### 十、P1：`DictPlan.save` 失败不回滚内存
+
+旧实现内存已改、盘上未改，之后 `planForDisplay` 显示新状态、`planStop` 又以这份
+内存再写一次。修复：成功时把落盘文本记为回滚基准，失败时用它**原样恢复内存**；
+`toJsonString()` 内部异常改为显式标记，残缺 JSON 拒绝写盘。
+
+### 十一、P2：`ensurePlanTask` 会复用用户的普通任务
+
+旧判据只有「同路径 + 活动态」，用户的普通任务会被计划当成自己的任务复用，
+并改写 `offset`/`skipPolicy`。修复：要求 `fromPlan == true` 且目标网络一致。
+
+### 十二、P2：`PlanRecovery` 关自动连跑时「点继续没反应」
+
+`ADVANCE_THEN_CREATE` 分支不检查 `s.advanced`，关自动连跑时指向同一本，
+上层 `apply(MISS)` 又落回 PAUSED，`createPlanTask` 返回 true 不启动。
+修复：不 `advanced` 时返回 `NONE`（停在原地等用户决定）。
+
+### 十三、性能专项（有实测数据）
+
+| 项 | 改动 | 实测 |
+|---|---|---|
+| 日志落盘 | 逐行 `FileWriter(append)+close` → 批量 32 行 + 复用句柄 | **22.5×**（17.1 → 0.8 µs/行，2000 行） |
+| 界面队列推送 | `notifyQueue` 每次全量读盘+解析 → `TaskQueue.loadSnapshot` 用写失效镜像 | 20 条任务省 0.59 ms/次，一次任务收尾调用十余次 |
+| 计划读盘 | `filePlan()` 每次读盘+解析 → 按 mtime+长度缓存 | 一次界面刷新从 3 次读盘降为 0~1 次（全在主线程） |
+| 线程安全 | `callbacks` 改 `CopyOnWriteArrayList`；`currentTask` 加 `volatile` | 消除 CME 导致任务卡 RUNNING 的隐患 |
+
+**重要边界**：`TaskQueue.load()` 的四态读取（COMPLETE/ABSENT/CORRUPT/IO_ERROR）
+与隔离判定**一字未动**。镜像只服务界面推送，不参与任何恢复或判定 ——
+用正确性换速度是不允许的。
+
+### 十四、界面一致性
+
+`updateConnectDict()` 的显示优先级改为：
+① 活计划（未终态）→ 计划第几本；② 无活计划但队列有 RUNNING/PAUSED 任务 →
+**显示那条任务的字典名**；③ 都没有 → 单字典。
+
+终态计划不再只是「拦住」：新增一键「重置进度并重跑」（保留成员与顺序，
+只清零 index / offset / execOffset / local / skipped，不动已试记录与账本）。
+
+### 十五、测试
+
+新增 `MultiDictReliabilityTest`（111 项）：游标单调性、作废范围穷举、
+状态归一、准入跳过语义、持久化往返、恢复决策五分支、跨字典隔离、
+连续 12 本接力、命中即停、暂停/继续/停止/阻塞、关自动连跑。
+
+门禁：**10788 通过 / 0 失败 / 281 个测试类**。
+
+
 ## [1.9.83] - 2026-12-05
 
 > ### 全系统审计整改：闸门收口补全、隔离准入修复、下载链路加固、WPS 滚动修复

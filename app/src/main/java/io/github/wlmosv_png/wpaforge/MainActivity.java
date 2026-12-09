@@ -1066,12 +1066,51 @@ public class MainActivity extends Activity {
         return filePlan();
     }
 
-    /** 盘上当前目标的计划（没选目标时是 unbound 计划）；没有则返回 null。 */
+    /**
+     * 盘上当前目标的计划（没选目标时是 unbound 计划）；没有则返回 null。
+     *
+     * <h3>1.9.86 性能专项（P1）：按「文件 mtime + 长度」缓存</h3>
+     * 旧实现每次调用都完整读一遍 plan.json 并解析 JSON —— 而
+     * {@code refreshPlanLine} / {@code updateDictStatus} / {@code updateConnectDict}
+     * 在一次界面刷新里各调一次 {@link #livePlan()}，**全在主线程**。
+     * 计划里有 64 本字典时这一次刷新就是 3 次全量读盘 + 3 次 JSON 解析，
+     * 直接表现为切页、点按钮时的卡顿。
+     *
+     * <p>缓存判据只看文件的 mtime + 长度：服务端每次落盘都是
+     * 「写 .tmp → rename」，mtime 必然变化，所以缓存**不会**读到旧内容。
+     * 判据失效（文件被删/读失败）时立刻回落真实读取，不返回假数据。
+     */
     private io.github.wlmosv_png.wpaforge.audit.DictPlan filePlan() {
+        String key = currentTargetKey();
+        java.io.File f = io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, key);
+        long mtime = f.isFile() ? f.lastModified() : -1L;
+        long len = f.isFile() ? f.length() : -1L;
+        if (planCacheValid
+                && mtime == planCacheMtime && len == planCacheLen
+                && key.equals(planCacheKey)) {
+            return planCache;
+        }
         io.github.wlmosv_png.wpaforge.audit.DictPlan p =
-                io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
-                        io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, currentTargetKey()));
-        return (p == null || p.items.isEmpty()) ? null : p;
+                io.github.wlmosv_png.wpaforge.audit.DictPlan.load(f);
+        planCache = (p == null || p.items.isEmpty()) ? null : p;
+        planCacheMtime = mtime;
+        planCacheLen = len;
+        planCacheKey = key;
+        planCacheValid = true;
+        return planCache;
+    }
+
+    /** {@link #filePlan()} 的缓存（按 mtime + 长度 + 目标键校验）。 */
+    private io.github.wlmosv_png.wpaforge.audit.DictPlan planCache = null;
+    private long planCacheMtime = -1L;
+    private long planCacheLen = -1L;
+    private String planCacheKey = "";
+    private boolean planCacheValid = false;
+
+    /** 主动让计划缓存失效（刚写完计划、或用户切目标时调用）。 */
+    private void invalidatePlanCache() {
+        planCacheValid = false;
+        planCache = null;
     }
 
     /**
@@ -12951,23 +12990,50 @@ public class MainActivity extends Activity {
     /** 破解页显示当前选中的字典 */
     private void updateConnectDict() {
         if (connectDictView == null) return;
+        /*
+         * 1.9.86 修复（P0）：显示优先级必须与「实际在跑的东西」对齐。
+         *
+         * 旧实现：只要 usePlanMode 为真、且盘上有个非空计划，就无条件显示计划。
+         * 于是计划已经 STOPPED/DONE_HIT、队列里却在跑一条普通任务时，
+         * 界面写着「多字典计划 · 已结束」，用户完全不知道当前跑的是哪一本 ——
+         * 这正是用户报的「实际在跑，但我也不知道跑的是哪一本」。
+         *
+         * 现在的判据顺序：
+         *   ① 有**活着的**计划（未终态且服务端正在用）→ 显示计划第几本；
+         *   ② 没有活计划，但队列里有正在跑/暂停的任务 → 显示**那条任务**的字典；
+         *   ③ 都没有 → 回到单字典显示。
+         */
         if (usePlanMode) {
             io.github.wlmosv_png.wpaforge.audit.DictPlan lp = livePlan();
-            if (lp != null && !lp.items.isEmpty()) {
-                if (lp.state.isTerminal()) {
-                    connectDictView.setText(L.s("多字典计划 · 已结束（点此清理或重选）",
-                            "Plan · finished (tap to clear or re-pick)"));
-                    connectDictView.setTextColor(AmberTheme.WARN);
-                } else {
-                    io.github.wlmosv_png.wpaforge.audit.DictPlan.Item cur = lp.current();
-                    connectDictView.setText(L.f("多字典计划 · %d 本 · 当前「%s」",
-                            "Plan · %d dictionaries · now \"%s\"",
-                            lp.items.size(), cur == null ? "-" : cur.name));
-                    connectDictView.setTextColor(ACCENT);
-                }
+            if (lp != null && !lp.items.isEmpty() && !lp.state.isTerminal()) {
+                io.github.wlmosv_png.wpaforge.audit.DictPlan.Item cur = lp.current();
+                connectDictView.setText(L.f("多字典计划 · %d 本 · 当前「%s」",
+                        "Plan · %d dictionaries · now \"%s\"",
+                        lp.items.size(), cur == null ? "-" : cur.name));
+                connectDictView.setTextColor(ACCENT);
                 updateEmptyHint();
                 return;
             }
+        }
+        /* ② 队列里真正在跑/暂停的那条任务 —— 计划已结束时它是唯一可信来源。 */
+        TaskQueue.Task live = liveQueueTask();
+        if (live != null) {
+            String nm = live.dictName == null || live.dictName.isEmpty()
+                    ? L.s("字典", "Dictionary") : live.dictName;
+            String tag = live.fromPlan
+                    ? L.s("计划任务 · 正在执行", "plan task · running")
+                    : L.s("单字典 · 正在执行", "single · running");
+            if (live.state == TaskQueue.State.PAUSED) {
+                tag = L.s("已暂停", "paused");
+            }
+            int total = live.dictSize > 0 ? live.dictSize : live.completedCount();
+            String prog = total > 0 ? (live.completedCount() + "/" + total) : "";
+            connectDictView.setText(L.f("%s · %s%s",
+                    "%s · %s%s", tag, nm, prog.isEmpty() ? "" : ("  " + prog)));
+            connectDictView.setTextColor(live.state == TaskQueue.State.PAUSED
+                    ? AmberTheme.WARN : ACCENT);
+            updateEmptyHint();
+            return;
         }
         int n = dictCount();
         if (n <= 0) {
@@ -12989,6 +13055,24 @@ public class MainActivity extends Activity {
             connectDictView.setTextColor(OK_GREEN);
         }
         updateEmptyHint();
+    }
+
+    /**
+     * 队列里**真正在跑或暂停**的那条任务（1.9.86）。
+     *
+     * <p>用它回答「现在到底跑的是哪一本」—— 计划对象在计划结束/未接管时
+     * 完全不可信（可能为空、可能是上一轮的残留），队列才是执行的真相。
+     *
+     * @return 正在 RUNNING 的任务；没有则返回第一条 PAUSED；都没有返回 null
+     */
+    private TaskQueue.Task liveQueueTask() {
+        TaskQueue.Task paused = null;
+        for (TaskQueue.Task t : queueCache) {
+            if (t == null) continue;
+            if (t.state == TaskQueue.State.RUNNING) return t;
+            if (t.state == TaskQueue.State.PAUSED && paused == null) paused = t;
+        }
+        return paused;
     }
 
     /**
@@ -14245,9 +14329,12 @@ public class MainActivity extends Activity {
                 return;
             }
             if (p.state.isTerminal()) {
-                Toast.makeText(this, L.s("该目标的计划已结束，请先清理或重选执行方式",
-                        "This target's plan already finished — clear it or pick another mode"),
-                        Toast.LENGTH_LONG).show();
+                /* 1.9.86：终态计划不再只是"拦住"。
+                 *
+                 * 旧实现只弹一句「计划已结束，请先清理或重选」，用户唯一出路是
+                 * 去字典管理页重建计划 —— 而重建会把前面几本的进度全部丢掉。
+                 * 现在给一个**保留成员与顺序、只清零进度**的一键入口。 */
+                offerRestartTerminalPlan(p);
                 return;
             }
         }
@@ -14261,6 +14348,58 @@ public class MainActivity extends Activity {
             // 字典续命：先按内容 SHA 找历史进度（异步算 SHA，避免大字典卡主线程）。
             maybeOfferResumeThenStart();
         }
+    }
+
+    /**
+     * 终态计划的**一键重新开始**（1.9.86）。
+     *
+     * <h3>为什么需要它</h3>
+     * 计划进入终态（命中 / 全部跑完 / 用户停止）后，{@code startConnect} 会拒绝启动。
+     * 旧实现的提示是「请先清理或重选执行方式」，而唯一的清理路径在字典管理页 ——
+     * 那条路径会**重建计划**，把成员顺序与已完成进度一起丢掉。
+     * 用户明明只想"再跑一遍"，却被迫从头排一次字典。
+     *
+     * <p>这里给的是 {@code resetProgress()}：成员、顺序、目标快照全部保留，
+     * 只把 index / 每本 offset / execOffset / local / skipped 清零，
+     * 并作废该计划的残留任务。用户点一下就能重跑，进度语义与「新建」一致。
+     */
+    private void offerRestartTerminalPlan(
+            final io.github.wlmosv_png.wpaforge.audit.DictPlan p) {
+        String st = io.github.wlmosv_png.wpaforge.audit.DictPlan.stateLabel(p.state);
+        io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("计划已结束", "Plan finished"),
+                        L.f("这个计划已经结束（%s）。\n\n"
+                                        + "「重置进度并重跑」会保留 %d 本字典与它们的顺序，"
+                                        + "只把每本跑到哪、什么结论清零 —— "
+                                        + "已试记录与账本不动（已证实错误的仍会被跳过）。",
+                                "This plan already finished (%s).\n\n"
+                                        + "\"Reset progress and run again\" keeps the %d dictionaries "
+                                        + "and their order, and only clears per-dictionary progress. "
+                                        + "Tried records and the ledger are untouched.",
+                                st, p.items.size()));
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.setPositive(L.s("重置进度并重跑", "Reset and run again"), dd -> {
+            p.resetProgress();
+            if (!p.save(io.github.wlmosv_png.wpaforge.audit.DictPlan
+                    .fileFor(this, currentTargetKey()))) {
+                Toast.makeText(this, L.s("重置落盘失败，请重试",
+                        "Failed to persist the reset; please retry"), Toast.LENGTH_LONG).show();
+                return;
+            }
+            invalidatePlanCache();
+            TaskQueue.stopPlanTasks(this);
+            TaskQueue.resetMirror();
+            usePlanMode = true;
+            selectedPlan = p;
+            refreshQueue();
+            updateDictStatus();
+            updateConnectDict();
+            refreshPlanLine();
+            Toast.makeText(this, L.s("已重置进度，可重新开始",
+                    "Progress reset; ready to start"), Toast.LENGTH_SHORT).show();
+        });
+        d.show();
     }
 
     /**

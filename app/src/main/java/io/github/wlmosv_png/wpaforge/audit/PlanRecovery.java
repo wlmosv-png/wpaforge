@@ -111,10 +111,29 @@ public final class PlanRecovery {
 
         // ③ 本本已经完成、但计划没跟上（崩溃窗口：plan.save 与 apply 之间被打断）
         if (cur.local == DictPlan.State.DONE_MISS) {
+            /*
+             * 1.9.86 修复（P2）：**必须先确认"真的能前进"**。
+             *
+             * 旧实现在这里直接返回 ADVANCE_THEN_CREATE，用 DictPlan.next(...)
+             * 算出的 path/name/offset —— 但没检查 s.advanced。
+             * 于是「关掉自动连跑 + 当前本已完成」时：
+             *   next() 返回 PAUSED 且 index 不变（advanced=false），
+             *   decide 却仍给出**同一本**的 path/offset，
+             *   上层 p.apply(MISS) 又落回 PAUSED、sp.advanced=false，
+             *   createPlanTask 拿这份数据建任务 → 返回 true（不启动）。
+             * 用户看到的就是「点了继续没反应」。
+             */
+            DictPlan.Step s = DictPlan.next(plan.state, DictPlan.Outcome.MISS,
+                    plan.index, plan.items.size(), plan.autoAdvance);
+            if (!s.advanced) {
+                return Decision.none("当前字典已完成，但自动连跑关闭：停在原地等用户决定");
+            }
+            int ni = Math.min(Math.max(0, s.index), plan.items.size() - 1);
+            DictPlan.Item nx = plan.items.get(ni);
             return new Decision(Action.ADVANCE_THEN_CREATE,
                     "计划当前字典已完成但计划未推进：先推进再补建",
                     null, false,
-                    nextPath(plan), nextName(plan), nextOffset(plan),
+                    nx.path, nx.name, Math.max(0, nx.resumeStart()),
                     DictPlan.State.RUNNING, DictPlan.Outcome.MISS);
         }
         if (cur.local == DictPlan.State.DONE_HIT) {
@@ -204,28 +223,6 @@ public final class PlanRecovery {
         String tn = t.dictName == null ? "" : t.dictName;
         String in = it.name == null ? "" : it.name;
         return !in.isEmpty() && in.equals(tn);
-    }
-
-    /** 计划推进之后的下一本路径（{@link #decide} 里 ADvANCE 用）。 */
-    private static String nextPath(DictPlan plan) {
-        DictPlan.Step s = DictPlan.next(plan.state, DictPlan.Outcome.MISS,
-                plan.index, plan.items.size(), plan.autoAdvance);
-        int i = Math.min(s.index, plan.items.size() - 1);
-        return plan.items.get(Math.max(0, i)).path;
-    }
-
-    private static String nextName(DictPlan plan) {
-        DictPlan.Step s = DictPlan.next(plan.state, DictPlan.Outcome.MISS,
-                plan.index, plan.items.size(), plan.autoAdvance);
-        int i = Math.min(s.index, plan.items.size() - 1);
-        return plan.items.get(Math.max(0, i)).name;
-    }
-
-    private static int nextOffset(DictPlan plan) {
-        DictPlan.Step s = DictPlan.next(plan.state, DictPlan.Outcome.MISS,
-                plan.index, plan.items.size(), plan.autoAdvance);
-        int i = Math.min(s.index, plan.items.size() - 1);
-        return Math.max(0, plan.items.get(Math.max(0, i)).offset);
     }
 
     private static List<TaskQueue.Task> asList(List<TaskQueue.Task> q) {

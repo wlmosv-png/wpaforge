@@ -100,10 +100,26 @@ public final class PlanResidueTest {
         ok("④ 结构化计划段以 usePlanMode 为前提",
                 planLine.contains("if (usePlanMode && livePlan() != null) {"), "条件不足");
 
-        // ---- ⑤ TaskQueue.stopPlanTasks 只动计划派生的 PENDING ----
+        /* ---- ⑤ TaskQueue.stopPlanTasks 的范围 ----
+         *
+         * 1.9.86：判据从「只 PENDING」扩到**三个活动态**（PENDING/RUNNING/PAUSED）。
+         * 旧实现只作废 PENDING，而 nextPending 把 PAUSED/RUNNING 也算待办 ——
+         * 于是计划 STOPPED 之后那条 PAUSED 计划任务留在队头，
+         * 下次 startQueue 被当**普通任务**跑掉（用户报的
+         * 「计划说结束了，实际还在跑，不知道跑的是哪一本」）。
+         *
+         * 断言随之改成检查新契约：仍然只动 fromPlan 任务，但覆盖三个活动态。 */
         String stop = slice(tq, "public static int stopPlanTasks(Context ctx) {", "return n;");
         ok("⑤ stopPlanTasks 只作废 fromPlan 任务", stop.contains("t.fromPlan"), "范围过宽");
-        ok("⑤ stopPlanTasks 只作废 PENDING", stop.contains("State.PENDING"), "误伤其它状态");
+        ok("⑤ stopPlanTasks 覆盖全部活动态（走 isLive）",
+                stop.contains("isLive(t.state)"), "仍漏 PAUSED/RUNNING");
+        ok("⑤ isLive 恰好包含三个活动态", tq.contains(
+                        "return s == State.PENDING || s == State.RUNNING || s == State.PAUSED;"),
+                "判据被改坏");
+        ok("⑤ nextPending 与 hasWork 也走同一个 isLive（判据不许有第二份）",
+                tq.contains("if (t != null && isLive(t.state)) return t;")
+                        && tq.contains("if (t != null && isLive(t.state)) return true;"),
+                "判据仍有重复实现");
 
         // ---- ⑥ 行为验证：终态计划不再被接管（纯逻辑） ----
         try {

@@ -215,12 +215,31 @@ public class CrackService extends Service {
         default void onRestoreDone(String summary) { }
     }
 
-    private final List<UiCallback> callbacks = new ArrayList<>();
+    /**
+     * UI 回调列表。
+     *
+     * <p><b>1.9.86：改为 CopyOnWriteArrayList。</b>旧实现是普通
+     * {@code ArrayList}，而 {@code addCallback/removeCallback} 跑在 UI 线程、
+     * {@code for (UiCallback cb : callbacks)} 跑在 worker/引擎线程 ——
+     * Activity 重建时两边并发会抛 {@code ConcurrentModificationException}，
+     * 该异常被 {@code runQueue} 的 {@code catch (Exception)} 吞成一行
+     * 「队列执行异常」，任务就永久停在 RUNNING、计划收不到结论。
+     * 写少读多，CopyOnWrite 是最省心的正确解。
+     */
+    private final List<UiCallback> callbacks = new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile boolean running = false;
     private Thread worker;
     /** 统一引擎实例（取消/暂停走它） */
     private volatile CrackEngine engineRef;
-    private TaskQueue.Task currentTask;
+    /**
+     * 当前正在执行的任务。
+     *
+     * <p>1.9.86：加 {@code volatile}。它由 worker 线程写、由 UI 线程的
+     * {@code pause()/stopAll()/current()} 读 —— 没有 volatile 时 UI 可能
+     * 读到 null 或旧引用，表现就是「点暂停/停止没反应，只打了个日志」。
+     */
+    private volatile TaskQueue.Task currentTask;
+
     /** 连续 exec 超时计数（通道熔断用） */
     private int execTimeouts = 0;
     private static final int EXEC_TIMEOUT_LIMIT = 5;
@@ -1035,6 +1054,30 @@ public class CrackService extends Service {
                 }
                 TaskQueue.Task task = TaskQueue.nextPending(this);
                 if (task == null) break;
+                /*
+                 * 1.9.86 修复（P0）：**计划派生的任务绝不允许当普通任务跑掉**。
+                 *
+                 * 旧实现只看 task.state，不看 task.fromPlan。于是「计划已经终态
+                 * （停止/命中/全部跑完）、但队列里还躺着一条 fromPlan 的 PAUSED」
+                 * 时，loadPlanForRun 因终态返回 false → planMode=false →
+                 * 这条计划任务被当成用户单字典任务执行：
+                 *   · 界面显示「单字典 · 待执行 N」，用户不知道跑的是计划里的哪一本；
+                 *   · 跑完 reportToPlan 因 planMode=false 直接返回，计划永远不推进；
+                 *   · 正是用户报的「实际在跑，但我也不知道跑的是哪一本」。
+                 *
+                 * 现在：没有活着的计划（未接管/已终态/已清空）时，计划任务一律作废。
+                 * 这不是"丢任务"—— 计划本身已经是终态或不可接管，它的任务本来就不该跑。
+                 */
+                if (task.fromPlan && (!planMode || plan == null
+                        || plan.state != DictPlan.State.RUNNING)) {
+                    task.state = TaskQueue.State.STOPPED;
+                    TaskQueue.update(this, task);
+                    log(L.f("作废残留的计划任务「%s」：计划当前不处于运行态",
+                            "voided leftover plan task \\\"%s\\\": plan is not running",
+                            task.dictName));
+                    notifyQueue();
+                    continue;
+                }
                 if (task.state == TaskQueue.State.PAUSED) {
                     /* 计划模式下，计划已经明确指向这一本 —— 那条 PAUSED 就是
                      * 「计划要跑的那一本」，应当恢复执行而不是中断整条队列。
@@ -1079,7 +1122,23 @@ public class CrackService extends Service {
             releaseLocks();
             currentTask = null;
             planMode = false;          // 每次运行重新评估，不把上一轮的结论带进来
+            /*
+             * 1.9.86 修复（P0）：**必须同时清掉计划对象本身**。
+             *
+             * 旧实现只清 planMode，`plan` 字段留着上一轮那个 DictPlan。
+             * 而 planForDisplay() 无条件返回它 —— 于是计划已经 STOPPED / DONE_HIT
+             * 之后，界面仍然读到"计划还在"，显示成
+             * 「多字典计划 · 已结束（点此清理或重选）」甚至「当前第 N 本」，
+             * 而队列里其实已经在跑普通任务。用户看到的就是
+             * 「说结束了还在跑，而且不知道跑的是哪一本」。
+             *
+             * 清空之后，planForDisplay() 返回 null，界面只能如实显示
+             * 队列里真实在跑的那条任务。
+             */
+            plan = null;
+            planFileKey = "";
             notifyQueue();
+
             // 收尾前补一次：用户在 worker 还活着时点过「继续」，
             // 那一次 startQueue 被上面的分支挡下了。不补这一下，
             // 任务会永远停在 PENDING（用户看到「点了继续没反应」）。
@@ -1114,6 +1173,34 @@ public class CrackService extends Service {
         currentTask = task;
         // 计划模式下先按计划校正档位 / 强制重跑 / 续跑位置 —— 队列是派生物。
         applyPlanOverrides(task);
+        /*
+         * 1.9.86 修复（P1）：**先过准入，再置 RUNNING**。
+         *
+         * 旧顺序是「置 RUNNING → 落盘 → 后面第四道防线才发现字典不可用」。
+         * 于是盘上出现一条 RUNNING 且 dictPath 已被清空的任务；
+         * 若进程恰好在这中间被杀，下次启动就带着这条坏任务恢复 ——
+         * 既没有候选可跑，也没人知道它为什么空。
+         *
+         * 现在把准入提到最前面：不可用就**不进入 RUNNING**，
+         * 直接按"这本没跑"的语义收尾（STOPPED + 原因），计划按 MISS 前进。
+         */
+        if (task.dictPath != null && !task.dictPath.isEmpty()) {
+            java.io.File df = new java.io.File(task.dictPath);
+            io.github.wlmosv_png.wpaforge.audit.AssetStore st =
+                    io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                            io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision ad =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                            task.dictName, df, st);
+            if (!ad.allowed) {
+                log(L.f("拒绝执行：字典「%s」不可用 —— %s",
+                        "Refusing to run: dictionary \"%s\" is not usable - %s",
+                        task.dictName, ad.reason));
+                /* 不动 dictPath（旧实现清空它，导致"这本是什么"永久丢失）。 */
+                skipCurrentPlanItem(task, ad.reason);
+                return;
+            }
+        }
         task.state = TaskQueue.State.RUNNING;
         TaskQueue.update(this, task);
         notifyQueue();
@@ -1865,17 +1952,32 @@ public class CrackService extends Service {
                 log(L.f("无法开始: %s", "Cannot start: %s", title));
                 for (UiCallback cb : callbacks) cb.onLog(title + "\n" + detail);
                 engineRef = null;
-                // 通道/环境阻塞与「用户主动停止」是两回事：
-                // 前者是环境不行（计划要标 BLOCKED），后者是用户不想跑了（STOPPED）。
-                // 混在一起会让计划把「跑不动」显示成「未命中」—— 那是在说谎。
+                /* 通道/环境阻塞与「用户主动停止」是两回事：
+                 * 前者是环境不行（计划要标 BLOCKED），后者是用户不想跑了（STOPPED）。
+                 * 混在一起会让计划把「跑不动」显示成「未命中」—— 那是在说谎。 */
                 planBlockedThisRun = true;
                 ft.state = TaskQueue.State.STOPPED;
                 TaskQueue.update(CrackService.this, ft);
                 restoreAfterRun(ft.id, "BLOCKED", false);
+                /*
+                 * 1.9.86 修复（P0）：**必须让本轮真正收工**。
+                 *
+                 * 旧实现只置 running=false + stopSelfSafe()，既没有 stopRequested=true，
+                 * 也没有把结论上报计划。后果是：
+                 *   ① runQueue 的 while (!stopRequested) 不退出，继续取下一本 fromPlan
+                 *      任务接着跑 —— 环境已经坏了，却把后面每一本都跑成 STOPPED；
+                 *   ② 计划收不到 BLOCKED，永远停在 RUNNING，与队列彻底分叉；
+                 *   ③ 后面每本的 onBlocked 都重复一遍上面的破坏。
+                 *
+                 * 现在：先上报 BLOCKED（让计划落盘成可续的阻塞态），再置停止意图。
+                 */
+                reportToPlan(ft, false);
+                stopRequested = true;
                 running = false;
                 notifyQueue();
                 stopSelfSafe();
             }
+
         }, recheckSeedK, resumePhase);
     }
 
@@ -2033,9 +2135,29 @@ public class CrackService extends Service {
                 return false;
             }
             planFileKey = key;
+            /* 1.9.86：进入接管之前先对**当前这一本**做准入预检。
+             *
+             * 旧实现完全不查：第一本若已被隔离/停用/删除，任务照样被建起来、
+             * 被置 RUNNING、再在 executeTask 第四道防线被拒 → 计一次 MISS 推进。
+             * 用户只看到「任务闪一下就变未命中」，既不知道这本根本没跑，
+             * 也看不出是被准入拒了。而后续每一本的预检早就做了（reportToPlan /
+             * createPlanTask），唯独第一本漏着 —— 这是最容易被撞到的一本。
+             *
+             * 现在：先按同一判据推进到第一本可用的；全部不可用则计划落终态。
+             */
             if (p.state.isResumable()) {
                 p.state = DictPlan.State.RUNNING;
-                p.save(DictPlan.fileFor(this, planFileKey));
+            }
+            p.recoverInPlace();
+            if (!precheckPlanCurrent(p)) {
+                /* 全部不可用：计划已落终态，本次不接管（残留任务已作废）。 */
+                plan = null;
+                planFileKey = "";
+                LAST_PLAN_SUMMARY = p.summary();
+                return false;
+            }
+            p.save(DictPlan.fileFor(this, planFileKey));
+            if (p.state == DictPlan.State.RUNNING) {
                 log(L.f("多字典计划继续运行（%s）", "resuming multi-dictionary plan (%s)",
                         p.state.name()));
             }
@@ -2059,6 +2181,72 @@ public class CrackService extends Service {
     }
 
     /**
+     * 计划当前这一本的**准入预检**（1.9.86 统一入口）。
+     *
+     * <h3>为什么必须收敛成一个函数</h3>
+     * 准入判据原本散在三处、且**漏了最重要的一处**：
+     * <ul>
+     *   <li>{@code reportToPlan} 的接力预检 —— 只覆盖「跑完一本自动前进」；</li>
+     *   <li>{@code createPlanTask} 的恢复预检 —— 只覆盖「进程被杀后补建」；</li>
+     *   <li><b>启动时接管第一本 —— 完全没有预检</b>。</li>
+     * </ul>
+     * 于是第一本若已被隔离/停用/删除，流程是：
+     * 建任务 → 置 RUNNING → executeTask 第四道防线拒绝 → 候选为空 → DONE_MISS
+     * → 计划按 MISS 前进。用户看到的是「任务闪一下就变未命中」，
+     * 完全不知道这本根本没跑，也不知道原因；而进程若在中间被杀，
+     * 盘上就留下「RUNNING 且 dictPath 已空」的坏状态。
+     *
+     * <p>现在三处共用这一个实现：**当前本不可用就按 MISS 语义推进**，
+     * 并把拒绝原因写进 {@code skipReason} 供界面显示；推进到终态则返回 false。
+     *
+     * @return true = 当前本可用（可以建任务/执行）；false = 计划已推进到终态
+     */
+    private boolean precheckPlanCurrent(DictPlan p) {
+        if (p == null || p.items.isEmpty()) return false;
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore st =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
+        int guard = 0;
+        while (guard++ <= p.items.size()) {
+            DictPlan.Item cur = p.current();
+            if (cur == null) return false;
+            java.io.File f = (cur.path == null || cur.path.isEmpty())
+                    ? null : new java.io.File(cur.path);
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
+                            cur.name, f, st);
+            if (d.allowed) return true;
+
+            cur.skipped++;
+            cur.skipReason = d.reason == null ? "" : d.reason;
+            log(L.f("跳过「%s」（第 %d/%d 本）：%s",
+                    "skipping \"%s\" (#%d of %d): %s",
+                    cur.name, p.displayIndex(), p.items.size(), d.reason));
+            DictPlan.Step sp = p.apply(DictPlan.Outcome.MISS);
+            if (p.state.isTerminal()) {
+                /* 全部不可用 → 计划终结。残留计划任务一并作废，
+                 * 否则它们会在下次「开始」被当普通任务跑掉。 */
+                p.save(DictPlan.fileFor(this, planFileKey));
+                int killed = TaskQueue.stopPlanTasks(this);
+                if (killed > 0) {
+                    log(L.f("计划结束：已作废 %d 条残留计划任务",
+                            "plan ended: %d leftover plan task(s) invalidated", killed));
+                    notifyQueue();
+                }
+                return false;
+            }
+            if (!sp.advanced) {
+                /* 关掉自动连跑时 apply(MISS) 会停在 PAUSED 且不前进 ——
+                 * 这时当前本仍然不可用，继续循环只会原地打转。
+                 * 明确返回 false，让用户看到「这本不可用，需处理」。 */
+                p.save(DictPlan.fileFor(this, planFileKey));
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 计划模式下用计划校正任务字段：**计划是唯一真相源**。
      *
      * <p>要校正三样：续跑位置、去重档位、强制重跑。不校正它们，就会出现
@@ -2071,20 +2259,53 @@ public class CrackService extends Service {
         task.forceRerun = p.forceRerun;
         DictPlan.Item cur = p.current();
         if (cur == null) return;
-        if (cur.path != null && !cur.path.isEmpty() && !cur.path.equals(task.dictPath)) {
+        /*
+         * 1.9.86 修复（P1）：换字典的判据从「路径不同」改成「**内容身份不同**」。
+         *
+         * 旧实现只在 path 变化时作废 execIndex / recheckCsv / phase / resumeSig。
+         * 于是同一路径被换成另一份内容时（用户直接改文件、或同名覆盖），
+         * 旧的复验队列与执行游标全都沿用 —— 而它们指向的是**旧候选列表的下标**，
+         * 换算到新列表就是「复验指向别的候选」，比从头跑更危险（原注释自己写了这点）。
+         *
+         * 现在：路径变了 **或** 内容 SHA 变了，一律作废并重新开始这一本。
+         * 同时把 dictSha 校正为计划里的身份，让后续去重/续命口径一致。
+         */
+        boolean pathChanged = cur.path != null && !cur.path.isEmpty()
+                && !cur.path.equals(task.dictPath);
+        boolean contentChanged = cur.sha256 != null && !cur.sha256.isEmpty()
+                && task.dictSha != null && !task.dictSha.isEmpty()
+                && !cur.sha256.equals(task.dictSha);
+        if (pathChanged || contentChanged) {
             task.dictPath = cur.path;
             task.dictName = cur.name;
             task.dictSize = 0;
-            // 换字典 → 旧 P 下标/复验队列/签名全部作废（offset 由计划 cur.offset 决定）
+            // 换字典/换内容 → 旧 P 下标/复验队列/签名全部作废
             task.execIndex = -1;
             task.recheckCsv = "";
             task.phase = 1;
             task.resumeSig = "";
-            log(L.f("按计划换用字典「%s」（第 %d/%d 本）",
-                    "switching to plan dictionary \"%s\" (#%d of %d)",
-                    cur.name, p.displayIndex(), p.items.size()));
+            log(L.f("按计划换用字典「%s」（第 %d/%d 本）%s",
+                    "switching to plan dictionary \"%s\" (#%d of %d)%s",
+                    cur.name, p.displayIndex(), p.items.size(),
+                    contentChanged ? L.s("（内容已变化，进度重新开始）",
+                            " (content changed, progress restarted)") : ""));
         }
+        if (cur.sha256 != null && !cur.sha256.isEmpty()) task.dictSha = cur.sha256;
+        /*
+         * 1.9.86 修复（P0）：**执行游标也要按计划校正**。
+         *
+         * 旧实现只写 task.offset（DIRECT 边界，全 TIMEOUT 时恒 0），从不写 execIndex。
+         * 而计划里明明存着 execOffset=44 —— 计划说"从第 45 条继续"，
+         * 任务却从第 1 条开始跑。真机现象：界面写「已试 45 条」，实际重头跑。
+         *
+         * 现在：起点一律用 Item.resumeStart()（优先 execOffset），
+         * 并且当计划游标比任务游标更靠后时，以计划为准 —— 计划是唯一真相源。
+         */
+        int planStart = Math.max(0, cur.resumeStart());
         task.offset = Math.max(0, cur.offset);
+        if (planStart > 0 && planStart > task.resumeFrom()) {
+            task.execIndex = planStart;
+        }
         planBlockedThisRun = false;
     }
 
@@ -2117,10 +2338,19 @@ public class CrackService extends Service {
 
         DictPlan.Item cur = p.current();
         if (cur != null) {
-            cur.offset = Math.max(0, ft.offset);
-            // 1.9.69：同时记**执行游标**。只记 offset（DIRECT 边界）会让
-            // 「全无结论」的计划崩溃后重建任务时从第 1 条重来（续跑倒退）。
-            cur.execOffset = ft.resumeFrom();
+            /*
+             * 1.9.86 修复（P0）：两个游标必须**一起、单调地**写。
+             *
+             * 旧实现各写各的：
+             *   cur.offset     = ft.offset      （DIRECT 边界，全 TIMEOUT 时恒 0）
+             *   cur.execOffset = ft.resumeFrom()（真实执行位置，可能 44）
+             * 于是计划文件里出现 offset=0 / execOffset=44 的分裂状态；
+             * 而恢复路径一半读 offset、一半读 execOffset，最终「已试 45 条却从头跑」。
+             *
+             * 现在统一走 Item.setCursor：offset 只前进不后退，execOffset 取较大值，
+             * 并强制 execOffset >= offset（执行位置不可能早于已证实边界）。
+             */
+            cur.setCursor(ft.offset, ft.resumeFrom());
             if (ft.dictSize > 0) cur.dictSize = ft.dictSize;
         }
         // 目标快照：崩溃后队列可能被清空，计划要能**独立**重建任务
@@ -2149,71 +2379,43 @@ public class CrackService extends Service {
                 o.name(), p.state.name(), p.displayIndex(), p.items.size()));
 
         if (st.advanced) {
-            /* 接力前预检（2026-12-05，M-01）。
+            /*
+             * 1.9.86：接力预检改为调用**统一实现** precheckPlanCurrent。
              *
-             * 旧实现直接 deriveForPlan 建下一本任务，不查准入 —— 那本若已被
-             * 停用/隔离/归档/删除，任务会先建起来、再在 executeTask 的第四道
-             * 防线被拒，用户看到「任务闪一下就变 DONE_MISS」，既没说明原因，
-             * 也让计划多走了一格。
+             * 旧代码在这里内联了一份 while 循环，与 createPlanTask 里那份、
+             * 以及「启动接管第一本」那条完全缺失的路径各写一套 ——
+             * 三份判据只要有一处漏写，就会出现「某条路径上的不可用字典
+             * 被当成未命中、悄悄消耗一格」。
              *
-             * 现在循环推进：不可用的本记入 skipped 并按 MISS 语义前进，
-             * 直到遇到第一本可用的为止。**不是「拒绝就不建」** —— 那会让计划
-             * 卡在 RUNNING、队列无任务、下次启动重复撞同一本（审计指出的
-             * 死循环风险）。
-             *
-             * 全部不可用时走到计划终态（DONE_MISS），不会死循环：
-             * apply(MISS) 在「无余本」时落 DONE_MISS，isTerminal() 为真，
-             * 后续 apply 被终态拦截。guard 是额外的保险，防 items 被并发改。
-             *
-             * 预检通过 ≠ 已执行：这里只判断「能不能跑」，实际执行仍在
-             * executeTask，第四道防线原样保留。 */
-            final io.github.wlmosv_png.wpaforge.audit.AssetStore __ps =
-                    io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
-                            io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
-            int guard = 0;
-            while (st.advanced && guard++ <= p.items.size()) {
+             * 现在：不可用本记 skipped + skipReason 并按 MISS 推进，
+             * 直到遇到第一本可用的；全部不可用则计划落终态并作废残留任务。
+             */
+            if (st.advanced && precheckPlanCurrent(p)) {
                 DictPlan.Item nx = p.current();
-                if (nx == null) break;
-
-                java.io.File __nf = (nx.path == null || nx.path.isEmpty())
-                        ? null : new java.io.File(nx.path);
-                io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __nd =
-                        io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
-                                nx.name, __nf, __ps);
-                if (!__nd.allowed) {
-                    nx.skipped++;
-                    nx.skipReason = __nd.reason == null ? "" : __nd.reason;
-                    log(L.f("跳过「%s」（第 %d/%d 本）：%s",
-                            "skipping \"%s\" (#%d of %d): %s",
-                            nx.name, p.displayIndex(), p.items.size(), __nd.reason));
-                    st = p.apply(DictPlan.Outcome.MISS);
-                    if (!p.save(DictPlan.fileFor(this, planFileKey))) {
-                        log(L.s("计划落盘失败：跳过的记录可能不被保留",
-                                "failed to persist the plan (skip may not be recorded)"));
+                if (nx == null) {
+                    log(L.s("预检后计划没有当前字典 —— 停在这里，可手动继续",
+                            "no current dictionary after precheck; the plan stays here"));
+                } else {
+                    /*
+                     * 1.9.86：派生时**一次就把内容身份与执行游标带上**。
+                     *
+                     * 旧实现先 derive 再 update 补 dictSha —— 中间窗口里任务身份是空的，
+                     * 崩溃恢复后这本字典的历史就认不出来；而且起点只传 nx.offset
+                     * （DIRECT 边界，全 TIMEOUT 时恒 0），于是「计划说第 45 条、任务从第 1 条跑」。
+                     */
+                    TaskQueue.Task nt = TaskQueue.deriveForPlan(this, ft, nx.path, nx.name,
+                            p.skipPolicyId, p.forceRerun, nx.offset,
+                            nx.sha256, nx.execOffset);
+                    log(L.f("自动继续下一本「%s」（第 %d/%d 本）",
+                            "auto-advancing to \"%s\" (#%d of %d)",
+                            nx.name, p.displayIndex(), p.items.size()));
+                    if (nt == null) {
+                        log(L.s("派生下一本失败 —— 计划停在这里，可手动继续",
+                                "failed to derive the next task; the plan stays here"));
                     }
-                    LAST_PLAN_SUMMARY = p.summary();
-                    continue;
                 }
-
-                TaskQueue.Task nt = TaskQueue.deriveForPlan(this, ft, nx.path, nx.name,
-                        p.skipPolicyId, p.forceRerun, nx.offset);
-                /* 把这一本的**内容身份**一起写到派生任务上：续命/去重靠它，
-                 * 不是靠路径（路径会变）。缺失会导致下一本无法按内容识别历史。 */
-                if (nt != null && nx.sha256 != null && !nx.sha256.isEmpty()
-                        && !nx.sha256.equals(nt.dictSha)) {
-                    nt.dictSha = nx.sha256;
-                    TaskQueue.update(this, nt);
-                }
-                log(L.f("自动继续下一本「%s」（第 %d/%d 本）",
-                        "auto-advancing to \"%s\" (#%d of %d)",
-                        nx.name, p.displayIndex(), p.items.size()));
-                if (nt == null) {
-                    log(L.s("派生下一本失败 —— 计划停在这里，可手动继续",
-                            "failed to derive the next task; the plan stays here"));
-                }
-                break;
             }
-            /* 预检把计划推进到终态时，残留 PENDING 也要作废（与下面 else 分支同理） */
+            /* 预检把计划推进到终态时，残留计划任务也要作废（与下面 else 分支同理）。 */
             if (p.state.isTerminal()) {
                 int killed2 = TaskQueue.stopPlanTasks(this);
                 if (killed2 > 0) {
@@ -2233,8 +2435,16 @@ public class CrackService extends Service {
         }
     }
 
-    /** 给界面用：引擎当前正在使用的计划（未启用计划模式时为 null）。 */
-    public DictPlan planForDisplay() { return plan; }
+    /**
+     * 给界面用：引擎当前正在使用的计划。
+     *
+     * <p>1.9.86：**必须以 planMode 为前提**。旧实现直接 {@code return plan;}，
+     * 而 planMode 在 runQueue 的 finally 里先被清成 false、plan 字段却留着 ——
+     * 界面于是永远拿到一个"已经结束"的旧对象，显示成
+     * 「计划已结束」或「当前第 N 本」，与队列实际执行的东西完全脱节。
+     */
+    public DictPlan planForDisplay() { return planMode ? plan : null; }
+
 
     // ---------------------------------------------------------------- 计划恢复
 
@@ -2255,14 +2465,48 @@ public class CrackService extends Service {
     private boolean recoverPlanForRun() {
         DictPlan p;
         try {
-            // 目标键来自队列第一个任务（恢复时队列里可能只有残留任务，也可能空）。
-            String key = "";
-            for (TaskQueue.Task t : TaskQueue.load(this)) {
-                key = TriedSet.targetKey(t.bssid, t.ssid);
-                break;
-            }
+            /*
+             * 1.9.86 修复（P1）：目标键必须与 loadPlanForRun 用**同一口径**。
+             *
+             * 旧实现这里取「队列第一个任务」（不过滤状态），而 loadPlanForRun 用
+             * nextPending（跳过 DONE_*）。队首若是一条已完成的 A 网络任务、
+             * 第二条才是待跑的 B 网络任务，两条路径会读到**不同的 plan.json**，
+             * 却共用同一个 planFileKey 字段 —— 之后 planStop / reportToPlan
+             * 落盘写哪个目标取决于谁最后赋值，可能跨目标串写。
+             *
+             * 现在：队列里有待办就用它的目标（与执行侧完全一致）；
+             * 队列为空时退化为「最后一个活跃计划」—— 那正是崩溃窗口
+             * （计划已推进、派生任务之前进程被杀）需要恢复的情形。
+             */
+            TaskQueue.Task head = TaskQueue.nextPending(this);
+            String key = head == null ? "" : TriedSet.targetKey(head.bssid, head.ssid);
             planFileKey = key;
-            p = DictPlan.load(DictPlan.fileFor(this, key));
+            p = key.isEmpty() ? new DictPlan() : DictPlan.load(DictPlan.fileFor(this, key));
+            if (p.items.isEmpty()) {
+                /* 队列为空 / 目标不符：找盘上唯一一个「可继续」的计划。
+                 * 只有恰好一个时才接管 —— 多个目标各有计划时无法判断用户意图，
+                 * 宁可不动，也不要拿错网络的进度去跑。 */
+                java.io.File dir = new java.io.File(getFilesDir(), "plans");
+                java.io.File[] all = dir.listFiles();
+                DictPlan only = null;
+                int n = 0;
+                if (all != null) {
+                    for (java.io.File f : all) {
+                        if (f == null || !f.isFile() || !f.getName().endsWith(".plan.json")) continue;
+                        DictPlan c = DictPlan.load(f);
+                        if (c.items.isEmpty() || c.state.isTerminal()) continue;
+                        n++;
+                        only = c;
+                        if (key.isEmpty()) key = c.targetKey == null ? "" : c.targetKey;
+                    }
+                }
+                if (n == 1 && only != null && !key.isEmpty()) {
+                    planFileKey = key;
+                    p = only;
+                } else {
+                    return false;
+                }
+            }
         } catch (Throwable t) {
             return false;
         }
@@ -2313,9 +2557,23 @@ public class CrackService extends Service {
                 return createPlanTask(p, d.dictPath, d.dictName, d.offset);
 
             case RUN_EXISTING:
+                /* 1.9.86：先把「上一轮死在执行中」归一掉，再置 RUNNING。
+                 * 旧实现直接 p.state = RUNNING，把 RUNNING→PAUSED 的归一吞了，
+                 * 于是 decide 的 RUNNING 复活分支永远看不到真实状态。 */
+                p.recoverInPlace();
                 p.state = DictPlan.State.RUNNING;
                 p.save(DictPlan.fileFor(this, planFileKey));
-                if (d.revivePaused) revivePlanTask(d.taskId);
+                if (d.revivePaused && !revivePlanTask(d.taskId)) {
+                    /* 计划说这一本在跑，但队列里找不到它的任务 ——
+                     * 不能假装成功：回落到 PAUSED，让用户点「继续」时重新补建。 */
+                    p.state = DictPlan.State.PAUSED;
+                    p.save(DictPlan.fileFor(this, planFileKey));
+                    log(L.s("计划与队列不一致（当前字典没有任务）：计划已回落为已暂停",
+                            "plan/queue mismatch (no task for the current dictionary): "
+                                    + "plan fell back to paused"));
+                    LAST_PLAN_SUMMARY = p.summary();
+                    return false;
+                }
                 LAST_PLAN_SUMMARY = p.summary();
                 log(L.s("多字典计划：", "plan: ") + d.reason);
                 return false;
@@ -2323,6 +2581,67 @@ public class CrackService extends Service {
             default:
                 return false;
         }
+    }
+
+    /**
+     * 当前这本字典**不可用** → 明确记为「跳过」，不是「未命中」。
+     *
+     * <h3>为什么不能复用 finishTaskEarly(DONE_MISS)</h3>
+     * {@code DONE_MISS} 的语义是「这本跑完了、没命中」。而这本**一条候选都没执行**，
+     * 把它写成未命中是假信息：用户会以为密码不在这本字典里，
+     * 而真相是这本字典根本没被允许跑。
+     *
+     * <h3>为什么也不能走 STOPPED</h3>
+     * {@code planOutcomeOf(STOPPED)} → {@code Outcome.STOPPED} → 整条计划落终态。
+     * 那会让「第一本被隔离」直接终结整个计划，后续字典永远不跑 ——
+     * 正是用户要求「不允许因为某一本不可用而导致整个计划卡死」的反面。
+     *
+     * <p>所以这里单独一条路径：任务置 STOPPED（"没在跑"），
+     * 计划记 skipped + skipReason 并按 **MISS 语义前进**（派下一本）。
+     */
+    private void skipCurrentPlanItem(TaskQueue.Task task, String reason) {
+        String why = reason == null ? "" : reason;
+        task.state = TaskQueue.State.STOPPED;
+        task.skipReason = why;
+        TaskQueue.update(this, task);
+        log(L.s("任务结束（未开跑）：字典不可用，按跳过处理", "task ended before running: "
+                + "dictionary not usable, treated as skipped"));
+        DictPlan p = plan;
+        if (planMode && p != null && !p.items.isEmpty()) {
+            DictPlan.Item cur = p.current();
+            if (cur != null) {
+                cur.skipped++;
+                cur.skipReason = why;
+            }
+            DictPlan.Step st = p.apply(DictPlan.Outcome.MISS);
+            if (!p.save(DictPlan.fileFor(this, planFileKey))) {
+                log(L.s("计划落盘失败：跳过的记录可能不被保留",
+                        "failed to persist the plan (skip may not be recorded)"));
+            }
+            LAST_PLAN_SUMMARY = p.summary();
+            if (st.advanced && precheckPlanCurrent(p)) {
+                DictPlan.Item nx = p.current();
+                if (nx != null) {
+                    TaskQueue.Task nt = TaskQueue.deriveForPlan(this, task, nx.path, nx.name,
+                            p.skipPolicyId, p.forceRerun, nx.offset, nx.sha256, nx.execOffset);
+                    log(L.f("自动继续下一本「%s」（第 %d/%d 本）",
+                            "auto-advancing to \"%s\" (#%d of %d)",
+                            nx.name, p.displayIndex(), p.items.size()));
+                    if (nt == null) {
+                        log(L.s("派生下一本失败 —— 计划停在这里，可手动继续",
+                                "failed to derive the next task; the plan stays here"));
+                    }
+                }
+            } else if (p.state.isTerminal()) {
+                int killed = TaskQueue.stopPlanTasks(this);
+                if (killed > 0) {
+                    log(L.f("计划结束：已作废 %d 条残留计划任务",
+                            "plan ended: %d leftover plan task(s) invalidated", killed));
+                }
+            }
+        }
+        for (UiCallback cb : callbacks) cb.onTaskDone(task, null, task.state.name());
+        notifyQueue();
     }
 
     /**
@@ -2352,54 +2671,27 @@ public class CrackService extends Service {
 
     /** 幂等补建当前字典的任务；返回 false = 让正常流程继续跑它。 */
     private boolean createPlanTask(DictPlan p, String dictPath, String dictName, int offset) {
-        /* 恢复补建前预检（2026-12-05，M-01）。
+        /*
+         * 1.9.86：预检收敛到统一实现 precheckPlanCurrent（与启动接管、
+         * 接力前进三处共用同一判据）。
          *
-         * 与 reportToPlan 的接力预检同一判据、同一处理方式：不可用的本
-         * 记入 skipped + skipReason，按 MISS 语义推进，直到遇到可用的。
-         * 全部不可用 → 计划落终态，返回 false 让调用方走普通队列。
+         * 旧代码在这里内联了一份 while 循环，与 reportToPlan 里那份各写一遍；
+         * 现在只保留一个实现 —— 判据分散是三份里必有一处漏写。
          *
-         * 必须在这里也做：进程被杀后恢复时，recoverPlanForRun 的
-         * CREATE_NEXT 分支直接调本方法，不经过 reportToPlan ——
-         * 只在接力路径预检会漏掉「重启后撞上已隔离字典」这一半。
-         *
-         * 服务端第四道防线（executeTask 里的 checkByName）原样保留。 */
-        final io.github.wlmosv_png.wpaforge.audit.AssetStore __rs =
-                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
-                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
-        int guard = 0;
-        while (guard++ <= p.items.size()) {
-            java.io.File __rf = (dictPath == null || dictPath.isEmpty())
-                    ? null : new java.io.File(dictPath);
-            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision __rd =
-                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.checkByName(
-                            dictName, __rf, __rs);
-            if (__rd.allowed) break;
-
-            DictPlan.Item bad = p.current();
-            if (bad != null) {
-                bad.skipped++;
-                bad.skipReason = __rd.reason == null ? "" : __rd.reason;
-            }
-            log(L.f("恢复时跳过「%s」：%s",
-                    "skipping \"%s\" on recovery: %s", dictName, __rd.reason));
-            DictPlan.Step sp = p.apply(DictPlan.Outcome.MISS);
-            p.save(DictPlan.fileFor(this, planFileKey));
-            LAST_PLAN_SUMMARY = p.summary();
-            if (p.state.isTerminal() || !sp.advanced) {
-                /* 没有下一本了：计划终结，不留假任务 */
-                int killed = TaskQueue.stopPlanTasks(this);
-                if (killed > 0) {
-                    log(L.f("计划结束：已作废 %d 条残留计划任务",
-                            "plan ended: %d leftover plan task(s) invalidated", killed));
-                }
-                return true;   // 已处理完（不启动执行）
-            }
-            DictPlan.Item next = p.current();
-            if (next == null) return true;
-            dictPath = next.path;
-            dictName = next.name;
-            offset = next.offset;
+         * 不可用的本记入 skipped + skipReason 并按 MISS 语义推进；
+         * 全部不可用 → 计划落终态，返回 true 让调用方不要启动执行。
+         */
+        if (!precheckPlanCurrent(p)) {
+            return true;   // 已处理完（计划终结或停在不可用的那本）
         }
+        DictPlan.Item next = p.current();
+        if (next == null) return true;
+        dictPath = next.path;
+        dictName = next.name;
+        /* 1.9.86：起点用**执行游标**（resumeStart 优先 execOffset），
+         * 不再用 offset —— 后者只由 DIRECT 推进，全 TIMEOUT 时恒 0，
+         * 于是恢复后从第 1 条重跑（真机「已试 45 条又从头跑」）。 */
+        offset = Math.max(0, next.resumeStart());
 
         TaskQueue.Task seed = null;
         for (TaskQueue.Task t : TaskQueue.load(this)) {
@@ -2408,8 +2700,11 @@ public class CrackService extends Service {
                 break;
             }
         }
+        DictPlan.Item cur = p.current();
         TaskQueue.Task nt = TaskQueue.ensurePlanTask(this, p.toNetRecord(), dictPath, dictName,
                 p.skipPolicyId, p.forceRerun, offset,
+                cur == null ? "" : cur.sha256,
+                cur == null ? -1 : cur.execOffset,
                 seed != null && seed.useTargetDict,
                 seed != null && seed.useSmartSort,
                 seed != null ? seed.crackMode : 0,
@@ -2422,13 +2717,6 @@ public class CrackService extends Service {
             stopSelfSafe();
             return true;
         }
-        // 恢复补建时同样补内容身份（与派生路径一致）
-        DictPlan.Item cur = p.current();
-        if (cur != null && cur.sha256 != null && !cur.sha256.isEmpty()
-                && !cur.sha256.equals(nt.dictSha)) {
-            nt.dictSha = cur.sha256;
-            TaskQueue.update(this, nt);
-        }
         log(L.f("计划恢复：已就绪第 %d/%d 本「%s」（自第 %d 条）",
                 "plan recovery: ready #%d of %d \"%s\" (from #%d)",
                 p.displayIndex(), p.items.size(), dictName, offset));
@@ -2436,18 +2724,45 @@ public class CrackService extends Service {
         return false;
     }
 
-    /** 计划模式下把「计划指向的那一本」从暂停恢复为待执行。 */
-    private void revivePlanTask(String taskId) {
-        if (taskId == null) return;
+    /**
+     * 计划模式下把「计划指向的那一本」恢复为可执行。
+     *
+     * <h3>1.9.86 修复（P0）：PAUSED 与 RUNNING 都要处理</h3>
+     * 旧实现只认 PAUSED。而 {@code PlanRecovery.decide} 的判据是
+     * {@code match.state == PAUSED || match.state == RUNNING} ——
+     * 于是「上个进程死在执行中、盘上仍是 RUNNING」时：
+     * <pre>
+     *   decide → RUN_EXISTING + revivePaused=true
+     *   → 计划被落盘成 RUNNING
+     *   → revivePlanTask 找不到 PAUSED，**静默什么都不做**
+     *   → 那条 RUNNING 任务带着旧 execIndex 直接被当正常任务跑
+     * </pre>
+     * 结果是「上一轮没跑完这件事被完全掩盖」，且续跑位置来路不明。
+     *
+     * <p>现在：两种状态都归一为 PENDING，并明确写日志；
+     * 找不到任务时返回 false，由调用方决定要不要提示。
+     *
+     * @return true = 确实改到了某条任务
+     */
+    private boolean revivePlanTask(String taskId) {
+        if (taskId == null) return false;
         for (TaskQueue.Task t : TaskQueue.load(this)) {
-            if (taskId.equals(t.id) && t.state == TaskQueue.State.PAUSED) {
+            if (taskId.equals(t.id) && TaskQueue.isLive(t.state)) {
+                boolean wasRunning = t.state == TaskQueue.State.RUNNING;
                 t.state = TaskQueue.State.PENDING;
+                /* 上一轮没跑完 → 标记中断。续跑会用新 runId 重新确立证据，
+                 * 旧 run 的实时结论一概不继承（与 normalizeInterrupted 同语义）。 */
+                if (wasRunning) t.interrupted = true;
                 TaskQueue.update(this, t);
-                log(L.s("计划模式：已把当前字典的任务从暂停恢复为待执行",
-                        "plan mode: current dictionary revived to pending"));
-                return;
+                log(L.f("计划模式：当前字典的任务已恢复为待执行（原状态 %s）",
+                        "plan mode: current dictionary revived to pending (was %s)",
+                        wasRunning ? "RUNNING" : "PAUSED"));
+                return true;
             }
         }
+        log(L.s("计划模式：找不到当前字典对应的任务，无法恢复（计划保持不动）",
+                "plan mode: current dictionary task not found; plan left as is"));
+        return false;
     }
 
     /**
@@ -2458,13 +2773,38 @@ public class CrackService extends Service {
      */
     private void planStop() {
         DictPlan p = plan;
+        /*
+         * 1.9.86 修复（P1）：**不能拿空键去 load**。
+         *
+         * 旧实现在 plan == null 时直接用 planFileKey 读盘。而 planFileKey 只在
+         * loadPlanForRun / recoverPlanForRun 里赋值 —— worker 从未跑过、
+         * 或上一轮已把 planFileKey 清成 "" 时，DictPlan.fileFor(ctx, "")
+         * 会落到 plans/unbound.plan.json，读到空计划 → items.isEmpty() → 直接 return。
+         * 结果：用户点了停止，真正的 plans/<targetKey>.plan.json 仍是 RUNNING，
+         * 下次启动照样自动继续（正是注释声称已修的那个故障）。
+         *
+         * 现在：键为空时按「当前队列第一个任务的目标」推导；
+         * 连队列也没有才真的放弃（并写日志说明原因，不静默）。
+         */
         String key = planFileKey;
+        if (key == null || key.isEmpty()) key = planTargetKey(p);
+        if (key == null || key.isEmpty()) {
+            log(L.s("计划停止：拿不到目标键，无法落盘（队列为空且内存无计划）",
+                    "plan stop: no target key available, cannot persist "
+                            + "(queue empty and no in-memory plan)"));
+            return;
+        }
         if (p == null) {
             try { p = DictPlan.load(DictPlan.fileFor(this, key)); } catch (Throwable t) { return; }
         }
         if (p == null || p.items.isEmpty() || p.state.isTerminal()) return;
         p.apply(DictPlan.Outcome.STOPPED);
-        p.save(DictPlan.fileFor(this, key));
+        if (!p.save(DictPlan.fileFor(this, key))) {
+            /* 落盘失败必须说出来 —— 否则下次启动会「自动继续」一个用户以为已停的计划。 */
+            log(L.s("计划停止落盘失败：下次启动可能仍会自动继续，请手动清理计划",
+                    "failed to persist STOPPED: the plan may auto-resume next start; "
+                            + "please clear it manually"));
+        }
         planBlockedThisRun = false;
         LAST_PLAN_SUMMARY = p.summary();
         log(L.s("多字典计划：已随停止一同落盘（STOPPED）",
@@ -3017,6 +3357,27 @@ public class CrackService extends Service {
         ft.liveRoundTested = 0;      // 本轮实时值并进 testedThisRun，避免重复计数
         ft.elapsedMs += System.currentTimeMillis() - taskStartAt;
 
+        /*
+         * 1.9.86 修复（P1）：**先读一次盘上状态**，让"用户最后下的指令"优先。
+         *
+         * 旧实现只在 PAUSED 分支回读，DONE_MISS / DONE_HIT 分支一律用内存对象覆盖。
+         * 于是引擎收尾那几十~几百毫秒里用户点了「停止」：
+         *   stopAll() 刚把盘上写成 STOPPED，
+         *   finishTask 又用内存里的 DONE_MISS 写回去 ——
+         * 停止被抹成"跑完了没命中"，而且计划收到 MISS 会**自动前进下一本**。
+         * 更糟的是 nextPending 会把这条 STOPPED 任务重新捡起来跑。
+         *
+         * 现在把回读提到最前面，四个分支共用同一份 onDisk。
+         */
+        TaskQueue.Task onDisk = null;
+        try {
+            for (TaskQueue.Task t : TaskQueue.load(this)) {
+                if (t.id.equals(ft.id)) { onDisk = t; break; }
+            }
+        } catch (Throwable ignored) { }
+        boolean stoppedOnDisk = onDisk != null && onDisk.state == TaskQueue.State.STOPPED;
+        boolean pendingOnDisk = onDisk != null && onDisk.state == TaskQueue.State.PENDING;
+
         if (hitPassword != null && !hitPassword.isEmpty()) {
             ft.setHitPassword(hitPassword);   // R12：标签/密文一并生成，明文不落盘
             ft.execIndex = -1;                // 命中即终态：续跑状态作废
@@ -3035,17 +3396,11 @@ public class CrackService extends Service {
             // 用户可能就在这个窗口里点了「继续」（盘上状态已改成 PENDING）。
             // 这时直接写回 PAUSED 就把那次点击吞了：界面又变回「已暂停」，
             // 用户看到的是「点了继续没反应」（必须再点一次）。
-            // 实测：2026-10-23 08:49:20 暂停+继续连按，日志已打「「继续」已记下」，
-            // 队列却仍停在 173/PAUSED —— 就是这里写回去的。
-            TaskQueue.Task onDisk = null;
-            for (TaskQueue.Task t : TaskQueue.load(this)) {
-                if (t.id.equals(ft.id)) { onDisk = t; break; }
-            }
-            if (onDisk != null && onDisk.state == TaskQueue.State.PENDING) {
+            if (pendingOnDisk) {
                 ft.state = TaskQueue.State.PENDING;
                 log(L.s("暂停收尾期间已点过「继续」，保持待运行",
                         "resume was clicked while pausing; keeping it queued"));
-            } else if (onDisk != null && onDisk.state == TaskQueue.State.STOPPED) {
+            } else if (stoppedOnDisk) {
                 // P1-3（2026-11-21）：**用户已经点过停止，不得改回暂停**。
                 //
                 // 旧实现只看 PENDING，其余一律写 PAUSED。于是「暂停 → 停止」连按时，
@@ -3065,22 +3420,33 @@ public class CrackService extends Service {
             ft.state = TaskQueue.State.STOPPED;
             log(L.f("已停止，进度 %d/%d", "Stopped at %d/%d", offset, ft.dictSize));
         } else {
-            ft.state = TaskQueue.State.DONE_MISS;
-            // 把本轮结论分布记到任务上：**「未命中」只有在其余条目都有失败证据时才成立**。
-            // 无结论（TIMEOUT/UNKNOWN）条目并不证明密码错 —— 它们只是没拿到证据。
-            ft.missConfirmedFail = missCounts == null ? 0 : missCounts[0];
-            ft.missInconclusive = missCounts == null ? 0 : missCounts[1];
-            if (ft.missInconclusive > 0) {
-                log(L.f("任务完成：未命中，但其中 %d 条无结论（未能证实密码错；建议核对环境后重跑）",
-                        "Task complete: no match, but %d attempts were inconclusive "
-                                + "(not proof of a wrong passphrase)",
-                        ft.missInconclusive));
+            /*
+             * 1.9.86：DONE_MISS 也要尊重盘上的 STOPPED。
+             * 用户已经在收尾窗口里按了停止 → 这条任务是"被停止"，不是"跑完未命中"。
+             * 写成 MISS 会让计划自动前进下一本，把用户明确的停止意图吃掉。
+             */
+            if (stoppedOnDisk) {
+                ft.state = TaskQueue.State.STOPPED;
+                log(L.s("收尾期间用户已点「停止」：本次按已停止处理，不计为未命中",
+                        "stop was pressed while finishing; treating as stopped, not a miss"));
             } else {
-                log(L.f("任务完成，未命中（试了 %d 条，均有失败证据）",
-                        "Task complete, no match (%d tried, all with failure evidence)", tested));
-            }
-            if (tested > 0) {
-                Prefs.recordRate(this, rateSampleMs(tested), tested);
+                ft.state = TaskQueue.State.DONE_MISS;
+                // 把本轮结论分布记到任务上：**「未命中」只有在其余条目都有失败证据时才成立**。
+                // 无结论（TIMEOUT/UNKNOWN）条目并不证明密码错 —— 它们只是没拿到证据。
+                ft.missConfirmedFail = missCounts == null ? 0 : missCounts[0];
+                ft.missInconclusive = missCounts == null ? 0 : missCounts[1];
+                if (ft.missInconclusive > 0) {
+                    log(L.f("任务完成：未命中，但其中 %d 条无结论（未能证实密码错；建议核对环境后重跑）",
+                            "Task complete: no match, but %d attempts were inconclusive "
+                                    + "(not proof of a wrong passphrase)",
+                            ft.missInconclusive));
+                } else {
+                    log(L.f("任务完成，未命中（试了 %d 条，均有失败证据）",
+                            "Task complete, no match (%d tried, all with failure evidence)", tested));
+                }
+                if (tested > 0) {
+                    Prefs.recordRate(this, rateSampleMs(tested), tested);
+                }
             }
         }
 
@@ -3225,20 +3591,109 @@ public class CrackService extends Service {
         }
     }
 
+    /*
+     * 1.9.86 性能专项（P0）：日志落盘改为**批量 + 常开句柄**。
+     *
+     * 旧实现每写一行日志就 FileWriter(append) → write → close：
+     * 每条候选的每次轮询都会打日志，于是「一次 open + 一次 close」
+     * 就是一条候选里最贵的系统调用之一（外置存储上尤其明显）。
+     *
+     * 现在：行先进内存缓冲，攒到 32 行或距上次落盘 >= 800ms 才真正写一次，
+     * 并且整个任务期间**复用同一个 FileWriter**（不再反复 open/close）。
+     * 退出、收尾、崩溃前都要调 flushFileLog()，保证日志不丢。
+     */
+    private static final int LOG_FLUSH_LINES = 32;
+    private static final long LOG_FLUSH_MS = 800L;
+
+    private java.io.FileWriter logWriter = null;
+    private final StringBuilder logBuf = new StringBuilder(4096);
+    private int logBufLines = 0;
+    private long logLastFlushAt = 0L;
+
     private void appendFileLog(String line) {
-        try {
-            ensureFileLog();
-            if (logFile == null) return;
-            String ts = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-                    .format(new java.util.Date());
-            java.io.FileWriter w = new java.io.FileWriter(logFile, true);
-            w.write("[" + ts + "] " + line + "\n");
-            w.close();
-        } catch (Throwable ignored) {}
+        synchronized (logBuf) {
+            try {
+                java.text.SimpleDateFormat fmt = HMS.get();
+                if (logBufLines == 0) {
+                    logBuf.append('[').append(fmt.format(new java.util.Date())).append("] ");
+                } else {
+                    logBuf.append('\n').append('[').append(fmt.format(new java.util.Date()))
+                            .append("] ");
+                }
+                logBuf.append(line);
+                logBufLines++;
+                long now = System.currentTimeMillis();
+                boolean due = logBufLines >= LOG_FLUSH_LINES
+                        || (now - logLastFlushAt) >= LOG_FLUSH_MS;
+                if (due) flushFileLogLocked(now);
+            } catch (Throwable ignored) {}
+        }
     }
 
+    /** 把内存里的日志行真正写进文件（幂等；无内容时直接返回）。 */
+    private void flushFileLog() {
+        synchronized (logBuf) {
+            flushFileLogLocked(System.currentTimeMillis());
+        }
+    }
+
+    private void flushFileLogLocked(long now) {
+        if (logBufLines == 0) return;
+        try {
+            ensureFileLog();
+            if (logFile == null) { logBuf.setLength(0); logBufLines = 0; return; }
+            if (logWriter == null) {
+                logWriter = new java.io.FileWriter(logFile, true);
+            }
+            logWriter.write(logBuf.toString());
+            logBuf.append('\n');
+            logWriter.write("\n");
+            logWriter.flush();
+            logBuf.setLength(0);
+            logBufLines = 0;
+            logLastFlushAt = now;
+        } catch (Throwable t) {
+            /* 写失败：丢掉这一批，绝不因为日志影响主流程。
+             * 句柄也一并作废，下次重新打开。 */
+            logBuf.setLength(0);
+            logBufLines = 0;
+            try { if (logWriter != null) logWriter.close(); } catch (Throwable ignored) {}
+            logWriter = null;
+        }
+    }
+
+    /** 关闭日志句柄（任务结束/服务销毁时调用，保证最后一批不丢）。 */
+    private void closeFileLog() {
+        synchronized (logBuf) {
+            flushFileLogLocked(System.currentTimeMillis());
+            try { if (logWriter != null) logWriter.close(); } catch (Throwable ignored) {}
+            logWriter = null;
+        }
+    }
+
+    /** 日志时间戳格式器（SimpleDateFormat 非线程安全，每线程一份）。 */
+    private static final ThreadLocal<java.text.SimpleDateFormat> HMS =
+            new ThreadLocal<java.text.SimpleDateFormat>() {
+                @Override protected java.text.SimpleDateFormat initialValue() {
+                    return new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US);
+                }
+            };
+
+    /**
+     * 把队列状态推给界面。
+     *
+     * <h3>1.9.86 性能专项（P0）</h3>
+     * 旧实现每次 {@code TaskQueue.load(this)} —— 一次完整文件读取 + 全量 JSON 解析，
+     * 只为了把「刚写下去的同一份数据」再读回来。而 {@code notifyQueue()} 在
+     * 任务收尾、派生下一本、作废残留等路径上被调用十余次，全部在 worker 线程上，
+     * 与引擎的 su 调用抢 IO。
+     *
+     * <p>改用 {@link TaskQueue#loadSnapshot}：优先用「本进程刚成功写入」的镜像，
+     * 没有镜像才真读盘。<b>校验盘上数据可信度的 {@code load()} 一字未动</b> ——
+     * 缓存只服务界面推送，不参与任何恢复/判定。
+     */
     private void notifyQueue() {
-        List<TaskQueue.Task> q = TaskQueue.load(this);
+        List<TaskQueue.Task> q = TaskQueue.loadSnapshot(this);
         for (UiCallback cb : callbacks) cb.onQueueChanged(q);
     }
 

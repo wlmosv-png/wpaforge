@@ -445,9 +445,23 @@ public final class DictResumeAndPlanTest {
         ok("环境闸门分支不调用 restoreAfterRun（未登记记录）",
                 !gseg.contains("restoreAfterRun("), "误 settle");
 
-        // 续命身份（dictSha）必须随接力一起传递，否则下一本无法按内容识别历史
-        ok("派生下一本时写入 dictSha", cs.contains("nt.dictSha = nx.sha256"), "缺传递");
-        ok("崩溃恢复补建时写入 dictSha", cs.contains("nt.dictSha = cur.sha256"), "缺传递");
+        /* 续命身份（dictSha）必须随接力一起传递，否则下一本无法按内容识别历史。
+         *
+         * 1.9.86：传递方式从「先 derive 再 update 补写」改成**一次性传参**
+         * （deriveForPlan / ensurePlanTask 新增 dictSha + execOffset 形参）。
+         * 旧写法有两个洞：
+         *   ① 中间窗口里任务身份是空的，崩溃恢复后这本字典的历史认不出来；
+         *   ② 起点只能传 nx.offset（DIRECT 边界，全 TIMEOUT 时恒 0），
+         *      于是「计划说第 45 条、派生出来的任务从第 1 条跑」。
+         * 所以断言改成检查**新契约**：调用点必须把 nx.sha256 / nx.execOffset 传进去。 */
+        ok("派生下一本时传 dictSha", cs.contains("nx.sha256, nx.execOffset"), "缺传递");
+        ok("崩溃恢复补建时传 dictSha",
+                cs.contains("cur == null ? \"\" : cur.sha256"), "缺传递");
+        String tq = read("audit/TaskQueue.java");
+        ok("TaskQueue.deriveForPlan 接受 dictSha + execOffset",
+                tq != null && tq.contains("String dictSha, int execOffset"), "签名未扩展");
+        ok("TaskQueue.ensurePlanTask 接受 dictSha + execOffset",
+                tq != null && tq.contains("String dictSha, int execOffset"), "签名未扩展");
     }
 
     /** 截取从某个方法签名到下一个 4 空格缩进右花括号的方法体。 */

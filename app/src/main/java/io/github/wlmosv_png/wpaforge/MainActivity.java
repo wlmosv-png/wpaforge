@@ -922,7 +922,7 @@ public class MainActivity extends Activity {
         tabAudit = makeTab(L.s("审计", "Audit"), 1);
         tabConnect = makeTab(L.s("破解", "Crack"), 2);
         tabWps = makeTab(L.s("WPS", "WPS"), 3);
-        tabExploit = makeTab(L.s("漏洞利用", "Vuln"), 4);
+        tabExploit = makeTab(L.s("漏洞", "Vuln"), 4);
         tabSettings = makeTab(L.s("设置", "More"), 5);
         tabs.addView(tabObserve, gapWeight(10));
         tabs.addView(tabAudit, gapWeight(10));
@@ -966,6 +966,8 @@ public class MainActivity extends Activity {
         content.addView(pageSettings);
         sv.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // 1.9.97：内容区支持左右滑动切页（横向滑动主导时切页，纵向仍交给 ScrollView）
+        attachSwipePager(sv);
         root.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -1301,7 +1303,77 @@ public class MainActivity extends Activity {
         if (L.isZh()) t.setLetterSpacing(0.02f);
         t.setBackground(roundBg(AmberTheme.CARD_2, AmberTheme.RADIUS_TAB));
         t.setOnClickListener(v -> showTab(index));
+        // 1.9.97：长按放大 + 提亮抬升，高级质感的交互细节（不消费事件，点击照走）
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.longPressZoom(t);
         return t;
+    }
+
+    /**
+     * 页面左右滑动切页。
+     *
+     * <p>横向滑动主导且超过阈值时切换页签，纵向滑动仍交给 ScrollView，
+     * 互不干扰。不做廉价的整页跟手位移，只做「滑够距离就切」的确定性反馈。
+     */
+    private void attachSwipePager(ScrollView sv) {
+        sv.setOnTouchListener(new View.OnTouchListener() {
+            private float startX, startY;
+            private boolean decided = false, horizontal = false;
+
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                switch (e.getAction()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        startX = e.getX();
+                        startY = e.getY();
+                        decided = false;
+                        horizontal = false;
+                        if (content != null) content.animate().translationX(0f).cancel();
+                        return false;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        float dx = e.getX() - startX, dy = e.getY() - startY;
+                        if (!decided && (Math.abs(dx) > px(8) || Math.abs(dy) > px(8))) {
+                            decided = true;
+                            horizontal = Math.abs(dx) > Math.abs(dy) * 1.4f;
+                        }
+                        if (decided && horizontal) {
+                            // 跟手：内容横移，像真实翻页一样跟着手指，不再松手硬切
+                            if (content != null) content.setTranslationX(dx);
+                            return true;   // 消费，不让 ScrollView 抢成纵向滚动
+                        }
+                        return false;
+                    }
+                    case android.view.MotionEvent.ACTION_UP: {
+                        if (decided && horizontal) {
+                            float dx = e.getX() - startX;
+                            boolean goNext = dx < -px(40);
+                            boolean goPrev = dx > px(40);
+                            // 弹簧回弹到原位：切页时新页从位移处滑入，不弹则弹回
+                            if (content != null) {
+                                content.animate().translationX(0f)
+                                        .setDuration(380L)
+                                        .setInterpolator(
+                                                new android.view.animation.OvershootInterpolator(1.5f))
+                                        .start();
+                            }
+                            if (goNext && currentTab < 5) showTab(currentTab + 1);
+                            else if (goPrev && currentTab > 0) showTab(currentTab - 1);
+                        }
+                        return false;
+                    }
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        if (content != null) {
+                            content.animate().translationX(0f)
+                                    .setDuration(300L)
+                                    .setInterpolator(
+                                            new android.view.animation.OvershootInterpolator(1.4f))
+                                    .start();
+                        }
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
     }
 
     private void showTab(int index) {

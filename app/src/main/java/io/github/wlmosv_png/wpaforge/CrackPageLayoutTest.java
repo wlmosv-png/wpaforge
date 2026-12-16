@@ -74,7 +74,7 @@ public class CrackPageLayoutTest {
         ok("能定位 applyStreamHeight", !streamHeight.isEmpty());
 
         System.out.println("== 1. 顶部导航：六个入口与原有行为 ==");
-        String[] tabs = {"观测", "审计", "破解", "WPS", "漏洞利用", "设置"};
+        String[] tabs = {"观测", "审计", "破解", "WPS", "漏洞", "设置"};
         int tabFound = 0;
         for (String t : tabs) {
             if (ma.contains("makeTab(L.s(\"" + t + "\", ")) tabFound++;

@@ -45,14 +45,16 @@ public final class GlassKit {
     // ---------------------------------------------------------------- 玻璃色板
     // 玻璃面板：深色基底 + 高透明度，让背景光晕透出来
 
-    /** 玻璃面板底色（半透明，透出底层光晕）。 */
-    public static final int GLASS = 0xB81C1C24;
-    /** 玻璃面板顶光：上沿更亮，模拟顶部光源的折射高光。 */
-    public static final int GLASS_TOP = 0xCC262632;
-    /** 玻璃描边：比旧 EDGE 更暖一点，带琥珀调，玻璃边缘才「亮」。 */
-    public static final int GLASS_EDGE = 0x3AFFFFFF;
-    /** 玻璃高光边：上沿 1dp 的极亮线，玻璃「厚度感」的来源。 */
-    public static final int GLASS_HIGHLIGHT = 0x40FFFFFF;
+    /** 玻璃面板底色（半透明，透出底层光晕）。偏深，避免洗白。 */
+    public static final int GLASS = 0xBC1D1D26;
+    /** 玻璃面板顶光：上沿一点**暖色**细微高光（琥珀调，不是白亮带），模拟顶部暖光源折射。 */
+    public static final int GLASS_TOP = 0xC8211B28;
+    /** 玻璃面板底光：下沿更深，让卡片有「沉下去」的厚度，避免平铺感。 */
+    public static final int GLASS_BOTTOM = 0x8B14141B;
+    /** 玻璃描边：极淡的暖白，只勾出边缘，不发白、不抢戏。 */
+    public static final int GLASS_EDGE = 0x22FFFFE8;
+    /** 玻璃高光边：上沿 1dp 的极亮线，玻璃「厚度感」的来源（极淡，不泛白）。 */
+    public static final int GLASS_HIGHLIGHT = 0x33FFFFE8;
     /** 次级玻璃（胶囊、工具条）：更透，层级更低。 */
     public static final int GLASS_2 = 0x99262630;
     /** 凹陷玻璃（输入框、日志底）：比面板更暗更实。 */
@@ -73,6 +75,8 @@ public final class GlassKit {
     public static final float BLUR_RADIUS_DP = 22f;
     /** 玻璃面板默认圆角（dp）。 */
     public static final float GLASS_RADIUS_DP = 18f;
+    /** 卡片投影高度（dp）：把卡片从背景「抬」起来，制造分层与空间感。 */
+    public static final float GLASS_ELEVATION_DP = 3f;
 
     // ================================================================ 毛玻璃底
 
@@ -87,8 +91,10 @@ public final class GlassKit {
         g.setShape(GradientDrawable.RECTANGLE);
         g.setColor(ColorStateList.valueOf(GLASS));
         g.setCornerRadius(radiusPx);
-        // 顶部高光渐变：top 更亮，bottom 回到 GLASS
-        g.setColors(new int[]{GLASS_TOP, GLASS, GLASS}, new float[]{0f, 0.5f, 1f});
+        // 顶部一线暖色高光 → 中部玻璃 → 底部沉暗：高光只集中在最上沿，
+        // 不铺成发白的亮带；下暗让卡片有「沉下去」的厚度，层次靠深渐变+投影。
+        g.setColors(new int[]{GLASS_TOP, GLASS, GLASS, GLASS_BOTTOM},
+                new float[]{0f, 0.2f, 0.6f, 1f});
         g.setGradientType(GradientDrawable.LINEAR_GRADIENT);
         g.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
         return g;
@@ -126,11 +132,12 @@ public final class GlassKit {
         }
     }
 
-    /** 玻璃卡片一步到位：渐变底 + 描边（dp 换算）。不在内容视图上自模糊。 */
+    /** 玻璃卡片一步到位：渐变底 + 描边 + 投影抬升（dp 换算）。不在内容视图上自模糊。 */
     public static void glassify(View v, float radiusDp, float strokeDp) {
         if (v == null) return;
         float d = v.getResources().getDisplayMetrics().density;
         v.setBackground(glassStroked(radiusDp * d, Math.max(1f, strokeDp * d)));
+        v.setElevation(GLASS_ELEVATION_DP * d);   // 投影：把卡片从背景抬起来，分层更现代
     }
 
     /** 玻璃卡片一步到位（按当前密度换算 dp）。不在内容视图上自模糊。 */
@@ -138,6 +145,7 @@ public final class GlassKit {
         if (v == null) return;
         float d = v.getResources().getDisplayMetrics().density;
         v.setBackground(glassStroked(radiusDp * d, Math.max(1f, strokeDp * d)));
+        v.setElevation(GLASS_ELEVATION_DP * d);
     }
 
     /** 可点玻璃底：水波纹压在玻璃渐变之上，按下有反馈。 */
@@ -192,14 +200,14 @@ public final class GlassKit {
                 setShader(base);
             }});
 
-            // 琥珀光晕（左上）：大半径、低不透明度，柔光
+            // 琥珀光晕（左上）：大半径、低不透明度，柔光（收敛，避免背景过亮）
             paintGlow(canvas, w, h,
-                    cx1 * w, cy1 * h, Math.max(w, h) * 0.75f,
-                    GLOW_AMBER, 0x26);
+                    cx1 * w, cy1 * h, Math.max(w, h) * 0.66f,
+                    GLOW_AMBER, 0x14);
             // 紫蓝光晕（右下）：更收敛，给玻璃添色彩层次
             paintGlow(canvas, w, h,
-                    cx2 * w, cy2 * h, Math.max(w, h) * 0.62f,
-                    GLOW_VIOLET, 0x18);
+                    cx2 * w, cy2 * h, Math.max(w, h) * 0.54f,
+                    GLOW_VIOLET, 0x0D);
         }
 
         private void paintGlow(Canvas canvas, int w, int h,
@@ -306,6 +314,53 @@ public final class GlassKit {
                     }
                 }
                 return false;
+            }
+        });
+    }
+
+    /**
+     * 长按放大：按住约 350ms 后弹簧放大并微微提亮抬升，松手回弹。
+     *
+     * <p>给页签这类可点元素挂上。长按的「放大 + 提亮」是高级质感的交互细节：
+     * 不是廉价的弹跳，而是像被手指「拎起来」一下再轻轻落回。
+     * 返回 false，不消费事件，点击流程照走。
+     */
+    public static void longPressZoom(View v) {
+        if (v == null) return;
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final float d = v.getResources().getDisplayMetrics().density;
+        final boolean[] heldFlag = new boolean[1];   // 长按是否已触发放大
+        final Runnable zoom = new Runnable() {
+            @Override
+            public void run() {
+                if (heldFlag[0]) return;
+                heldFlag[0] = true;
+                v.animate().scaleX(1.16f).scaleY(1.16f)
+                        .setDuration(360L)
+                        .setInterpolator(new OvershootInterpolator(1.5f))
+                        .start();
+                v.setElevation(GLASS_ELEVATION_DP * 2.2f * d);   // 提亮抬升，长按时「亮起来」
+            }
+        };
+        v.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                int action = e.getAction();
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    h.postDelayed(zoom, 350L);
+                } else if (action == android.view.MotionEvent.ACTION_UP
+                        || action == android.view.MotionEvent.ACTION_CANCEL) {
+                    h.removeCallbacks(zoom);
+                    if (heldFlag[0]) {
+                        heldFlag[0] = false;
+                        view.animate().scaleX(1f).scaleY(1f)
+                                .setDuration(430L)
+                                .setInterpolator(new OvershootInterpolator(1.7f))
+                                .start();
+                        view.setElevation(GLASS_ELEVATION_DP * d);
+                    }
+                }
+                return false;   // 不消费，点击照常
             }
         });
     }

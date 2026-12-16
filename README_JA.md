@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · Root 必須
+**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · Root 必須
 
 <img src="docs/qr-dl.png" alt="QR でインストール" width="104">
 
@@ -74,6 +74,7 @@
   `.cap` / `.pcap` は**直接インポートできません** — `hcxpcapngtool` で 22000 形式に変換してください
 - 辞書の検索、マージ、編集（含む／前方一致／後方一致／正規表現）
 - 画面をロックしたままでも動作を継続し、プロセスが終了させられても復帰します（進捗は永続化されます）
+- **脆弱性利用台**：公開 CVE に対応する管理面利用モジュールを 3 つ内蔵（ASUS の権限昇格 → root / GL.iNet の WebDAV 越権 / TP-Link の管理者認証復元）。ルーターと同サブネット時に利用台から直接実行可能
 
 ## 2 つの実行方法
 
@@ -221,25 +222,22 @@ netId は**帰属の証拠としてのみ**使用されます：両者が有効�
 
 ## スクリーンショット
 
-<img src="docs/shots/v122/ui-overview-v122.gif" alt="WPAForge の UI 概要" width="100%">
+<img src="docs/shots/v197/ui-overview.gif" alt="WPAForge の UI 概要" width="100%">
 
-<sub>UI 概要 — 観測 → クラック → ヒット → 辞書の 4 ステップ（1 フレーム 2 秒）</sub>
+<sub>UI 概要 — 観測 → クラック → 監査 → 脆弱性利用の 7 ページ（1 フレーム約 1 秒）</sub>
 
 <p align="center">
-  <img src="docs/shots/v122/01-observe.png" width="23%">
-  <img src="docs/shots/v122/02-crack.png" width="23%">
-  <img src="docs/shots/v122/03-found.png" width="23%">
-  <img src="docs/shots/v122/04-dicts.png" width="23%">
+  <img src="docs/shots/v197/01-observe.png" width="24%">
+  <img src="docs/shots/v197/02-crack.png" width="24%">
+  <img src="docs/shots/v197/03-audit.png" width="24%">
+  <img src="docs/shots/v197/04-vuln.png" width="24%">
 </p>
 <p align="center">
-  <img src="docs/shots/v122/05-lan.png" width="23%">
-  <img src="docs/shots/v122/06-channels.png" width="23%">
-  <img src="docs/shots/v122/07-audit.png" width="23%">
-  <img src="docs/shots/v122/08-settings.png" width="23%">
+  <img src="docs/shots/v197/05-dicts.png" width="32%">
+  <img src="docs/shots/v197/06-lan.png" width="32%">
+  <img src="docs/shots/v197/07-settings.png" width="32%">
 </p>
-<p align="center"><sub>① 観測（スペクトラムレーダー） · ② クラック（進捗と速度） · ③ ヒット（パスフレーズ + ワンタップコピー） · ④ 辞書（ヒット率順、ローカルの記録付き）<br>⑤ LAN 偵察（デバイスと開いているポート） · ⑥ 信号の分布とチャンネルのアドバイス · ⑦ 監査（復元状態／辞書／強度／オフライン検証） · ⑧ 設定（権限とキープアライブ）</sub></p>
-
-> **注**：これらのスクリーンショットは v1.9.22 の UI です。辞書管理ページ、複数辞書プランのカード、ゴミ箱は後から追加されたもので、撮り直していません。モックアップや合成画像はここには置いていません。
+<p align="center"><sub>① 観測（スペクトラムレーダーとチャンネル） · ② クラック（進捗と速度） · ③ 監査（オフライン検証と復元状態） · ④ 脆弱性利用（モジュール台）<br>⑤ 辞書（ヒット率順） · ⑥ LAN 偵察（デバイスと開いているポート） · ⑦ 設定（権限とキープアライブ）</sub></p>
 
 ## 他の方法との比較
 
@@ -296,7 +294,7 @@ Root が必須の理由：判定の処理には `su + cmd wifi` が必要です�
 Gradle は使いません。2 段階の手動チェーンです：
 
 ```sh
-WP_VERSION_CODE=157 WP_VERSION_NAME=1.9.61 sh 1-aapt2.sh  # device side: aapt2 resource compile (version set here)
+WP_VERSION_CODE=193 WP_VERSION_NAME=1.9.97 sh 1-aapt2.sh  # device side: aapt2 resource compile (version set here)
 sh 2-build-dex.sh                                       # desktop side: javac + d8 + signing (needs WP_FORGE_KS*)
 ```
 

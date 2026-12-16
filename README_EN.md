@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · Root required
+**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · Root required
 
 <img src="docs/qr-dl.png" alt="Scan to install" width="104">
 
@@ -83,6 +83,7 @@
   `.cap` / `.pcap` **cannot be imported directly** — convert with `hcxpcapngtool` first
 - Dictionary search, merge and editing (contains / prefix / suffix / regex)
 - Keeps running with the screen locked; survives being killed (progress is persisted)
+- **Exploit consoles**: three built-in management-plane modules for public CVEs (ASUS privilege to root / GL.iNet WebDAV overreach / TP-Link admin credential recovery), runnable from the console on the same subnet
 
 ## Two ways to run
 
@@ -278,27 +279,22 @@ The header is a single line — `Updated just now` / `Updated Ns ago`, extended 
 
 ## Screenshots
 
-<img src="docs/shots/v122/ui-overview-v122.gif" alt="WPAForge UI overview" width="100%">
+<img src="docs/shots/v197/ui-overview.gif" alt="WPAForge UI overview" width="100%">
 
-<sub>UI overview — observe → crack → hit → dictionaries, four steps (2s per frame)</sub>
+<sub>UI overview — observe → crack → audit → exploit, seven pages (about 1s per frame)</sub>
 
 <p align="center">
-  <img src="docs/shots/v122/01-observe.png" width="23%">
-  <img src="docs/shots/v122/02-crack.png" width="23%">
-  <img src="docs/shots/v122/03-found.png" width="23%">
-  <img src="docs/shots/v122/04-dicts.png" width="23%">
+  <img src="docs/shots/v197/01-observe.png" width="24%">
+  <img src="docs/shots/v197/02-crack.png" width="24%">
+  <img src="docs/shots/v197/03-audit.png" width="24%">
+  <img src="docs/shots/v197/04-vuln.png" width="24%">
 </p>
 <p align="center">
-  <img src="docs/shots/v122/05-lan.png" width="23%">
-  <img src="docs/shots/v122/06-channels.png" width="23%">
-  <img src="docs/shots/v122/07-audit.png" width="23%">
-  <img src="docs/shots/v122/08-settings.png" width="23%">
+  <img src="docs/shots/v197/05-dicts.png" width="32%">
+  <img src="docs/shots/v197/06-lan.png" width="32%">
+  <img src="docs/shots/v197/07-settings.png" width="32%">
 </p>
-<p align="center"><sub>① Observe (spectrum radar) · ② Crack (progress &amp; rate) · ③ Hit (passphrase + one-tap copy) · ④ Dictionaries (ranked by hit rate, with local record)<br>⑤ LAN recon (devices &amp; open ports) · ⑥ Signal distribution &amp; channel advice · ⑦ Audit (restore state / dictionary / strength / offline check) · ⑧ Settings (permissions &amp; keep-alive)</sub></p>
-
-> **Note**: these screenshots show the v1.9.22 UI. The dictionary management page, the
-> multi-dictionary plan card and the trash bin were added later and have not been
-> re-photographed; no mock-ups or composites are placed here.
+<p align="center"><sub>① Observe (spectrum radar &amp; channels) · ② Crack (progress &amp; rate) · ③ Audit (offline check &amp; restore state) · ④ Exploit consoles<br>⑤ Dictionaries (ranked by hit rate) · ⑥ LAN recon (devices &amp; open ports) · ⑦ Settings (permissions &amp; keep-alive)</sub></p>
 
 ## How it compares
 

@@ -104,7 +104,8 @@ public final class DictEditorDialog {
         area.setText(original);
         area.setSelection(0);
         area.setMovementMethod(new ScrollingMovementMethod());
-        area.setBackgroundColor(AmberTheme.CARD_3);
+        area.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit
+                .glassStroked(dp * 6f, Math.max(1f, dp * 0.6f)));   // 1.9.97 冰晶玻璃
 
         final HorizontalScrollView hsv = new HorizontalScrollView(act);
         hsv.setHorizontalScrollBarEnabled(true);
@@ -113,7 +114,8 @@ public final class DictEditorDialog {
 
         final LinearLayout body = new LinearLayout(act);
         body.setOrientation(LinearLayout.HORIZONTAL);
-        body.setBackgroundColor(AmberTheme.CARD_3);
+        body.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit
+                .glassStroked(dp * 8f, Math.max(1f, dp * 0.6f)));   // 1.9.97 冰晶玻璃
         body.addView(gutter, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         body.addView(hsv, new LinearLayout.LayoutParams(

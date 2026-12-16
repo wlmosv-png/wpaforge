@@ -19,7 +19,7 @@ import java.util.List;
  *       一一对应，否则会出现「页面琥珀、弹窗青灰」的两张皮。</li>
  *   <li><b>主题已接上</b>：AndroidManifest 必须用 {@code @style/WPFTheme}，
  *       且该 style 里声明了 {@code android:alertDialogTheme}（系统弹窗也走同一套）。</li>
- *   <li><b>结构没被 UI 改动带走</b>：五个页签、各页的入口方法、按钮回调
+ *   <li><b>结构没被 UI 改动带走</b>：六个页签、各页的入口方法、按钮回调
  *       与数据绑定方法必须仍在（UI 重构不许顺手删业务接线）。</li>
  * </ol>
  *
@@ -139,10 +139,10 @@ public class ThemeConsistencyTest {
         System.out.println("== T5 UI 重构没有带走业务接线 ==");
         String ma = read(SRC + "MainActivity.java");
         String maCode = stripComments(ma);
-        eq("五个页签仍在", 5, countOf(maCode, "makeTab(L.s("));
+        eq("六个页签仍在", 6, countOf(maCode, "makeTab(L.s("));
         for (String sig : new String[]{"private void buildObserveTab()", "private void buildAuditTab()",
                 "private void buildConnectTab()", "private void buildWpsTab()",
-                "private void buildSettingsTab()", "private void showTargetPicker()",
+                "private void buildExploitTab()", "private void buildSettingsTab()", "private void showTargetPicker()",
                 "private void showDictSource()", "private void startConnect()",
                 "private void syncButtons()", "public void onProgress(int tested, int total, ",
                 "public void onTaskDone(TaskQueue.Task task, String hitPassword, String outcome) ",

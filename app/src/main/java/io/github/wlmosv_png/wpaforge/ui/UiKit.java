@@ -77,6 +77,28 @@ public final class UiKit {
         return sld;
     }
 
+    // ---------------------------------------------------------------- 冰晶玻璃（1.9.97）
+
+    /**
+     * 玻璃磨砂底：半透明渐变 + 圆角。
+     *
+     * <p>与 {@link #round} 的区别：不是实心色块，而是透出底层环境光的磨砂面。
+     * 深色系表面（卡片、胶囊、工具条）统一走这里，整页才有「玻璃在光里」的层次。
+     */
+    public static Drawable glassRound(float radiusPx) {
+        return io.github.wlmosv_png.wpaforge.ui.GlassKit.glassFill(radiusPx);
+    }
+
+    /** 玻璃磨砂底 + 描边（列表行、次级面板）。 */
+    public static Drawable glassRoundStroked(float radiusPx, float strokePx) {
+        return io.github.wlmosv_png.wpaforge.ui.GlassKit.glassStroked(radiusPx, strokePx);
+    }
+
+    /** 玻璃磨砂可点底：水波纹压在磨砂面上，按下有反馈。 */
+    public static Drawable glassRipple(float radiusPx, int rippleColor) {
+        return io.github.wlmosv_png.wpaforge.ui.GlassKit.glassRipple(radiusPx, rippleColor);
+    }
+
     /**
      * 让按钮按下时给一次轻微触觉反馈。
      *

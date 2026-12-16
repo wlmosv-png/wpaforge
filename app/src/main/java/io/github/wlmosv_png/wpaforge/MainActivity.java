@@ -93,8 +93,8 @@ public class MainActivity extends Activity {
     private LinearLayout pageAudit;
     private LinearLayout pageConnect;
     private LinearLayout pageSettings;
-    private boolean[] pageBuilt = new boolean[5];   // 是否已构建过
-    private TextView tabObserve, tabAudit, tabConnect, tabWps, tabSettings;
+    private boolean[] pageBuilt = new boolean[6];   // 是否已构建过（6 页签）
+    private TextView tabObserve, tabAudit, tabConnect, tabWps, tabExploit, tabSettings;
 
     private Scanner scanner;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -869,7 +869,7 @@ public class MainActivity extends Activity {
     private void buildUi() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit.ambient(this));
 
         // 顶部标题条
         LinearLayout header = new LinearLayout(this);
@@ -922,11 +922,13 @@ public class MainActivity extends Activity {
         tabAudit = makeTab(L.s("审计", "Audit"), 1);
         tabConnect = makeTab(L.s("破解", "Crack"), 2);
         tabWps = makeTab(L.s("WPS", "WPS"), 3);
-        tabSettings = makeTab(L.s("设置", "More"), 4);
+        tabExploit = makeTab(L.s("漏洞利用", "Vuln"), 4);
+        tabSettings = makeTab(L.s("设置", "More"), 5);
         tabs.addView(tabObserve, gapWeight(10));
         tabs.addView(tabAudit, gapWeight(10));
         tabs.addView(tabConnect, gapWeight(10));
         tabs.addView(tabWps, gapWeight(10));
+        tabs.addView(tabExploit, gapWeight(10));
         tabs.addView(tabSettings, gapWeight(0));
         root.addView(tabs);
 
@@ -942,7 +944,7 @@ public class MainActivity extends Activity {
         // 即使 insets 拿不到也不会让最后一行落进手势区。
         content.setPadding(px(16), px(8), px(16), px(32));
 
-        // 四个页面各建一次，之后只切换可见性 ——
+        // 六个页面各建一次，之后只切换可见性 ——
         // 这样切页签不会丢日志、不会重置滚动、不会丢按钮状态
         pageObserve = new LinearLayout(this);
         pageObserve.setOrientation(LinearLayout.VERTICAL);
@@ -954,10 +956,13 @@ public class MainActivity extends Activity {
         pageSettings.setOrientation(LinearLayout.VERTICAL);
         pageWps = new LinearLayout(this);
         pageWps.setOrientation(LinearLayout.VERTICAL);
+        pageExploit = new LinearLayout(this);
+        pageExploit.setOrientation(LinearLayout.VERTICAL);
         content.addView(pageObserve);
         content.addView(pageAudit);
         content.addView(pageConnect);
         content.addView(pageWps);
+        content.addView(pageExploit);
         content.addView(pageSettings);
         sv.addView(content, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -1274,7 +1279,7 @@ public class MainActivity extends Activity {
      * 顶部页签。
      *
      * <h4>2026-12-05：英文页签必须单行（真机虚拟屏实测）</h4>
-     * 5 个页签 weight=1，每格 60dp。中文「观测/审计/破解/WPS/设置」
+     * 6 个页签 weight=1，每格约 50dp。中文「观测/审计/破解/WPS/漏洞利用/设置」
      * 都是 2 字（约 30dp），刚好；英文 Observe / Settings 是 7~8 字符
      * （约 55~60dp），加上 letterSpacing 就超了 —— 真机截图里
      * 「Observe」被拆成两行、「Settings」被拆成「Settin / gs」。
@@ -1303,7 +1308,7 @@ public class MainActivity extends Activity {
         currentTab = index;
 
         // 页签样式
-        TextView[] tabs = {tabObserve, tabAudit, tabConnect, tabWps, tabSettings};
+        TextView[] tabs = {tabObserve, tabAudit, tabConnect, tabWps, tabExploit, tabSettings};
         for (int i = 0; i < tabs.length; i++) {
             boolean on = (i == index);
             // 选中：实心琥珀 + 深字 + 加粗；未选中：**无描边**的暗底 + 弱字 + 常规。
@@ -1317,7 +1322,7 @@ public class MainActivity extends Activity {
                     : Typeface.DEFAULT);
         }
 
-        LinearLayout[] pages = {pageObserve, pageAudit, pageConnect, pageWps, pageSettings};
+        LinearLayout[] pages = {pageObserve, pageAudit, pageConnect, pageWps, pageExploit, pageSettings};
 
         // 首次访问该页时才构建内容
         if (!pageBuilt[index]) {
@@ -1326,6 +1331,7 @@ public class MainActivity extends Activity {
                 case 1: buildAuditTab(); break;
                 case 2: buildConnectTab(); break;
                 case 3: buildWpsTab(); break;
+                case 4: buildExploitTab(); break;
                 default: buildSettingsTab(); break;
             }
             pageBuilt[index] = true;
@@ -1340,8 +1346,8 @@ public class MainActivity extends Activity {
 
         /* 切页后回到顶部（2026-12-05 全系统审计 U-01）。
          *
-         * mainScroll 是**五个页面共用的同一个 ScrollView** ——
-         * pageObserve / pageAudit / pageConnect / pageWps / pageSettings
+         * mainScroll 是**六个页面共用的同一个 ScrollView** ——
+         * pageObserve / pageAudit / pageConnect / pageWps / pageExploit / pageSettings
          * 都 addView 到同一个 content。所以切页只是切可见性，
          * scrollY 会沿用上一页的位置：用户在破解页滚到中部，切到 WPS 页
          * 就停在「中部」，看起来像页面自己跳了。
@@ -1389,7 +1395,7 @@ public class MainActivity extends Activity {
 
     // ==================== WPS PIN 模式（第 5 页） ====================
 
-    private LinearLayout pageWps;
+    private LinearLayout pageWps, pageExploit;
     private LinearLayout wpsTargetList;
     /** 顶部目标卡的 SSID / BSSID / 能力标签（成员字段，选中目标与扫描完成后刷新）。 */
     private TextView wpsTargetSsidV;
@@ -6141,7 +6147,7 @@ public class MainActivity extends Activity {
     }
 
     /** 每个页面各自只演一次。 */
-    private final boolean[] assemblePlayed = new boolean[5];
+    private final boolean[] assemblePlayed = new boolean[6];
     private AssembleOverlay assembleOverlay;
 
     /**
@@ -6203,7 +6209,7 @@ public class MainActivity extends Activity {
 
             java.util.List<View> tabs = new java.util.ArrayList<>();
             if (index == 0) {
-                View[] all = {tabObserve, tabAudit, tabConnect, tabWps, tabSettings};
+                View[] all = {tabObserve, tabAudit, tabConnect, tabWps, tabExploit, tabSettings};
                 for (View t : all) if (t != null) tabs.add(t);
             }
 
@@ -6224,6 +6230,7 @@ public class MainActivity extends Activity {
             case 1: return pageAudit;
             case 2: return pageConnect;
             case 3: return pageWps;
+            case 4: return pageExploit;
             default: return pageSettings;
         }
     }
@@ -11760,9 +11767,13 @@ public class MainActivity extends Activity {
         return lp;
     }
 
-    /** 静态圆角面（卡片内部、日志底）：无可点语义，不加波纹 */
+    /** 静态圆角面（卡片内部、日志底）：无可点语义，不加波纹。
+     *  1.9.97：深色表面一律磨砂玻璃，亮色保持实心。 */
     private android.graphics.drawable.Drawable roundBgStatic(int color, float radiusDp) {
-        return io.github.wlmosv_png.wpaforge.ui.UiKit.round(color, dp(radiusDp));
+        if (isLight(color)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.round(color, dp(radiusDp));
+        }
+        return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRound(dp(radiusDp));
     }
 
     /**
@@ -13687,8 +13698,7 @@ public class MainActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setBackground(io.github.wlmosv_png.wpaforge.ui.UiKit.roundStroked(
-                AmberTheme.CARD, AmberTheme.EDGE,
+        row.setBackground(io.github.wlmosv_png.wpaforge.ui.UiKit.glassRoundStroked(
                 dp(AmberTheme.RADIUS_CARD), dp(0.8f)));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -15838,6 +15848,125 @@ public class MainActivity extends Activity {
      * 每个设置键、默认值、点击回调、确认条件、读写方式与改版前完全相同
      * （PIN 的两条分支、一键修复的白名单命令、连接自测与导出日志的入口都原样保留）。
      */
+    private void buildExploitTab() {
+        pageExploit.removeAllViews();
+
+        LinearLayout top = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD);
+        TextView t = new TextView(this);
+        t.setText(L.s("漏洞利用", "Exploitation"));
+        t.setTextSize(AmberTheme.FS_DISPLAY);
+        t.setTextColor(TEXT);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
+        top.addView(t);
+        TextView sub = new TextView(this);
+        sub.setTextSize(AmberTheme.FS_BODY);
+        sub.setTextColor(TEXT_DIM);
+        sub.setLineSpacing(px(3), 1f);
+        sub.setText(L.s(
+                "已实测的公开漏洞利用模块，每条都有公开 PoC、已对拍验证。先连上同一 WiFi/局域网、满足前提，即可在对应利用台里直接使用。",
+                "Verified public exploit modules, each backed by a public PoC and validated. Join the same WiFi/LAN and meet the preconditions, then run it in the console."));
+        top.addView(sub, topGap(8));
+        pageExploit.addView(top);
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.springIn(top, 0L);
+
+        pageExploit.addView(sectionLabel(L.s("模块", "MODULES")));
+
+        LinearLayout mAsu = moduleCard(
+                L.s("认证绕过 · 高危", "Auth bypass · high"), AmberTheme.WARN, AmberTheme.WARN_BG,
+                "CVE-2026-93489",
+                L.s("ASUS 路由器提权 → root", "ASUS router privilege to root"),
+                L.s("未认证伪造管理员访问票 → 启用 SSH 注入公钥，拿到 root 权限。", "Forge an admin ticket, then enable SSH + inject a key → root."),
+                io.github.wlmosv_png.wpaforge.ui.ExploitActivity.class);
+        pageExploit.addView(mAsu, sectionGap());
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.springIn(mAsu, 60L);
+
+        LinearLayout mGli = moduleCard(
+                L.s("认证绕过 · 高危", "Auth bypass · high"), AmberTheme.WARN, AmberTheme.WARN_BG,
+                "CVE-2026-19979",
+                L.s("GL.iNet WebDAV 越权", "GL.iNet WebDAV overreach"),
+                L.s("WebDAV COPY/MOVE 对目标路径不鉴权，越权读写路由器文件。", "WebDAV skips the destination check, reading/writing router files."),
+                io.github.wlmosv_png.wpaforge.ui.GlinetWebdavActivity.class);
+        pageExploit.addView(mGli, sectionGap());
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.springIn(mGli, 130L);
+
+        LinearLayout mTp = moduleCard(
+                L.s("认证绕过 · 中危", "Auth bypass · med"), AmberTheme.WARN, AmberTheme.WARN_BG,
+                "CVE-2026-109506",
+                L.s("TP-Link 管理员凭据恢复", "TP-Link admin credential recovery"),
+                L.s("捕获一次登录，反推可用的管理员密码，拿到路由器管理权限。", "Capture one login, recover working admin passwords → router admin."),
+                io.github.wlmosv_png.wpaforge.ui.TpLinkSuActivity.class);
+        pageExploit.addView(mTp, sectionGap());
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.springIn(mTp, 200L);
+
+        pageExploit.addView(sectionLabel(L.s("说明", "NOTES")));
+        LinearLayout note = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD);
+        TextView nt = new TextView(this);
+        nt.setTextSize(AmberTheme.FS_SMALL);
+        nt.setTextColor(TEXT_DIM);
+        nt.setLineSpacing(px(3), 1f);
+        nt.setText(L.s(
+                "· 前提：与目标路由器同网段、目标为受影响版本；每个利用台内都写明了硬条件。\n" +
+                "· 加解密核心均已与公开 PoC 逐字节对拍；功能链路已对 mock 靶机验证。\n" +
+                "· Stage 2 / 覆盖类操作会改设备配置，跑完请在利用台里「清理」。\n" +
+                "· 仅用于自有或已授权设备。",
+                "· Preconditions: same subnet as the target, affected firmware — each console lists its hard requirements.\n" +
+                "· Crypto cores byte-identical to the public PoC; chains validated against mock targets.\n" +
+                "· Stage 2 / overwrite actions modify the device — run Cleanup after.\n" +
+                "· Authorised devices only."));
+        note.addView(nt);
+        pageExploit.addView(note, sectionGap());
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.springIn(note, 270L);
+    }
+
+    /** 漏洞利用首页的统一模块卡：徽标 + 标题 + 一句话 + 打开利用台。 */
+    private LinearLayout moduleCard(String sevText, int sevFg, int sevBg, String cve,
+                                    String title, String one, Class<?> cls) {
+        LinearLayout card = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD);
+        LinearLayout badges = new LinearLayout(this);
+        badges.setOrientation(LinearLayout.HORIZONTAL);
+        TextView sev = new TextView(this);
+        sev.setText(sevText);
+        sev.setTextSize(AmberTheme.FS_LABEL);
+        sev.setTextColor(sevFg);
+        sev.setLetterSpacing(0.04f);
+        sev.setPadding(px(10), px(4), px(10), px(4));
+        sev.setBackground(roundBgStatic(sevBg, AmberTheme.RADIUS_CHIP));
+        badges.addView(sev);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.leftMargin = px(8);
+        TextView cv = new TextView(this);
+        cv.setText(cve);
+        cv.setTextSize(AmberTheme.FS_LABEL);
+        cv.setTextColor(ACCENT);
+        cv.setLetterSpacing(0.04f);
+        cv.setPadding(px(10), px(4), px(10), px(4));
+        cv.setBackground(roundBgStatic(AmberTheme.ACCENT_BG, AmberTheme.RADIUS_CHIP));
+        badges.addView(cv, bl);
+        card.addView(badges);
+
+        TextView nm = new TextView(this);
+        nm.setText(title);
+        nm.setTextSize(AmberTheme.FS_TITLE);
+        nm.setTextColor(TEXT);
+        nm.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        card.addView(nm, topGap(10));
+
+        TextView one2 = new TextView(this);
+        one2.setText(one);
+        one2.setTextSize(AmberTheme.FS_BODY);
+        one2.setTextColor(TEXT_DIM);
+        one2.setLineSpacing(px(3), 1f);
+        card.addView(one2, topGap(6));
+
+        final Class<?> target = cls;
+        Button open = AmberTheme.action(this, dp, L.s("打开利用台", "Open console"), AmberTheme.BTN_PRIMARY);
+        open.setOnClickListener(v -> startActivity(new android.content.Intent(this, target)));
+        card.addView(open, topGap(12));
+        return card;
+    }
+
     private void buildSettingsTab() {
         if (radar != null) radar.stopSpin();
 
@@ -16757,8 +16886,15 @@ public class MainActivity extends Activity {
      * 结果是「按下去什么都没变」。现在可点元素自带水波纹，禁用态压暗。
      */
     private android.graphics.drawable.Drawable roundBg(int color, float radiusDp) {
-        return io.github.wlmosv_png.wpaforge.ui.UiKit.ripple(color, dp(radiusDp));
+        // 1.9.97 冰晶玻璃：亮色（琥珀主色）保持实心，深色表面一律走磨砂玻璃，
+        // 胶囊与卡片同处一个「玻璃在环境光里」的体系，不再各自一块死黑。
+        if (isLight(color)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.ripple(color, dp(radiusDp));
+        }
+        return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRipple(
+                dp(radiusDp), io.github.wlmosv_png.wpaforge.ui.UiKit.rippleColorOf(color));
     }
+
 
     /**
      * 带描边的圆角底。

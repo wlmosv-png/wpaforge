@@ -73,14 +73,14 @@ public class CrackPageLayoutTest {
         ok("能定位 onProgress 回调", !progressCb.isEmpty());
         ok("能定位 applyStreamHeight", !streamHeight.isEmpty());
 
-        System.out.println("== 1. 顶部导航：五个入口与原有行为 ==");
-        String[] tabs = {"观测", "审计", "破解", "WPS", "设置"};
+        System.out.println("== 1. 顶部导航：六个入口与原有行为 ==");
+        String[] tabs = {"观测", "审计", "破解", "WPS", "漏洞利用", "设置"};
         int tabFound = 0;
         for (String t : tabs) {
             if (ma.contains("makeTab(L.s(\"" + t + "\", ")) tabFound++;
         }
-        eq("五个导航入口全部保留", 5, tabFound);
-        for (int i = 0; i < 5; i++) {
+        eq("六个导航入口全部保留", 6, tabFound);
+        for (int i = 0; i < 6; i++) {
             ok("页签 " + i + " 仍绑定 showTab(" + i + ")",
                     ma.contains("makeTab(L.s(\"" + tabs[i] + "\", ") && ma.contains(", " + i + ");"));
         }

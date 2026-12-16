@@ -86,7 +86,7 @@ public class LanProbeActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit.ambient(this));
 
         // ======== 顶栏 ========
         LinearLayout bar = new LinearLayout(this);

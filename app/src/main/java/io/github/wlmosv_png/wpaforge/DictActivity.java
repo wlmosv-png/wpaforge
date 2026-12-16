@@ -219,7 +219,7 @@ public class DictActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit.ambient(this));
 
         // ── 标题区 ──
         LinearLayout head = new LinearLayout(this);
@@ -2707,12 +2707,27 @@ public class DictActivity extends Activity {
     /** 圆角背景 */
     /** 圆角背景 —— 走 UiKit：可点元素自带水波纹与禁用态压暗 */
     private android.graphics.drawable.Drawable roundBg(int color, float radiusDp) {
+        // 1.9.97：深色表面走磨砂玻璃波纹，亮色保持实心波纹
+        if (!isLight(color)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRipple(
+                    px(radiusDp), io.github.wlmosv_png.wpaforge.ui.UiKit.rippleColorOf(color));
+        }
         return io.github.wlmosv_png.wpaforge.ui.UiKit.ripple(color, px(radiusDp));
+    }
+
+    /** 亮度判定：与 MainActivity 同口径（1.9.97 玻璃化用）。 */
+    private boolean isLight(int color) {
+        int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+        return (r * 299 + g * 587 + b * 114) / 1000 >= 140;
     }
 
     /** 同 {@link #roundBg}，外加一条极淡描边 —— 近黑底上「卡片/行」的分组靠它立住。 */
     private android.graphics.drawable.Drawable roundBgStroked(int fill, int edge,
                                                              float radiusDp, float strokeDp) {
+        if (!isLight(fill)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRoundStroked(
+                    px(radiusDp), Math.max(1f, px(strokeDp)));
+        }
         return io.github.wlmosv_png.wpaforge.ui.UiKit.roundStroked(
                 fill, edge, px(radiusDp), Math.max(1f, px(strokeDp)));
     }

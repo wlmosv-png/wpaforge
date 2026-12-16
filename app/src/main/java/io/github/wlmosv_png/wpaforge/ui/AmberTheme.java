@@ -238,6 +238,7 @@ public final class AmberTheme {
         t.setTextSize(FS_LABEL);
         t.setTextColor(TEXT_DIM);
         t.setLetterSpacing(0.12f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -248,6 +249,7 @@ public final class AmberTheme {
         t.setTextColor(TEXT);
         t.setTypeface(Typeface.MONOSPACE);
         t.setSingleLine(true);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -273,6 +275,7 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -309,6 +312,7 @@ public final class AmberTheme {
         t.setTextColor(TEXT_DIM);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setLetterSpacing(0.02f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -330,6 +334,7 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
         v.addView(t);
         if (hint != null && !hint.isEmpty()) {
             TextView h = new TextView(c);
@@ -382,10 +387,12 @@ public final class AmberTheme {
             case BTN_PRIMARY:
                 b.setTextColor(ON_ACCENT);
                 b.setBackground(UiKit.ripple(ACCENT, r));
+                b.setElevation(3f * density);   // 主操作微微抬升，立体感
                 break;
             case BTN_DANGER:
                 b.setTextColor(DANGER);
                 b.setBackground(UiKit.rippleStroked(DANGER_SOFT_BG, DANGER_EDGE, r, 0.8f * density));
+                b.setElevation(3f * density);
                 break;
             case BTN_NEUTRAL:
                 b.setTextColor(TEXT);
@@ -421,6 +428,7 @@ public final class AmberTheme {
         t.setTextSize(FS_TITLE);
         t.setTextColor(TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -431,6 +439,7 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setLineSpacing(Math.round(4 * c.getResources().getDisplayMetrics().density), 1f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 

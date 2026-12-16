@@ -901,6 +901,7 @@ public class MainActivity extends Activity {
         sub.setText(L.s("WPA 密码破解工具 · 仅限自有网络", "WPA password cracker · authorised networks only"));
         sub.setTextSize(AmberTheme.FS_LABEL);
         sub.setTextColor(TEXT_DIM);
+        sub.setIncludeFontPadding(false);
         header.addView(sub);
         root.addView(header);
 
@@ -1392,6 +1393,8 @@ public class MainActivity extends Activity {
             tabs[i].setTypeface(on
                     ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     : Typeface.DEFAULT);
+            // 选中页签微微抬升，与未选中拉开层次
+            tabs[i].setElevation(on ? 3f * dp : 0f);
         }
 
         LinearLayout[] pages = {pageObserve, pageAudit, pageConnect, pageWps, pageExploit, pageSettings};
@@ -5515,15 +5518,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    private TextView sectionLabel(String s) {
+    /** 分区标题：左侧小琥珀竖条 + 上锁字距的标签。竖条是全应用统一的视觉锚点，
+     *  让每个分区的标题一眼能定位，比纯文字更有设计感。 */
+    private LinearLayout sectionLabel(String s) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(px(4), px(20), 0, px(10));
+        View bar = new View(this);
+        bar.setBackground(roundBg(ACCENT, 2f));
+        bar.setLayoutParams(new LinearLayout.LayoutParams(px(3), px(13)));
+        row.addView(bar);
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(AmberTheme.FS_LABEL);
         t.setTextColor(ACCENT);
         t.setLetterSpacing(0.16f);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        t.setPadding(px(4), px(20), 0, px(10));
-        return t;
+        t.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = px(8);
+        row.addView(t, lp);
+        return row;
     }
 
     private final Scanner.Listener scanListener = new Scanner.Listener() {

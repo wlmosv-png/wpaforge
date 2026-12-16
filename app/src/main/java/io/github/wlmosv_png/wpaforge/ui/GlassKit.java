@@ -172,7 +172,7 @@ public final class GlassKit {
         return new AmbientDrawable(c);
     }
 
-    /** 环境光底实现：两个径向渐变光晕 + 整体暗角。 */
+    /** 环境光底实现：两个径向渐变光晕 + 整体暗角 + 极淡噪点颗粒。 */
     private static final class AmbientDrawable extends Drawable {
 
         private final float d;
@@ -180,8 +180,27 @@ public final class GlassKit {
         private final float cx1 = 0.16f, cy1 = 0.06f;
         private final float cx2 = 0.86f, cy2 = 0.94f;
 
+        // 噪点颗粒：静态缓存一张小灰度噪声，平铺在光晕之上，给玻璃加一层真实材质纹理
+        // （极淡，alpha≈5%，只增加质感，不抢内容、不显脏）
+        private static android.graphics.Bitmap noiseTile;
+
         AmbientDrawable(Context c) {
             this.d = c.getResources().getDisplayMetrics().density;
+        }
+
+        private static android.graphics.Bitmap noise() {
+            if (noiseTile != null) return noiseTile;
+            int size = 128;
+            noiseTile = android.graphics.Bitmap.createBitmap(size, size,
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            int[] px = new int[size * size];
+            java.util.Random rnd = new java.util.Random(20261216L);
+            for (int i = 0; i < px.length; i++) {
+                int v = rnd.nextInt(256);
+                px[i] = (14 << 24) | (v << 16) | (v << 8) | v;   // 低 alpha 灰度噪声
+            }
+            noiseTile.setPixels(px, 0, size, 0, 0, size, size);
+            return noiseTile;
         }
 
         @Override
@@ -208,6 +227,13 @@ public final class GlassKit {
             paintGlow(canvas, w, h,
                     cx2 * w, cy2 * h, Math.max(w, h) * 0.54f,
                     GLOW_VIOLET, 0x0D);
+
+            // 极淡噪点：给整页玻璃一层真实材质纹理（高级感细节）
+            android.graphics.Paint np = new android.graphics.Paint();
+            np.setShader(new android.graphics.BitmapShader(noise(),
+                    android.graphics.BitmapShader.TileMode.REPEAT,
+                    android.graphics.BitmapShader.TileMode.REPEAT));
+            canvas.drawRect(0, 0, w, h, np);
         }
 
         private void paintGlow(Canvas canvas, int w, int h,

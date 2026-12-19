@@ -2166,10 +2166,25 @@ public class CrackService extends Service {
              *
              * 现在：先按同一判据推进到第一本可用的；全部不可用则计划落终态。
              */
-            if (p.state.isResumable()) {
-                p.state = DictPlan.State.RUNNING;
-            }
+            /* 1.9.98 修复（P0，1.9.86 引入的回归）：**归一与置运行态必须成对且有序**。
+             *
+             * 旧写法是「先置 RUNNING，再 recoverInPlace()」—— 后者做的正是
+             * 「RUNNING → PAUSED」，于是刚设好的 RUNNING 立刻被打回 PAUSED：
+             *   loadPlanForRun 返回 true（planMode 成立）
+             *   → 但 plan.state == PAUSED
+             *   → runQueue 第一道守卫 {@code plan.state != RUNNING} 直接 break
+             *   → 一条候选都没执行就打出「队列已结束」。
+             *
+             * 真机症状（1.9.86 ~ 1.9.97）：多字典计划点开始后立刻结束，
+             * 日志只有「计划状态为 PAUSED：本轮不再取新任务」+「队列已结束」，
+             * 且**缺少**下面那行「多字典计划继续运行（RUNNING）」。
+             *
+             * 现在：recoverInPlace() 只负责修 Item.local（存档一致性），
+             * 顶层状态一律交给 DictPlan.runningForResume() —— 顺序内建，
+             * 调用方无法写反。断言见 DictPlanResumeStateTest。
+             */
             p.recoverInPlace();
+            p.state = DictPlan.runningForResume(p.state);
             if (!precheckPlanCurrent(p)) {
                 /* 全部不可用：计划已落终态，本次不接管（残留任务已作废）。 */
                 plan = null;

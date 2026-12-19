@@ -402,6 +402,36 @@ public final class DictPlan {
     }
 
     /**
+     * 「接管这份计划并开始跑」时，顶层状态应当是什么（1.9.98 新增，P0 回归修复）。
+     *
+     * <h3>它替代了什么写法</h3>
+     * 旧调用点（{@code CrackService.loadPlanForRun}）是两句手写代码：
+     * <pre>
+     *   if (p.state.isResumable()) p.state = RUNNING;
+     *   p.recoverInPlace();          // ← 顺序写反
+     * </pre>
+     * 第二句的语义是「把上个进程死在执行中的 RUNNING 归一为 PAUSED」，
+     * 排在置 RUNNING 之后就把刚设好的 RUNNING 立刻打回 PAUSED。后果是
+     * 多字典计划一点开始就结束：{@code runQueue} 的第一道守卫
+     * （{@code plan.state != RUNNING}）直接 break，一条候选都不执行。
+     *
+     * <p>1.9.86 引入、1.9.97 才被用户撞出来 —— 因为两句话各自都对，
+     * 只有先后关系错，读代码时极难发现。所以现在把「归一 + 置运行态」
+     * 收敛成**一个纯函数**：调用方拿不到中间态，也就没法把顺序写反。
+     *
+     * <p>顺序由 {@code DictPlanResumeStateTest} 钉死：
+     * 输入 {@link State#RUNNING}（上个进程死在执行中）必须输出
+     * {@link State#RUNNING}（接管后继续跑），不是 {@code PAUSED}。
+     *
+     * @param onDisk 盘上/内存里的当前状态（可为 null）
+     * @return 接管后应当写入的状态；终态原样返回（不接管终态计划）
+     */
+    public static State runningForResume(State onDisk) {
+        State s = recover(onDisk);          // 必须先归一：RUNNING → PAUSED
+        return s.isResumable() ? State.RUNNING : s;
+    }
+
+    /**
      * **就地**归一（1.9.86）。与 {@link #recover(State)} 的差别：它同时修正
      * 当前条目的 {@link Item#local}。
      *

@@ -335,6 +335,14 @@ public class MainActivity extends Activity {
      * 这里不计算任何业务数字，也不新增状态位。
      */
     private TextView netMetaView;        /** 网络卡第二层：信号 · 信道 · 频段 */
+    /**
+     * 网络卡第三层：AP 的 BSSID（1.9.100）。
+     *
+     * <p>为什么必须有：现场两个 AP 都叫「2.4G-3」（92:93:7D:45:DC:EF /
+     * 6A:93:7D:41:CC:3B）。只显示 SSID 时，用户看不出这条任务是哪一个 ——
+     * 而破解、已试记录、计划文件全都按 targetKey 区分，两者是**两套独立进度**。
+     */
+    private TextView netBssidView;
     private TextView netSecChip;         /** 安全类型胶囊 */
     private TextView statHitView;        /** 已确认成功（SUCCESS / DIRECT） */
     private TextView statWrongView;      /** 已证实错误（AUTH_FAIL / DIRECT） */
@@ -8780,9 +8788,19 @@ public class MainActivity extends Activity {
                     dictStatus.setText(L.s("多字典计划: 已结束（可清理或改回单字典）",
                             "Plan: finished (clear it or switch to single)"));
                 } else {
-                    dictStatus.setText(L.f("多字典计划: %d 本 · 当前第 %d 本",
-                            "Plan: %d dictionaries · now #%d",
-                            lp.items.size(), lp.displayIndex()));
+                    /* 1.9.100：这两行必须**互补**，不能各说一遍同一件事。
+                     *
+                     * 上一行已写「多字典计划 · N 本 · 当前「名称」」，
+                     * 运行中的计划行（planLineView）写「第 K/N 本 · 完成 · 跳过 · 剩余 · %」。
+                     * 所以这里只补充**执行策略**：会不会自动接力、还剩几本、命中即停。
+                     * 早先版本在这里也写「N 本 · 当前第 K 本」，真机同屏出现两遍。 */
+                    io.github.wlmosv_png.wpaforge.audit.DictPlan.Progress pg = lp.snapshot();
+                    final int left = pg.waiting + pg.running;
+                    dictStatus.setText(L.s(
+                            (lp.autoAdvance ? "自动连跑" : "单本停")
+                                    + " · 剩余 " + left + " 本未跑 · 命中即停",
+                            (lp.autoAdvance ? "auto-advance" : "stop each")
+                                    + " · " + left + " left · stops on hit"));
                 }
                 return;
             }
@@ -8797,13 +8815,25 @@ public class MainActivity extends Activity {
         TaskQueue.Task liveT = liveQueueTask();
         if (liveT != null && liveT.dictName != null && !liveT.dictName.isEmpty()) {
             int total = liveT.dictSize > 0 ? liveT.dictSize : liveT.completedCount();
-            dictStatus.setText(L.s("任务字典: ", "Task dictionary: ") + liveT.dictName
-                    + (total > 0
-                        ? (" · " + liveT.completedCount() + "/" + total) : "")
-                    + (currentDictSkipped > 0
-                        ? L.s("（其中 " + currentDictSkipped + " 条本目标跑过，将自动跳过）",
-                              " (" + currentDictSkipped + " already tried here)")
-                        : ""));
+            /* 1.9.100：上一行（connectDictView）已经写了「已暂停 · 名称 12/2493」，
+             * 这里再写一遍名字与进度纯属重复。改成**补充信息**：
+             * 来源 + 剩余条数 + 会被自动跳过的条数。 */
+            final int remain = Math.max(0, total - liveT.completedCount());
+            final StringBuilder sb = new StringBuilder();
+            if (liveT.fromPlan) {
+                sb.append(L.s("计划任务", "plan task"));
+            } else if (currentDictSource != null && !currentDictSource.isEmpty()) {
+                sb.append(L.s("来源 ", "source ")).append(sourceLabel(currentDictSource));
+            }
+            if (total > 0) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(L.s("剩余 " + remain + " 条", remain + " left"));
+            }
+            /* 这里**不能**再拼「其中 N 条将跳过」：那个 N 属于**当前选中的字典**，
+             * 而这一行说的是**任务**那本字典（1.9.100 真机：换了通用表之后，
+             * 这一行变成「计划任务 · 剩余 2474 条 · 其中 1 条跑过将跳过」——
+             * 2474 来自旧字典、1 来自新字典，两个字典的数字混在一句话里）。 */
+            dictStatus.setText(sb.toString());
             return;
         }
         int n = dictCount();
@@ -8870,7 +8900,25 @@ public class MainActivity extends Activity {
                         L.s("用什么密码字典", "Which password source"),
                         L.s("先填线索最划算：实测命中有一半发生在第 1 条。",
                                 "Fill hints first \u2014 half of the real hits landed on candidate #1."));
-        d.addHint(L.s("当前: ", "Now: ") + sourceLabel(currentDictSource)
+        /* 1.9.100：「当前: 未选择 · 2493 条」是自相矛盾的。
+         *
+         * 真机：单字典模式、任务已暂停（有 2493 条候选、来自 01 内置弱口令常用），
+         * 而 currentDictSource 为空 → 标签回落成「未选择」，条数却是真实 2493。
+         * 用户读到的意思是「没选，但有两千多条」。
+         *
+         * 现在：有活动任务时直接用**任务那本**的名字；没有才说「未选择」，
+         * 且「未选择」不跟条数拼在一起。 */
+        final io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task liveForHeader =
+                liveQueueTask();
+        final String curNameForHeader =
+                (liveForHeader != null && liveForHeader.dictName != null
+                        && !liveForHeader.dictName.isEmpty())
+                        ? liveForHeader.dictName
+                        : (currentDictName == null ? "" : currentDictName);
+        final boolean hasCur = !curNameForHeader.isEmpty() || dictCount() > 0;
+        d.addHint(L.s("当前: ", "Now: ")
+                + (curNameForHeader.isEmpty()
+                        ? L.s("未选择", "none") : curNameForHeader)
                 + (dictCount() > 0 ? " · " + dictCount() + L.s(" 条", " entries") : "")
                 + "\n" + L.s("本目标: ", "This target: ")
                 + targetDisplayForPanel()
@@ -9887,10 +9935,52 @@ public class MainActivity extends Activity {
 
         updateDictStatus();
         updateConnectDict();
+        /* 换字典成功后的反馈必须是**一句话说清两件事**（1.9.100）：
+         *   ① 新字典已生效；② 若队列里有暂停任务，它用的还是旧字典。
+         * 真机实测：只弹「已应用 123 条」时，用户会以为点「继续」就跑新的。 */
+        final io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task liveAfterApply =
+                liveQueueTask();
+        final boolean pausedOwnsOtherDict = !empty
+                && liveAfterApply != null
+                && liveAfterApply.state == io.github.wlmosv_png.wpaforge.audit
+                        .TaskQueue.State.PAUSED
+                && liveAfterApply.dictPath != null
+                && !liveAfterApply.dictPath.isEmpty()
+                && !liveAfterApply.dictPath.equals(px);
         Toast.makeText(this, empty
                         ? L.s("已清空当前字典", "Current dictionary cleared")
-                        : L.f("已应用 %d 条", "Applied %d entries", currentDict.size()),
-                Toast.LENGTH_SHORT).show();
+                        : pausedOwnsOtherDict
+                            ? L.f("已应用 %d 条（「继续」仍跑暂存的「%s」，想用新字典点「开始破解」）",
+                                  "Applied %d — Resume still runs \"%s\"; tap Start to use the new one",
+                                  currentDict.size(),
+                                  liveAfterApply.dictName == null ? "" : liveAfterApply.dictName)
+                            : L.f("已应用 %d 条", "Applied %d entries", currentDict.size()),
+                pausedOwnsOtherDict ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+        /* 1.9.100（用户视角）：换了字典，但队列里那条暂停任务用的还是**旧字典**。
+         *
+         * 「继续」永远接着跑任务自己的字典（那是执行的真相）；
+         * 界面却已经写着新字典 —— 不说清楚，用户会以为继续跑的是新字典。
+         * 这里只提示、不改行为：想改用新字典就点「开始破解」（会另起一条任务）。
+         */
+        if (!empty) {
+            final io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task liveTask = liveQueueTask();
+            if (liveTask != null && liveTask.state == io.github.wlmosv_png.wpaforge.audit
+                    .TaskQueue.State.PAUSED) {
+                final String oldName = liveTask.dictName == null ? "" : liveTask.dictName;
+                final boolean sameDict = px != null && !px.isEmpty()
+                        && px.equals(liveTask.dictPath);
+                if (!sameDict && !oldName.isEmpty()) {
+                    appendStreamColored(L.s(
+                                    "提示：暂停中的任务仍在用「" + oldName + "」（已试 "
+                                            + liveTask.completedCount() + " 条）。"
+                                            + "点「继续」接着跑它；想改用刚选的字典，点「开始破解」。",
+                                    "Note: the paused task still uses \"" + oldName + "\" ("
+                                            + liveTask.completedCount() + " tried). "
+                                            + "Resume continues it; Start uses the new dictionary."),
+                            ACCENT);
+                }
+            }
+        }
 
         io.github.wlmosv_png.wpaforge.audit.DictSnapshot s = snap;
         dictLine(empty ? io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN
@@ -10143,7 +10233,15 @@ public class MainActivity extends Activity {
             final int idx = i;
             io.github.wlmosv_png.wpaforge.audit.DictPlan.Item it = p.items.get(i);
             final String name = it.name;
-            final String status = io.github.wlmosv_png.wpaforge.audit.DictPlan.stateLabel(it.local);
+            /* 1.9.100：被准入/文件问题挡下的本子，**不得**说成「全部跑完，未命中」。
+             *
+             * 真机：计划里两本字典的文件已被删除，条目 local=DONE_MISS 且
+             * skipReason=「字典文件不存在或为空」，管理页却写着
+             * 「全部跑完，未命中」—— 用户会以为这两本真的跑过了、密码不在里面。
+             * 事实是它们一条候选都没执行。 */
+            final String status = (it.skipReason != null && !it.skipReason.isEmpty())
+                    ? L.s("跳过：" + it.skipReason, "skipped: " + it.skipReason)
+                    : io.github.wlmosv_png.wpaforge.audit.DictPlan.stateLabel(it.local);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -10476,7 +10574,7 @@ public class MainActivity extends Activity {
             final io.github.wlmosv_png.wpaforge.core.NetRecord r = arr[i];
             d.addIconItem(io.github.wlmosv_png.wpaforge.ui.DictIcons.Kind.TARGET,
                     r.displayName(),
-                    r.rssi + " dBm · " + r.security + " · ch" + r.channel
+                    r.bssid + " · " + r.rssi + " dBm · " + r.security + " · ch" + r.channel
                             + (r.wpsSupported ? " · WPS" : ""),
                     false, dd -> {
                         onTargetPicked(r);
@@ -11184,6 +11282,23 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nmlp.topMargin = px(7);
         netCard.addView(netMetaView, nmlp);
+
+        /* 第三层：BSSID（1.9.100）。
+         *
+         * 同名同 SSID 的多台 AP 是现场常态（mesh / 双频同名的 2.4G 口）。
+         * 只给 SSID 等于让用户在两套进度之间猜。
+         * 等宽小字、弱色：它是「核对用」的信息，不该跟 SSID 抢视觉。 */
+        netBssidView = new TextView(this);
+        netBssidView.setTextSize(AmberTheme.FS_MICRO);
+        netBssidView.setTextColor(AmberTheme.TEXT_FAINT);
+        netBssidView.setTypeface(Typeface.MONOSPACE);
+        netBssidView.setSingleLine(true);
+        netBssidView.setEllipsize(TextUtils.TruncateAt.END);
+        netBssidView.setVisibility(View.GONE);
+        LinearLayout.LayoutParams nblp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nblp.topMargin = px(3);
+        netCard.addView(netBssidView, nblp);
 
         // 第二层之二：执行通道 / 每次耗时（沿用 updateConnectMode 的既有实现）
         connectModeView = new TextView(this);
@@ -12007,6 +12122,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * 冷启动 / 重进页面时，把进度卡的数字从**队列任务**恢复（1.9.100）。
+     *
+     * <h3>用户看到的矛盾</h3>
+     * 暂停态从进程外重新打开应用：任务卡写着「已试 8 / 2493」，
+     * 而上面的大进度卡写着「已执行 —　/　总数 —」，右上角百分比是「—」。
+     * 同一屏两组数字，一组有值一组没有 —— 用户不知道到底跑到哪。
+     *
+     * <h3>为什么是「恢复」而不是「计算」</h3>
+     * 数字全部来自 {@code Task.completedCount()} 与 {@code dictSize}
+     * （任务卡、进度卡、进度条本来就共用这一口径），这里只是把同一份权威
+     * 搬进进度模型，不新增任何估算。
+     *
+     * <p>只在任务 id 变化时灌一次：任务内由 onProgress / onCursorState 实时更新，
+     * 不能被这里覆盖回去。
+     */
+    private void seedProgressFromQueue() {
+        io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task t = runningTaskForProgress();
+        if (t == null || t.id == null) return;
+        if (t.id.equals(pgSeedTaskId)) return;
+        pgSeedTaskId = t.id;
+        pgDictSize = Math.max(0, t.dictSize);
+        pgExec = Math.max(0, t.completedCount());
+        pgExcluded = Math.max(0, t.excluded);
+        pgPhase = 1;
+        pgRecheck = t.recheckCount();
+        /* 这里**只动模型**，不写视图。
+         *
+         * 1.9.100 实测踩到过：本方法可能被更早的 refreshQueue 调用到，
+         * 那时 pageConnect 还没构建（countsLineView == null）——
+         * renderCountsLine 直接 return，而 pgSeedTaskId 已经记下，
+         * 之后真页面建好时反而不灌了，界面永远停在「已执行 — / 总数 —」。
+         * 所以渲染交给 renderProgressCardState 每次统一做（幂等、便宜）。 */
+    }
+
+    /** 进度模型当前对应的任务 id（用于判断是否需要从队列重新灌数）。 */
+    private String pgSeedTaskId = "";
+
     private void renderProgressCardState() {
         String text;
         int color;
@@ -12019,6 +12172,20 @@ public class MainActivity extends Activity {
          * 用户在等一个永远不会来的结果。**跑完了是什么就该显示什么。** */
         boolean serviceRunning = CrackService.isRunning();
         TaskQueue.State st = currentQueueState();   // U2：唯一来源
+        /* 先灌数、再统一渲染（1.9.100）。
+         *
+         * 顺序与位置都很关键：这里每次都会重画计数行与百分比，
+         * 避免「页面还没构建时灌过一次，之后就再也不画」的死角。 */
+        seedProgressFromQueue();
+        renderCountsLine();
+        {
+            final int[] pair0 = progressPair();
+            if (statPctView != null && pair0[1] > 0) {
+                statPctView.setText(io.github.wlmosv_png.wpaforge.ui.CrackHud
+                        .percentLabel(pair0[0], pair0[1]));
+                statPctView.setTextColor(ACCENT);
+            }
+        }
         /*
          * 状态视觉统一（2026-11-02 收口）。
          *
@@ -12122,10 +12289,26 @@ public class MainActivity extends Activity {
             countsLineView.setVisibility(hasData ? View.VISIBLE : View.GONE);
         }
         if (statRowView != null) {
-            statRowView.setVisibility(hasData ? View.VISIBLE : View.GONE);
+            /* 1.9.100：三格结论（破解成功 / 未命中 / 环境异常）只在**真有分布数据**时出现。
+             *
+             * 真机：暂停任务冷启动，计数行写着「已试 12 条 · 已确认错误 2 条 / 共 2493 条」，
+             * 下面三格却是「— / — / —」—— 同一张卡两套口径，看着像没加载完。
+             * 这三格的数字来自服务端 VerdictTally 回调，进程重启后确实没有；
+             * 那就别摆三个破折号（与「没数据就不占位」同一原则）。 */
+            boolean hasTally = lastTallyConfirmed > 0
+                    || lastTallyInconclusive > 0
+                    || !lastOutcomeLabel.isEmpty();
+            statRowView.setVisibility(hasTally ? View.VISIBLE : View.GONE);
         }
         if (footRowView != null) {
-            footRowView.setVisibility(hasData ? View.VISIBLE : View.GONE);
+            /* 1.9.100：暂停态没有实时速率，`footRow` 会一直挂着
+             * 「速率 待测 / 剩余 待估」—— 用户读到的是「还没准备好」，
+             * 而事实是「停了」。这一行只在**运行中**（有实时速率）或
+             * 已有结论（显示最终口径）时才有意义，暂停/准备中一律收起。 */
+            boolean footUseful = hasData
+                    && st != TaskQueue.State.PAUSED
+                    && st != TaskQueue.State.PENDING;
+            footRowView.setVisibility(footUseful ? View.VISIBLE : View.GONE);
         }
         if (statPctView != null) {
             // 右上角的大数字同理：没数据时不摆一个「—」在那儿
@@ -12148,14 +12331,23 @@ public class MainActivity extends Activity {
              * <p>现在按**队列事实**判；服务侧本来就有自我保护
              * （{@code startQueue()} 见 worker 还活着会拒绝并记一行日志），
              * 所以这里可以放行，不会真的开出两次任务。 */
-            boolean canStart = st == null || st == TaskQueue.State.PAUSED;
-            actionsHint.setText(!canStart
-                    ? L.s("任务进行中 · 可暂停或停止", "Task active · pause or stop")
-                    : serviceRunning
-                        ? L.s("上一轮还在收尾 · 现在点开始会排在它后面",
-                              "previous run is wrapping up; start will queue behind it")
-                        : L.s("可以开始 · 开始前会先登记目标配置",
-                              "Ready · the target config is saved first"));
+            /* 1.9.100：提示行必须与按钮的实际可用性一致。
+             *
+             * 旧条件把 PAUSED 当成「可以开始」，但 syncButtons() 在
+             * running||paused 时**禁用**「开始破解」—— 真机同屏出现
+             * 「可以开始 · 开始前会先登记目标配置」+ 灰色的开始按钮。
+             * 现在 PAUSED 单独给一句话，告诉用户真正可行的两条路。 */
+            boolean canStart = st == null;
+            actionsHint.setText(st == TaskQueue.State.PAUSED
+                    ? L.s("已暂停 · 点「继续」接着跑，或点「停止」结束这一条",
+                          "Paused · tap Resume to continue, or Stop to end this task")
+                    : !canStart
+                        ? L.s("任务进行中 · 可暂停或停止", "Task active · pause or stop")
+                        : serviceRunning
+                            ? L.s("上一轮还在收尾 · 现在点开始会排在它后面",
+                                  "previous run is wrapping up; start will queue behind it")
+                            : L.s("可以开始 · 开始前会先登记目标配置",
+                                  "Ready · the target config is saved first"));
             actionsHint.setTextColor(AmberTheme.TEXT_FAINT);
         }
     }
@@ -14160,7 +14352,9 @@ public class MainActivity extends Activity {
             mb.append(mode);
             mb.append(L.s(" · 过滤 ", " · filter ")).append(pol);
             if (work > 0) {
-                mb.append(L.s(" · 待执行 ", " · to run ")).append(work);
+                /* 1.9.100：跑起来之后「待执行 N」名不副实（N 是本次工作量，
+                 * 其中一些已经跑过）。改成中性的「共 N 条」。 */
+                mb.append(L.s(" · 共 ", " · ")).append(work).append(L.s(" 条", ""));
             }
             boolean show = work > 0 || !currentTargetKey().isEmpty();
             runMetaView.setText(mb.toString());
@@ -14362,6 +14556,7 @@ public class MainActivity extends Activity {
                     "No target — tap to select"));
             connectTargetView.setTextColor(TEXT_DIM);
             if (netSecChip != null) netSecChip.setVisibility(View.GONE);
+            if (netBssidView != null) netBssidView.setVisibility(View.GONE);
             if (netMetaView != null) {
                 netMetaView.setText(L.s("信号 · 信道 · 频段", "signal · channel · band"));
             }
@@ -14372,6 +14567,7 @@ public class MainActivity extends Activity {
             connectTargetView.setText(ts.displayName());
             connectTargetView.setTextColor(TEXT_DIM);
             if (netSecChip != null) netSecChip.setVisibility(View.GONE);
+            if (netBssidView != null) netBssidView.setVisibility(View.GONE);
             if (netMetaView != null) {
                 netMetaView.setText(L.s("点这里重新选择目标",
                         "Tap to pick the target again"));
@@ -14411,6 +14607,19 @@ public class MainActivity extends Activity {
                             ? L.s("   ·   上次记录，未确认", "   ·   last seen, unconfirmed")
                             : ""));
             }
+            if (netBssidView != null) {
+                /* BSSID 单独一行 —— 两个 AP 同叫「2.4G-3」时，这一行是唯一能区分它们的。
+                 * 未确认（REMEMBERED）时同样显示，但前缀说明它是上次记录的。 */
+                final String b = tn.bssid == null ? "" : tn.bssid;
+                if (b.isEmpty()) {
+                    netBssidView.setVisibility(View.GONE);
+                } else {
+                    netBssidView.setText(remembered
+                            ? L.s("AP " + b + "（上次记录）", "AP " + b + " (last seen)")
+                            : L.s("AP " + b, "AP " + b));
+                    netBssidView.setVisibility(View.VISIBLE);
+                }
+            }
         }
         updateEmptyHint();
     }
@@ -14424,7 +14633,10 @@ public class MainActivity extends Activity {
         final List<NetRecord> selectable = new ArrayList<>();
         for (NetRecord r : lastRecords) {
             if (r.security == NetRecord.Security.OPEN) continue;
-            labels.add(r.displayName() + "  (" + r.rssi + "dBm)");
+            /* 1.9.100：标签必须带 BSSID。
+             * 现场两台 AP 同名「2.4G-3」，旧标签只差 dBm，用户根本选不准 ——
+             * 而两者的已试记录、计划、进度全是**分开**的。 */
+            labels.add(r.displayName() + "   " + r.bssid + "   (" + r.rssi + "dBm)");
             selectable.add(r);
         }
         if (selectable.isEmpty()) {

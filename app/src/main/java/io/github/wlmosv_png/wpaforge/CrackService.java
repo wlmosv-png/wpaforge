@@ -659,7 +659,9 @@ public class CrackService extends Service {
          * (fromPlan=false) 永远不被计划终态阻塞 —— 旧实现无条件调
          * recoverPlanForRun()，一个已结束的残留计划会让普通任务也永远跑不起来。
          * 队列为空时仍走计划恢复（崩溃窗口：计划已推进、派生任务之前进程被杀）。 */
-        TaskQueue.Task nextPending = TaskQueue.nextPending(this);
+        /* 1.9.99：用「本轮目标」的待办判断，而不是队首任意任务 ——
+         * 否则别的目标的残留任务会让本次运行按错误目标初始化计划。 */
+        TaskQueue.Task nextPending = nextForRun();
         boolean planRelevant = PlanRecovery.planRelevant(nextPending);
         if (planRelevant && recoverPlanForRun()) return;
 
@@ -1044,6 +1046,21 @@ public class CrackService extends Service {
         return st == TaskQueue.State.DONE_HIT;
     }
 
+    /**
+     * 本轮该跑哪一条待办（1.9.99）。
+     *
+     * <p>优先「界面当前目标」（{@code Prefs} 里由 {@code TargetState} 写入的键）——
+     * 那样「顶部显示的网络」与「实际开跑的网络」永远是同一个。
+     * 当前目标没有活动任务时才回退到队列里任意活动任务（保持旧行为，
+     * 崩溃恢复、残留任务清理都依赖这个回退）。
+     */
+    private TaskQueue.Task nextForRun() {
+        String key = Prefs.targetKey(this);
+        TaskQueue.Task t = TaskQueue.nextPendingForTarget(this, key);
+        if (t == null) t = TaskQueue.nextPending(this);
+        return t;
+    }
+
     private void runQueue() {
         acquireLocks();
         ensureSystemWhitelist();
@@ -1059,7 +1076,23 @@ public class CrackService extends Service {
                 notifyQueue();
             }
         } catch (Throwable ignored) { }
-        planMode = loadPlanForRun();
+        /* 1.9.99：**一次运行只服务一个目标**。
+         *
+         * 队列允许混着多个目标的条目（真机现场：92:93 与 6A:93 各有一条暂停任务）。
+         * 旧实现每轮都取 nextPending（不看目标），于是计划按队首目标加载、
+         * 界面按另一个目标显示 —— 用户看到「显示 A、跑 B」。
+         *
+         * 现在开跑前锁定一个目标键，整轮只用它取待办；别的目标的活动任务
+         * 原样留在队列里，等用户切到那个目标再跑。
+         */
+        String runTargetKey = "";
+        try {
+            TaskQueue.Task first = nextForRun();
+            if (first != null) {
+                runTargetKey = TriedSet.targetKey(first.bssid, first.ssid);
+            }
+        } catch (Throwable ignored) { }
+        planMode = loadPlanForRun(runTargetKey);
         planBlockedThisRun = false;
         userPausedThisRun = false;
         try {
@@ -1073,8 +1106,37 @@ public class CrackService extends Service {
                             "plan state is %s: not taking new tasks", plan.state.name()));
                     break;
                 }
-                TaskQueue.Task task = TaskQueue.nextPending(this);
-                if (task == null) break;
+                TaskQueue.Task task = runTargetKey.isEmpty()
+                        ? TaskQueue.nextPending(this)
+                        : TaskQueue.nextPendingForTarget(this, runTargetKey);
+                if (task == null) {
+                    /* 本轮目标已无待办（1.9.99 修正）。
+                     *
+                     * 旧实现直接 break，于是「用户点了继续的那条任务在别的目标下」
+                     * 时，本轮一条候选都不跑就报「队列已结束」（真机 02:06）。
+                     *
+                     * 现在：先看有没有**别的目标的 PENDING** —— PENDING 意味着
+                     * 「已经排好、就等执行」，那是用户明确要继续的对象，改锁它继续。
+                     * 只有 PAUSED 时不自动接管（那需要用户显式点继续）。
+                     */
+                    TaskQueue.Task other = TaskQueue.nextPending(this);
+                    if (other != null && other.state == TaskQueue.State.PENDING) {
+                        String nk = TriedSet.targetKey(other.bssid, other.ssid);
+                        log(L.f("本轮目标已无待办；改跑「%s」的待执行任务（用户已把它置为待执行）",
+                                "no pending task for this target; switching to \"%s\" "
+                                        + "(it was queued for execution)", other.ssid));
+                        runTargetKey = nk;
+                        continue;
+                    }
+                    if (other != null) {
+                        log(L.f("本轮目标已无待办；队列里还有「%s」的暂停任务，"
+                                        + "切到该目标后再继续",
+                                "no pending tasks for this target; other targets still "
+                                        + "have paused tasks — switch to that target to resume",
+                                other.ssid));
+                    }
+                    break;
+                }
                 /*
                  * 1.9.86 修复（P0）：**计划派生的任务绝不允许当普通任务跑掉**。
                  *
@@ -1098,6 +1160,21 @@ public class CrackService extends Service {
                             task.dictName));
                     notifyQueue();
                     continue;
+                }
+                /* 1.9.99：计划模式却取到了非计划任务。
+                 * MainActivity 在开始计划前会作废同目标的单字典待办；
+                 * 走到这里说明是**别的入口**留下的（旧版本残留、直接调服务等）。
+                 * 不静默：这条任务的字典会被 applyPlanOverrides 校正成计划当前本，
+                 * 用户必须知道「你选的那本不会生效」。 */
+                if (planMode && !task.fromPlan && plan != null) {
+                    DictPlan.Item curItem = plan.current();
+                    log(L.f("注意：队列里的「%s」不是计划派生的任务，"
+                                    + "将按计划第 %d 本「%s」执行（你手选的字典不生效）",
+                            "note: task \"%s\" is not plan-derived; it will run as plan #%d "
+                                    + "\"%s\" (your chosen dictionary will not be used)",
+                            task.dictName == null ? "-" : task.dictName,
+                            plan.displayIndex(),
+                            curItem == null ? "-" : curItem.name));
                 }
                 if (task.state == TaskQueue.State.PAUSED) {
                     /* 计划模式下，计划已经明确指向这一本 —— 那条 PAUSED 就是
@@ -2101,14 +2178,24 @@ public class CrackService extends Service {
      * 转入 RUNNING；这是唯一让它重新动起来的方式（阻塞与出错都需要人显式确认）。
      */
     private boolean loadPlanForRun() {
+        return loadPlanForRun("");
+    }
+
+    /**
+     * @param runTargetKey 本轮锁定的目标键（空串 = 按队首待办推导，旧行为）
+     */
+    private boolean loadPlanForRun(String runTargetKey) {
         try {
             LAST_PLAN_SUMMARY = "";
             LAST_SKIPPED_CONFIRMED = 0;
             LAST_SKIPPED_UNDETERMINED = 0;
             planFileKey = "";
-            // 目标键来自队列里第一个待办任务 —— 与 triedSet/账本同源，
-            // 计划按这个键隔离（每个 Wi-Fi 目标一份计划）。
-            TaskQueue.Task t0 = TaskQueue.nextPending(this);
+            /* 目标键必须是**本轮要跑的那条任务**的目标 —— 与 triedSet/账本同源，
+             * 计划按这个键隔离（每个 Wi-Fi 目标一份计划）。
+             * 1.9.99：不再无条件取队首：队列里可能躺着别的目标的残留任务。 */
+            TaskQueue.Task t0 = (runTargetKey == null || runTargetKey.isEmpty())
+                    ? TaskQueue.nextPending(this)
+                    : TaskQueue.nextPendingForTarget(this, runTargetKey);
             if (t0 == null) { plan = null; return false; }
             String key = TriedSet.targetKey(t0.bssid, t0.ssid);
             DictPlan p = DictPlan.load(DictPlan.fileFor(this, key));
@@ -2514,7 +2601,7 @@ public class CrackService extends Service {
              * 队列为空时退化为「最后一个活跃计划」—— 那正是崩溃窗口
              * （计划已推进、派生任务之前进程被杀）需要恢复的情形。
              */
-            TaskQueue.Task head = TaskQueue.nextPending(this);
+            TaskQueue.Task head = nextForRun();
             String key = head == null ? "" : TriedSet.targetKey(head.bssid, head.ssid);
             planFileKey = key;
             p = key.isEmpty() ? new DictPlan() : DictPlan.load(DictPlan.fileFor(this, key));

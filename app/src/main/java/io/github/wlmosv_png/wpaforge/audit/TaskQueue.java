@@ -1708,6 +1708,81 @@ public final class TaskQueue {
         return null;
     }
 
+    /**
+     * 作废**指定目标**上「非计划派生」的活动任务（1.9.99）。
+     *
+     * <h3>为什么切换模式必须清它</h3>
+     * 用户先按单字典入队一条任务（{@code fromPlan=false}）、随后改用多字典计划。
+     * 那条单字典待办会一直躺在队列里：
+     * <ul>
+     *   <li>计划模式开跑时 {@code nextPending} 先取到它，
+     *       {@code applyPlanOverrides} 把它的字典**静默换成**计划当前本 ——
+     *       用户以为自己选的字典在跑，其实跑的是另一本；</li>
+     *   <li>计划结束后它又会被当普通任务执行（用户早已忘记它存在）。</li>
+     * </ul>
+     * 所以开始计划前明确作废同目标的单字典待办，并在界面说清楚。
+     *
+     * <p>边界（一条不少地守住）：只碰**同一目标**、只碰 PENDING/PAUSED/RUNNING、
+     * 绝不碰 {@code fromPlan=true} 的计划任务、绝不删条目（只置 STOPPED，可追溯）。
+     *
+     * @return 被作废的条数
+     */
+    public static int stopPlainTasksForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return 0;
+        List<Task> list = load(ctx);
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || t.fromPlan) continue;
+            if (t.state != State.PENDING && t.state != State.PAUSED
+                    && t.state != State.RUNNING) continue;
+            if (!targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) continue;
+            t.state = State.STOPPED;
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
+    }
+
+    /**
+     * 取**指定目标**的下一条待办（1.9.99）。
+     *
+     * <h3>为什么必须有它</h3>
+     * 队列允许同时存在多个目标的条目（用户先后在几个网络上建过任务）。
+     * {@link #nextPending} 只看状态、不看目标，于是：
+     * <ul>
+     *   <li>计划按「队首任务的目标」加载 —— 可能是另一个网络；</li>
+     *   <li>界面显示的是用户刚选的目标，「继续」实际却跑到别的网络上。</li>
+     * </ul>
+     * 真机 2026-12-20：队列首条 92:93 的暂停计划任务、第三条 6A:93 的暂停任务，
+     * 顶部显示 6A:93、继续跑 92:93。
+     *
+     * <p>一次运行只服务一个目标：服务端开跑时锁定目标键，之后只用本方法取待办。
+     *
+     * @param targetKey 目标键（{@code TriedSet.targetKey}）；空串等价于 {@link #nextPending}
+     * @return 该目标的第一条 PENDING/RUNNING/PAUSED；没有则 null
+     */
+    public static Task nextPendingForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return nextPending(ctx);
+        List<Task> all = load(ctx);
+        /* 1.9.99：两轮扫描 —— 先 PENDING/RUNNING（「已经排好、就等执行」），
+         * 再 PAUSED（需要用户点继续才会跑）。
+         *
+         * 旧实现按文件顺序直接返回第一条活动任务。于是「刚被置为 PENDING 的那条」
+         * 只要排在某个 PAUSED 之后，就会被跳过 —— 真机上表现为
+         * 「点了继续，服务却去接管另一条暂停任务」。
+         */
+        for (Task t : all) {
+            if (t == null) continue;
+            if (t.state != State.PENDING && t.state != State.RUNNING) continue;
+            if (targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) return t;
+        }
+        for (Task t : all) {
+            if (t == null || t.state != State.PAUSED) continue;
+            if (targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) return t;
+        }
+        return null;
+    }
+
     /** 更新某个任务（按 id 匹配） */
     public static boolean update(Context ctx, Task task) {
         List<Task> list = load(ctx);

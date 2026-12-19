@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.9.99] - 2026-12-20
+
+> ### 破解页目标权威链 + 多字典/单字典切换 + 计划模式恢复
+
+- **P0 顶部显示错网络**：恢复链先填 Prefs 记忆、再做任务升级，导致活动任务的 BOUND 被挡住。
+  真机（1.9.98）：队列首条 92:93 的暂停计划任务，顶部显示 6A:93（未确认），继续跑 92:93。
+  修法：新增 `ResumeTargetArbiter` 纯逻辑仲裁 + 重排恢复链（任务优先，记忆兜底）。
+- **P0「继续」与显示不一致**：继续按钮按队列顺序取 PAUSED。现在与顶部共用同一仲裁。
+- **P0 多目标混跑**：新增 `TaskQueue.nextPendingForTarget`，服务端锁定本轮目标，计划按同一目标加载。
+- **P0 进程重启丢计划模式**：补「队列 fromPlan 任务 + 盘上非终态计划」判据，不再依赖服务实例。
+- **P1 切换目标/字典**：`onTargetPicked` 统一入口；换目标自动重判计划；开始计划前作废本目标单字典待办。
+- **P0 点继续后什么都没跑**：`resumeTask` 置 PENDING 后仲裁看不到它，改绑了别的目标的 PAUSED，
+  服务端按错目标加载已终态计划并作废首条 → 「队列已结束」。修法：仲裁加 PENDING 层、
+  `nextPendingForTarget` 先 PENDING/RUNNING 再 PAUSED、`runQueue` 允许改锁到别处的 PENDING。
+- 门禁：新增 `ResumeTargetArbiterTest`（14 项）、`TaskQueueTargetScopeTest`（13 项）。
+
 ## [1.9.98] - 2026-12-20
 
 > ### 多字典计划「一点开始就结束」修复

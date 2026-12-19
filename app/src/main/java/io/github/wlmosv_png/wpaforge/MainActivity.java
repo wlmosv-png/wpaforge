@@ -280,6 +280,13 @@ public class MainActivity extends Activity {
     private boolean usePlanMode = false;
     /** 当前选中的计划快照（仅用于界面显示与启动对齐，不参与判定）。 */
     private io.github.wlmosv_png.wpaforge.audit.DictPlan selectedPlan = null;
+    /**
+     * 本次界面会话里，用户是否**亲手点选过**目标（1.9.99）。
+     *
+     * <p>用途只有一个：防止「队列里别的目标的旧暂停任务」把用户刚选的新目标顶掉。
+     * 不参与判定、不落盘；进程重建后归 false —— 那时以队列任务为准才是对的。
+     */
+    private boolean userPickedTargetThisSession = false;
     /** 结算卡当前对应哪条任务（多字典接力切换时用它判断卡是否已过期）。 */
     private String resultCardTaskId = "";
     /** 字典续命：本次要继承的起始 offset（0 = 从头跑）。 */
@@ -8780,6 +8787,25 @@ public class MainActivity extends Activity {
                 return;
             }
         }
+        /* 1.9.99：有活动任务时，第二行必须说**任务用的那本**字典。
+         *
+         * 旧实现只看 currentDictSource（用户手选的来源），于是计划任务在服务
+         * 未起来时显示成「当前字典: 未选择 · 4800 条」——
+         * 同一张卡第一行明明写着「已暂停 · 06 通用密码数据集 11/4800」。
+         * 两行自相矛盾，用户不知道到底哪句是真的。
+         */
+        TaskQueue.Task liveT = liveQueueTask();
+        if (liveT != null && liveT.dictName != null && !liveT.dictName.isEmpty()) {
+            int total = liveT.dictSize > 0 ? liveT.dictSize : liveT.completedCount();
+            dictStatus.setText(L.s("任务字典: ", "Task dictionary: ") + liveT.dictName
+                    + (total > 0
+                        ? (" · " + liveT.completedCount() + "/" + total) : "")
+                    + (currentDictSkipped > 0
+                        ? L.s("（其中 " + currentDictSkipped + " 条本目标跑过，将自动跳过）",
+                              " (" + currentDictSkipped + " already tried here)")
+                        : ""));
+            return;
+        }
         int n = dictCount();
         if (n == 0) {
             dictStatus.setText(L.s("当前字典: 未选择", "Current dictionary: none"));
@@ -9861,8 +9887,10 @@ public class MainActivity extends Activity {
 
         updateDictStatus();
         updateConnectDict();
-        Toast.makeText(this, L.f("已应用 %d 条", "Applied %d entries",
-                currentDict.size()), Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, empty
+                        ? L.s("已清空当前字典", "Current dictionary cleared")
+                        : L.f("已应用 %d 条", "Applied %d entries", currentDict.size()),
+                Toast.LENGTH_SHORT).show();
 
         io.github.wlmosv_png.wpaforge.audit.DictSnapshot s = snap;
         dictLine(empty ? io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN
@@ -10054,6 +10082,7 @@ public class MainActivity extends Activity {
             // 服务端 loadPlanForRun 的目标一致性检查都自然对齐，不靠用户手动再选。
             if (plan.targetBssid != null && !plan.targetBssid.isEmpty()) {
                 targetNet = plan.toNetRecord();
+                userPickedTargetThisSession = true;   // 用户显式选了这份计划
                 targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
                         .bindTask(this, targetNet);
                 updateTargetLabel();
@@ -10450,11 +10479,7 @@ public class MainActivity extends Activity {
                     r.rssi + " dBm · " + r.security + " · ch" + r.channel
                             + (r.wpsSupported ? " · WPS" : ""),
                     false, dd -> {
-                        targetNet = r;
-                        targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
-                                .select(this, targetNet);
-                        updateTargetLabel();
-                        refreshSkippedForCurrentDict();
+                        onTargetPicked(r);
                         deriveFromTarget(toAudit);
                     });
         }
@@ -12760,11 +12785,30 @@ public class MainActivity extends Activity {
 
     /** 暂停 / 继续 的统一入口 */
     private void onPauseResumeClicked() {
+        /* 1.9.99：与顶部网络卡、resumeTask 共用同一个仲裁结果。
+         *
+         * 旧实现按队列顺序取「第一条 PAUSED」—— 队列里有两条不同目标的暂停任务时，
+         * 点「继续」跑哪个纯看谁先入队，而顶部显示的可能是另一个网络
+         * （真机 2026-12-20：显示 6A:93，继续跑 92:93）。
+         */
+        final io.github.wlmosv_png.wpaforge.audit.ResumeTargetArbiter.Pick pk =
+                io.github.wlmosv_png.wpaforge.audit.ResumeTargetArbiter.pick(
+                        new java.util.ArrayList<>(queueCache),
+                        targetState == null ? "" : targetState.key,
+                        userPickedTargetThisSession);
         TaskQueue.Task pausedTask = null, runningTask = null;
-        for (TaskQueue.Task t : queueCache) {
-            if (t.state == TaskQueue.State.PAUSED && pausedTask == null) pausedTask = t;
-            if (t.state == TaskQueue.State.RUNNING && runningTask == null) runningTask = t;
+        if (pk.task != null) {
+            if (pk.task.state == TaskQueue.State.RUNNING) runningTask = pk.task;
+            else if (pk.task.state == TaskQueue.State.PAUSED) pausedTask = pk.task;
         }
+        /* 诊断埋点（1.9.99）：把「为什么选了这条」写进 logcat。
+         * 真机上出现「显示一个网络、继续跑另一个」时，这是唯一能还原现场的证据。 */
+        android.util.Log.i("WPAForgeUI", "resume-pick reason=" + pk.reason
+                + " task=" + (pk.task == null ? "null"
+                        : (pk.task.state + "/" + pk.task.bssid + "/" + pk.task.dictName))
+                + " targetKey=" + (targetState == null ? "-" : targetState.key)
+                + " prefsKey=" + io.github.wlmosv_png.wpaforge.Prefs.targetKey(this)
+                + " queue=" + queueCache.size());
         if (pausedTask != null && runningTask == null) {
             resumeTask(pausedTask);
             appendStreamColored(L.s("▶ 恢复执行…", "▶ Resuming…"), OK_GREEN);
@@ -12841,17 +12885,51 @@ public class MainActivity extends Activity {
      * 本方法是幂等的，可以在绑定服务、队列变化、回前台、切回本页时重复调用。
      */
     private void restoreSelectionFromAuthority() {
-        /* ⓪ 先从持久化恢复「上次记忆的目标」（2026-12-05，P0-D1）。
+        /* ⓪ 目标恢复（1.9.99 重排，P0 真机事故）。
          *
-         * 这一步**不依赖任何活动任务** —— 旧实现只在 activeTaskForDisplay()
-         * 非空时才恢复，于是「用户上次选过目标、但当前没在跑」的常见场景下
-         * targetNet 恒为 null，破解页显示「未选择目标」，
-         * 而字典面板读 Prefs 显示「本目标: B210」，同屏两个答案。
+         * 旧顺序是「先用 Prefs 的上次记忆填 targetNet，再用活动任务升级」——
+         * 而上一步一旦填了 targetNet，下一步的判据（targetNet == null）就恒假，
+         * 于是活动任务的 BOUND（最高权威）被历史值彻底挡住。
          *
-         * 现在无条件恢复，但恢复出来的状态是 REMEMBERED（不是 SELECTED），
-         * 界面会显示「上次: X（未确认）」—— 诚实标注它只是历史。 */
-        if (targetState == null || targetState.validity
-                == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.NONE) {
+         * 真机症状（2026-12-20，1.9.98）：队列首条是 92:93:7D:45:DC:EF 的
+         * 暂停计划任务，破解页顶部却显示「上次: 2.4G-3 · 6A:93:7D:41:CC:3B（未确认）」，
+         * 点「继续」实际跑的是 92:93 —— 显示与执行各说各的。
+         *
+         * 现在：先问 ResumeTargetArbiter「该显示 / 该继续的是哪条任务」，
+         * 有活动任务需要绑定时立刻 BOUND；只有真的没有活动任务，才回落 Prefs 记忆
+         * （仍是 REMEMBERED，文案照旧标「上次…（未确认）」）。
+         */
+        final io.github.wlmosv_png.wpaforge.audit.ResumeTargetArbiter.Pick pk =
+                io.github.wlmosv_png.wpaforge.audit.ResumeTargetArbiter.pick(
+                        new java.util.ArrayList<>(queueCache),
+                        targetState == null ? "" : targetState.key,
+                        userPickedTargetThisSession);
+        boolean boundToTask = false;
+        android.util.Log.i("WPAForgeUI", "restore-pick reason=" + pk.reason
+                + " task=" + (pk.task == null ? "null"
+                        : (pk.task.state + "/" + pk.task.bssid))
+                + " targetKey=" + (targetState == null ? "-" : targetState.key)
+                + " queue=" + queueCache.size());
+        if (pk.task != null && pk.task.ssid != null && !pk.task.ssid.isEmpty()) {
+            try {
+                final io.github.wlmosv_png.wpaforge.core.NetRecord tn = pk.task.toNetRecord();
+                final String nowKey = io.github.wlmosv_png.wpaforge.audit.TriedSet
+                        .targetKey(tn.bssid, tn.ssid);
+                final boolean same = targetState != null && nowKey.equals(targetState.key);
+                if (pk.binding && (!same || targetState.validity
+                        != io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.BOUND)) {
+                    targetNet = tn;
+                    targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                            .bindTask(this, tn);
+                    updateTargetLabel();
+                    refreshSkippedForCurrentDict();
+                }
+                boundToTask = true;
+            } catch (Throwable ignored) {}
+        }
+        // ① 没有活动任务时，才用持久化的「上次记忆」兜底（REMEMBERED）。
+        if (!boundToTask && (targetState == null || targetState.validity
+                == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.NONE)) {
             io.github.wlmosv_png.wpaforge.audit.TargetState remembered =
                     io.github.wlmosv_png.wpaforge.audit.TargetState.load(this);
             if (remembered.validity
@@ -12862,29 +12940,37 @@ public class MainActivity extends Activity {
             }
         }
 
-        // ① 目标
-        if (targetNet == null || targetNet.ssid == null || targetNet.ssid.isEmpty()) {
-            TaskQueue.Task t = activeTaskForDisplay();
-            if (t != null && t.ssid != null && !t.ssid.isEmpty()) {
-                try {
-                    targetNet = t.toNetRecord();
-                    targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
-                            .bindTask(this, targetNet);
-                    updateTargetLabel();
-                    refreshSkippedForCurrentDict();
-                } catch (Throwable ignored) {}
-            }
-        }
-
         // ①½ 计划模式恢复：进程被杀/重进页面后，若服务端正在跑多字典计划
         // （planForDisplay 非空且未终态），把界面切回计划模式，别让用户误以为还是单本。
         //
         // P0：终态计划（已命中/全部跑完/已停止）**不再抢占**模式与字典通道 ——
         // 否则用户永远回不到普通单字典选择。终态只做提示，由用户显式清理或重选。
         if (!usePlanMode) {
+            /* 1.9.99：补一条**不依赖服务实例**的判据。
+             *
+             * 旧实现只看 {@code liveService().planForDisplay()}。进程被回收、
+             * 或用户 force-stop 后重开时服务是死的 → 恒 null → 界面把计划任务
+             * 当单字典渲染。真机同屏矛盾：
+             *   「已暂停 · 06 通用密码数据集 11/4800」
+             *   「当前字典: 未选择 · 4800 条」
+             * 而计划行、整体进度整块消失 —— 用户看不出这是多字典计划。
+             *
+             * 现在：队列里有 fromPlan 的活动任务、且该目标的计划文件存在且非终态，
+             * 就判定为计划模式。终态仍不抢占（既有 P0 约定不变）。
+             */
             CrackService svc0 = liveService();
             io.github.wlmosv_png.wpaforge.audit.DictPlan livePlan =
                     svc0 == null ? null : svc0.planForDisplay();
+            if (livePlan == null && pk.task != null && pk.task.fromPlan) {
+                io.github.wlmosv_png.wpaforge.audit.DictPlan onDisk =
+                        io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
+                                io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(
+                                        this, io.github.wlmosv_png.wpaforge.audit.TriedSet
+                                                .targetKey(pk.task.bssid, pk.task.ssid)));
+                if (!onDisk.items.isEmpty() && !onDisk.state.isTerminal()) {
+                    livePlan = onDisk;
+                }
+            }
             if (livePlan != null && !livePlan.items.isEmpty() && !livePlan.state.isTerminal()) {
                 usePlanMode = true;
                 selectedPlan = livePlan;
@@ -12999,10 +13085,12 @@ public class MainActivity extends Activity {
             TaskQueue.Task cur = svc.current();
             if (cur != null) return cur;
         }
-        for (TaskQueue.Task t : queueCache) {
-            if (t.state == TaskQueue.State.RUNNING || t.state == TaskQueue.State.PAUSED) return t;
-        }
-        return null;
+        /* 1.9.99：与顶部网络卡、「继续」按钮共用同一仲裁，
+         * 不再按队列顺序随手取第一条 —— 那是显示与执行分裂的源头。 */
+        return io.github.wlmosv_png.wpaforge.audit.ResumeTargetArbiter.pick(
+                new java.util.ArrayList<>(queueCache),
+                targetState == null ? "" : targetState.key,
+                userPickedTargetThisSession).task;
     }
 
     /** 执行方式：仅 Root，点击只弹提示 */
@@ -14202,6 +14290,17 @@ public class MainActivity extends Activity {
     private void resumeTask(TaskQueue.Task task) {
         task.state = TaskQueue.State.PENDING;
         TaskQueue.update(this, task);
+        /* 1.9.99：继续的是这条任务 → 顶部必须显示它的目标（BOUND）。
+         * 否则「显示 A、继续跑 B」这种分裂会一直在。 */
+        try {
+            final io.github.wlmosv_png.wpaforge.core.NetRecord tn = task.toNetRecord();
+            if (tn != null && tn.ssid != null && !tn.ssid.isEmpty()) {
+                targetNet = tn;
+                targetState = io.github.wlmosv_png.wpaforge.audit.TargetState.bindTask(this, tn);
+                updateTargetLabel();
+                refreshSkippedForCurrentDict();
+            }
+        } catch (Throwable ignored) {}
         CrackService.start(this);
         refreshQueue();
     }
@@ -14285,14 +14384,32 @@ public class MainActivity extends Activity {
             connectTargetView.setTextColor(
                     ts.validity == io.github.wlmosv_png.wpaforge.audit
                             .TargetState.Validity.REMEMBERED ? TEXT_DIM : TEXT);
+            /* 1.9.99：REMEMBERED（上次记忆，未确认）不得冒充当前目标。
+             *
+             * 旧实现在这一支里无论 REMEMBERED 还是 SELECTED 都把安全类型胶囊
+             * 和信号行照常显示 —— 于是「上次: X（未确认）」旁边挂着 WPA2 和
+             * 「-36 dBm · ch5」，读起来就像这个网络此刻正在跑。
+             * 真机 1.9.98 截图就是这个形态，而实际在跑的是另一个网络。
+             *
+             * 现在：未确认时隐藏胶囊，信号行明确标注「上次记录」。
+             */
+            final boolean remembered = ts.validity
+                    == io.github.wlmosv_png.wpaforge.audit.TargetState.Validity.REMEMBERED;
             if (netSecChip != null) {
-                netSecChip.setText(securityLabel(tn.security));
-                netSecChip.setVisibility(View.VISIBLE);
+                if (remembered) {
+                    netSecChip.setVisibility(View.GONE);
+                } else {
+                    netSecChip.setText(securityLabel(tn.security));
+                    netSecChip.setVisibility(View.VISIBLE);
+                }
             }
             if (netMetaView != null) {
                 netMetaView.setText(tn.rssi + " dBm"
                         + "   ·   ch" + tn.channel
-                        + "   ·   " + (tn.is5Ghz ? "5 GHz" : "2.4 GHz"));
+                        + "   ·   " + (tn.is5Ghz ? "5 GHz" : "2.4 GHz")
+                        + (remembered
+                            ? L.s("   ·   上次记录，未确认", "   ·   last seen, unconfirmed")
+                            : ""));
             }
         }
         updateEmptyHint();
@@ -14325,15 +14442,78 @@ public class MainActivity extends Activity {
         for (int i = 0; i < arr.length; i++) {
             final int idx = i;
             td.addItem(labels.get(i), dd -> {
-                targetNet = arr[idx];
-                targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
-                        .select(this, targetNet);
-                updateTargetLabel();
-                refreshSkippedForCurrentDict();
+                onTargetPicked(arr[idx]);
             });
         }
         td.setNegative(L.s("取消", "Cancel"), null);
         td.show();
+    }
+
+    /**
+     * 用户点选了一个目标（1.9.99 统一入口）。
+     *
+     * <p>必须做三件事，缺一件就会出真机事故：
+     * <ol>
+     *   <li>标记 {@link #userPickedTargetThisSession} —— 否则队列里别的目标的
+     *       暂停任务会在下一次 restore 时把用户刚选的目标顶掉；</li>
+     *   <li>重新判定「本目标还有没有多字典计划」—— 计划是按目标键隔离的，
+     *       从有计划的 A 切到没计划的 B 时若仍留在计划模式，
+     *       点「开始」会弹「计划为空」，用户会以为按钮坏了；</li>
+     *   <li>刷新两张卡与跳过计数。</li>
+     * </ol>
+     */
+    private void onTargetPicked(io.github.wlmosv_png.wpaforge.core.NetRecord net) {
+        if (net == null) return;
+        final String oldKey = targetState == null ? "" : targetState.key;
+        final String newKey = io.github.wlmosv_png.wpaforge.audit.TriedSet
+                .targetKey(net.bssid, net.ssid);
+        targetNet = net;
+        targetState = io.github.wlmosv_png.wpaforge.audit.TargetState.select(this, net);
+        userPickedTargetThisSession = true;
+        revalidatePlanForCurrentTarget();
+        /* 1.9.99：**派生字典是绑在目标上的**。
+         *
+         * 「按目标派生」用的是 SSID / BSSID / 厂商标识，换目标后那份候选列表
+         * 与新目标毫无关系；继续拿它开跑等于用 A 家的词表去试 B 家。
+         * 旧实现换目标后什么都不做 —— 界面显示新目标、字典仍是旧目标的派生结果。
+         *
+         * 这里只清「派生」这一类（画像/文件/通用生成器与目标无关，保留不动），
+         * 并明确告诉用户为什么被清。
+         */
+        if (!oldKey.isEmpty() && !oldKey.equals(newKey)
+                && SRC_PROFILE.equals(currentDictSource)) {
+            dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO,
+                    L.s("切换目标", "target changed"),
+                    L.s("原「按目标派生」的字典绑的是上一个目标，已清空；请按新目标重新派生。",
+                            "The target-derived dictionary belonged to the previous target "
+                                    + "and was cleared; derive again for the new target."),
+                    null);
+            // 走唯一写入口（同步工作台 + 快照 + 两张卡），不手写 currentDict 字段
+            applyDict(java.util.Collections.<Candidate>emptyList(), "", "", "");
+        }
+        updateTargetLabel();
+        refreshSkippedForCurrentDict();
+        updateConnectDict();
+        updateDictStatus();
+    }
+
+    /** 换了目标后，重新判定计划模式是否仍然成立（见 {@link #onTargetPicked}）。 */
+    private void revalidatePlanForCurrentTarget() {
+        if (!usePlanMode) return;
+        io.github.wlmosv_png.wpaforge.audit.DictPlan p =
+                io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
+                        io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(
+                                this, currentTargetKey()));
+        if (p.items.isEmpty()) {
+            leavePlanMode();
+            Toast.makeText(this, L.s("本目标没有多字典计划，已切回单字典模式",
+                            "No plan for this target; switched back to single dictionary"),
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            selectedPlan = p;
+        }
+        updateDictStatus();
+        updateConnectDict();
     }
 
     /** 破解开始前记下的原网络 SSID，结束后尝试连回 */
@@ -14435,6 +14615,21 @@ public class MainActivity extends Activity {
             /* 1.9.87（P0）：启动前逐本预检 —— 不可用的本要**说出来**，
              * 一本都不可用就直接拦住，不要让用户点了开始却什么都没发生。 */
             if (!validatePlanBeforeStart(p)) return;
+            /* 1.9.99：切换到多字典计划时，把**本目标**的单字典待办作废。
+             *
+             * 否则那条 fromPlan=false 的任务会先被服务取到，
+             * applyPlanOverrides 再把它的字典静默换成计划当前本 ——
+             * 用户「我选的是这本字典」和「实际跑的是那本」对不上。
+             * 只作废同目标、只作废活动态；不动计划任务、不删条目、不碰别的目标。 */
+            int plainStopped = io.github.wlmosv_png.wpaforge.audit.TaskQueue
+                    .stopPlainTasksForTarget(this, currentTargetKey());
+            if (plainStopped > 0) {
+                appendStream(L.s("已作废本目标 " + plainStopped
+                                + " 条单字典待办（改用多字典计划，避免两套混跑）",
+                        "voided " + plainStopped + " single-dictionary task(s) for this "
+                                + "target (switched to the plan)"));
+                refreshQueue();
+            }
         }
 
         // B 方案：目标被 forget 过（不在系统已保存列表）且本网络有已试记录时，

@@ -105,14 +105,37 @@ public final class DictAudit1981Test {
             ok("showAssetHub 存在", !body.isEmpty(), "");
             String code = body.replaceAll("(?s)/\\*.*?\\*/", "")
                     .replaceAll("(?m)//.*$", "");
-            ok("有「生命周期」分组标题",
-                    code.contains("【生命周期】") && code.contains("[Lifecycle]"), "");
-            ok("有「其中需要留意」分组标题",
-                    code.contains("【其中需要留意】") && code.contains("[Worth noting]"), "");
-            ok("写明「不参与合计」",
-                    code.contains("不参与合计") || code.contains("not additive"), "");
-            ok("有生命周期小计与总数核对",
-                    code.contains("lcSum") && code.contains("小计"), "");
+            /* 1.9.88 起本页改成「按用途分组」的四段式：
+             *   【能直接用的字典】【需要先配置才能用的】
+             *   【已经不参与执行的】【需要留意的】
+             *
+             * 原 1.9.81 的契约是「生命周期 / 其中需要留意」两段。
+             * 名字变了，但**要钉的那根骨头没变**：
+             *   「能不能用」和「数据本身可不可信」必须是两个不同的分组维度，
+             *   不许写成同一行里的「· 待审查: N」并列列表。
+             * 所以断言跟着新文案改，判据仍是维度分离。 */
+            ok("有「能直接用的字典」分组标题",
+                    code.contains("【能直接用的字典】")
+                            && code.contains("[Directly usable dictionaries]"), "");
+            ok("有「需要先配置才能用的」分组标题",
+                    code.contains("【需要先配置才能用的】")
+                            && code.contains("[Need setup first]"), "");
+            ok("有「已经不参与执行的」分组标题",
+                    code.contains("【已经不参与执行的】")
+                            && code.contains("[Not in execution]"), "");
+            ok("有「需要留意的」分组标题（质量/来源维度独立成段）",
+                    code.contains("【需要留意的】")
+                            && code.contains("[Worth checking]"), "");
+            ok("写明「资产数 ≠ 可用字典数」",
+                    code.contains("资产数 ≠ 可用字典数")
+                            || code.contains("Items ≠ runnable"), "");
+            ok("有可执行小计与总数核对",
+                    code.contains("usable") && code.contains("小计"), "");
+            ok("可执行小计排除了规则模板",
+                    code.contains("wordlists + rules + derived + generator"), "");
+            ok("生命周期不再是唯一维度（出现用途角色计数）",
+                    code.contains("rules") && code.contains("templates")
+                            && code.contains("quarantined"), "");
             ok("不再把 warn 与 enabled 写成同级「·」列表",
                     !code.contains("· 待审查: "), "仍有同级列表");
         }

@@ -430,18 +430,89 @@ public final class DictStore {
      *
      * <p>现在两处都扫；同名的以公共目录为准（用户在公共目录手动放的文件优先）。
      */
+    /**
+     * 目录**存在且能列出内容**（只读判据，不要求可写）。
+     *
+     * <p>与 {@link #ensureWritable} 的区别：那个还要求能写，用于回答
+     * 「新文件写哪里」；这里只问「能不能看见里面的字典」。
+     * 两件事必须分开 —— 见 {@link #readableDirs}。
+     */
+    private static boolean isReadableDir(File dir) {
+        try {
+            if (dir == null || !dir.isDirectory()) return false;
+            return dir.listFiles() != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * **所有可能含有字典的目录**（读用）。
+     *
+     * <h3>为什么读的集合不能由「写目录」推导（1.9.116 真机事故）</h3>
+     * 旧实现 {@code scanBoth = scan(defaultDir) + scan(privateDir)}。
+     * 而 {@code defaultDir} 会在公共目录不可写时**降级**到私有目录 ——
+     * 于是真机出现这一幕：
+     * <pre>
+     *   升级前：defaultDir = /sdcard/Download/WPAForge-dict  → 列出 15 本
+     *   升级后：该目录属主变成 com.android.providers.media.module，
+     *           应用没有 WRITE_EXTERNAL，ensureWritable 失败
+     *        → defaultDir 降到私有目录 → 只列出 12 本
+     *   用户看到：字典从 15 本变 12 本，像是丢了 3 本
+     *          （其实 12 本还在公共目录里，只是不再被扫）
+     * </pre>
+     *
+     * <p>根因是把两件事耦合成一件：
+     * <b>能写哪里</b> ≠ <b>能读哪里</b>。写只能落在可写目录（Android 的硬约束），
+     * 但读必须覆盖**所有历史上用过的目录**，否则用户放进去的字典会凭空消失。
+     *
+     * <p>返回顺序即优先级：{@link #defaultDir} 在前（同名文件以它为准），
+     * 然后是其它历史目录。
+     */
+    public static List<File> readableDirs(Context ctx) {
+        List<File> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        // ① 当前默认（写目录）：同名文件以它那份为准
+        addReadableDir(out, seen, defaultDir(ctx));
+        // ② 公共 Download（历史默认，也是用户最常自己往里放文件的目录）
+        addReadableDir(out, seen, new File("/sdcard/Download/WPAForge-dict"));
+        // ③ 更早版本的目录
+        addReadableDir(out, seen, new File(OLD_DIR));
+        // ④ 应用专属外部目录
+        if (ctx != null) {
+            File ext = ctx.getExternalFilesDir("dict");
+            if (ext != null) addReadableDir(out, seen, new File(ext, "WPAForge-dict"));
+            // ⑤ 内部目录（含画像的派生产物按设计写在这里）
+            addReadableDir(out, seen, new File(ctx.getFilesDir(), "WPAForge-dict"));
+        }
+        return out;
+    }
+
+    private static void addReadableDir(List<File> out, java.util.Set<String> seen, File d) {
+        if (!isReadableDir(d)) return;
+        try {
+            String p = d.getCanonicalPath();
+            if (!seen.add(p)) return;
+        } catch (Exception ignored) {
+            return;
+        }
+        out.add(d);
+    }
+
+    /**
+     * 扫描**所有已知目录**里的字典（读的唯一入口）。
+     *
+     * <p>名字冲突时保留排在前面的那份 —— {@link #readableDirs} 已把
+     * {@code defaultDir} 排在首位，所以「当前目录里的那份」优先，
+     * 与旧行为一致，但不再因为目录降级而漏掉整批字典。
+     */
     public static List<Entry> scanBoth(Context ctx) {
-        List<Entry> pub = scan(defaultDir(ctx));
-        File priv = privateDir(ctx);
-        if (priv == null || priv.equals(defaultDir(ctx))) return pub;
-        List<Entry> pri = scan(priv);
-        if (pri.isEmpty()) return pub;
+        List<Entry> all = new ArrayList<>();
         java.util.Set<String> names = new java.util.HashSet<>();
-        for (Entry e : pub) names.add(e.name);
-        List<Entry> all = new ArrayList<>(pub);
-        for (Entry e : pri) {
-            if (names.contains(e.name)) continue;    // 公共目录那份优先
-            all.add(e);
+        for (File d : readableDirs(ctx)) {
+            for (Entry e : scan(d)) {
+                if (names.add(e.name)) all.add(e);
+            }
         }
         all.sort((a, b) -> Long.compare(b.sizeBytes, a.sizeBytes));
         return all;

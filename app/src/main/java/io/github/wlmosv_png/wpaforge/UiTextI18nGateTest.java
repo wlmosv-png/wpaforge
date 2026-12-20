@@ -120,6 +120,17 @@ public class UiTextI18nGateTest {
         {"io/github/wlmosv_png/wpaforge/wps/WpsStrategyManager.java", "wps/WpsStrategyManager.java"},   // 待整改：WPS 页文案未全量双语，10 处
         {"io/github/wlmosv_png/wpaforge/wps/WpsTaskManager.java", "wps/WpsTaskManager.java"},   // 待整改：WPS 页文案未全量双语，1 处
         {"io/github/wlmosv_png/wpaforge/wps/WpsVendorPins.java", "wps/WpsVendorPins.java"},   // 待整改：WPS 页文案未全量双语，15 处
+        /* ---- 纯逻辑层：中英成对出现在同一个构造调用里，显示由调用方选语言 ---- */
+        {"io/github/wlmosv_png/wpaforge/wps/WpsPlan.java",
+         "计划步骤自带 zh/en 两份文案（Step.labelZh/whyZh 与 labelEn/whyEn 成对），"
+                 + "界面渲染时才用 L.s 之外的方式二选一；它不是 UI 文案，不该被 L 绑定"},
+        {"io/github/wlmosv_png/wpaforge/wps/WpsLogManager.java",
+         "级别推断用的关键词表（异常/失败/跳过…）是**匹配日志内容**的字面量，"
+                 + "不是界面文案；它们出现在这里正是为了识别中文日志"},
+        {"io/github/wlmosv_png/wpaforge/audit/PhoneDictPlan.java",
+         "计划步骤自带 zh/en 两份理由（whyZh 与 whyEn 成对，字段 no. Step.why(zh)），"
+                 + "与 WpsPlan 同一模式：文案必须两份同时存在才能按调用方语言二选一，"
+                 + "不能用全局 L.s 覆盖"},
     };
 
     private static int pass = 0;

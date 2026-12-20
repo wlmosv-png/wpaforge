@@ -288,6 +288,17 @@ public final class TaskQueue {
          */
         public boolean forceRerun = false;
 
+        /**
+         * 本条任务**没跑起来**的原因（1.9.86）。
+         *
+         * <p>与 {@link DictPlan.Item#skipReason} 同一事实，但存在任务上是为了
+         * 让「队列卡片」也能说清楚 —— 否则用户只看到一条 STOPPED 任务，
+         * 不知道它是"我按了停止"还是"这本字典根本不能用"。
+         *
+         * <p>空串 = 正常执行过（或从未涉及准入判断）。
+         */
+        public String skipReason = "";
+
         public Task() {}
 
         public NetRecord toNetRecord() {
@@ -450,6 +461,7 @@ public final class TaskQueue {
                 o.put("fromPlan", fromPlan);
                 o.put("dictSha", dictSha == null ? "" : dictSha);
                 o.put("genProfile", genProfile == null ? "" : genProfile);
+                o.put("skipReason", skipReason == null ? "" : skipReason);
             } catch (Exception ignored) {}
             return o;
         }
@@ -532,6 +544,7 @@ public final class TaskQueue {
             t.fromPlan = o.optBoolean("fromPlan", false);
             t.dictSha = o.optString("dictSha", "");
             t.genProfile = o.optString("genProfile", "");
+            t.skipReason = o.optString("skipReason", "");
             return t;
         }
     }
@@ -1135,12 +1148,56 @@ public final class TaskQueue {
         return new ReadResult(ReadState.COMPLETE, out, "ok");
     }
 
+    /**
+     * **写失效镜像**（1.9.86 性能专项）。
+     *
+     * <h3>它解决什么</h3>
+     * {@code notifyQueue()} 每次都 {@code load()} —— 一次完整文件读取 + 全量 JSON 解析，
+     * 只为了把「刚写下去的同一份数据」再读回来。而一次任务收尾/派生下一本会调它十余次，
+     * 全部发生在 worker 线程上，与引擎的 su 调用抢 IO。
+     *
+     * <h3>为什么不能简单缓存</h3>
+     * 只缓存「本进程写进去的内容」是安全的：{@link #save} 成功后把刚写的那份
+     * 设为镜像，任何一次读失败（{@link ReadState#CORRUPT} / {@link ReadState#IO_ERROR}）
+     * 或外部可能改动（{@link #resetMirror}）都立刻失效。
+     * <b>镜像永远只是"我自己刚写下去的东西"，不承担任何恢复判定。</b>
+     */
+    private static volatile List<Task> mirror = null;
+    private static volatile String mirrorStore = "";
+
+    /** 让镜像失效（外部可能改了文件 / 需要重新验证盘上状态时调用）。 */
+    public static void resetMirror() {
+        mirror = null;
+    }
+
+    /**
+     * **界面推送专用**的队列读取（1.9.86 性能专项）。
+     *
+     * <h3>为什么不改 {@link #load}</h3>
+     * {@code load} 承担「判断盘上数据是否可信」的职责（四态读取、隔离、
+     * 读失败标志），任何缓存都会掩盖 CORRUPT / IO_ERROR —— 那是拿正确性换速度，
+     * 绝不允许。
+     *
+     * <p>但 {@code notifyQueue()} 只是把「本进程刚写下去的那份数据」推给界面，
+     * 它不需要重新验证盘上状态。所以单独开这个入口：**有写失效镜像就直接用，
+     * 没有才回落真实 {@link #load}**。镜像只在 {@link #save} 成功后更新，
+     * 任何读失败都会清掉它。
+     */
+    public static List<Task> loadSnapshot(Context ctx) {
+        List<Task> m = mirror;
+        if (m != null && store(ctx).describe().equals(mirrorStore)) {
+            return new ArrayList<>(m);
+        }
+        return load(ctx);
+    }
+
     /** 读取整个队列（对外兼容入口：返回列表，状态经 {@link #lastReadState()} 查询）。 */
     public static List<Task> load(Context ctx) {
         ReadResult r = read(store(ctx));
         lastReadState = r.state;
         // 兼容旧语义：只有 COMPLETE/ABSENT 不算「读失败」
         loadFailedFlag = (r.state != ReadState.COMPLETE && r.state != ReadState.ABSENT);
+        if (loadFailedFlag) mirror = null;   // 读失败 → 镜像不可信，立即失效
         if (r.state != ReadState.COMPLETE && r.state != ReadState.ABSENT) {
             android.util.Log.e("WPAForge",
                     "队列读取失败（不当作空队列）: state=" + r.state
@@ -1225,7 +1282,16 @@ public final class TaskQueue {
             if (!io.finishWrite(FILE, handle)) {
                 io.abortWrite(FILE, handle);
                 android.util.Log.e("WPAForge", "提交事务失败（已回滚），原文件保持不变");
+                mirror = null;
                 return false;
+            }
+            /* 1.9.86：写成功 → 这份内容就是当前队列的权威快照（界面推送用）。
+             * 存**副本**，避免调用方后续改自己的 list 污染镜像。
+             * 注入测试用 StoreIo 时**不建镜像** —— 那会让「读失败必须被真实捕获」
+             * 这类断言看到假数据，把正确性测试变成缓存命中测试。 */
+            if (testStore == null) {
+                mirror = new ArrayList<>(tasks);
+                mirrorStore = io.describe();
             }
             return true;
         } catch (Exception e) {
@@ -1320,14 +1386,74 @@ public final class TaskQueue {
      */
     public static Task deriveForPlan(Context ctx, Task from, String dictPath, String dictName,
                                      int skipPolicyId, boolean forceRerun, int offset) {
-        if (ctx == null || from == null) return null;
+        return deriveForPlan(ctx, from, dictPath, dictName, skipPolicyId, forceRerun,
+                offset, "", -1);
+    }
+
+    /**
+     * 由计划派生下一本字典的任务（带**内容身份**与**执行游标**）。
+     *
+     * <h3>1.9.86 为什么必须多两个参数</h3>
+     * <ul>
+     *   <li>{@code dictSha}：续命与去重靠内容身份而不是路径。旧实现派生完再由
+     *       调用方 {@code TaskQueue.update} 补写一次 —— 中间窗口里任务的身份是空的，
+     *       崩溃恢复后这本字典的历史就认不出来了。</li>
+     *   <li>{@code execOffset}：起点必须是「真实执行位置」而不是 DIRECT 边界。
+     *       旧实现只传 {@code nx.offset}（全 TIMEOUT 时恒 0），
+     *       于是「计划说从第 45 条继续、派生出来的任务从第 1 条跑」。</li>
+     * </ul>
+     *
+     * @param execOffset 计划里这一本的执行游标；{@code < 0} 表示未记录（回退 offset）
+     */
+    public static Task deriveForPlan(Context ctx, Task from, String dictPath, String dictName,
+                                     int skipPolicyId, boolean forceRerun, int offset,
+                                     String dictSha, int execOffset) {
+        /* 1.9.87：ctx 允许为 null（与 enqueue / ensurePlanTask 一致）——
+         * 注入 StoreIo 的测试与「服务未绑定」场景都走这条。旧实现要求 ctx 非空，
+         * 而 enqueue 允许为空，两个入口行为不一致，导致同一段调用在测试里
+         * 静默返回 null。 */
+        if (from == null) return null;
         List<Task> list = load(ctx);
+        /*
+         * 1.9.87（P0）：派生必须**幂等**。
+         *
+         * 真机实证：同一本字典在队列里出现了两条任务（一条 STOPPED、一条 PAUSED），
+         * 根因是两条路径各调了一次派生。虽然那次的具体病灶已经修掉，
+         * 但「派生」这个动作本身就该自带去重 —— 只要它可能被调用两次，
+         * 队列就一定会出现重复项，而重复项会被 nextPending 逐条执行。
+         *
+         * <p>判据：**同目标 + 同字典路径 + 仍是活动态**（PENDING/RUNNING/PAUSED）。
+         * 命中则复用并校正由计划说了算的字段，不新建。
+         * 已终结（DONE_* / STOPPED）的不复用 —— 那是历史记录，必须保留。
+         */
+        for (Task t0 : list) {
+            if (t0 == null || !t0.fromPlan) continue;
+            /* 跳过 seed 自身：它可能是同一目标上的另一本字典，
+             * 也可能是「用户点开始」那条种子任务。命中它会把任务
+             * 改写成下一本，破坏调用方语义。 */
+            if (from.id != null && from.id.equals(t0.id)) continue;
+            String tp = t0.dictPath == null ? "" : t0.dictPath;
+            if (dictPath != null && !dictPath.isEmpty() && dictPath.equals(tp)
+                    && isLive(t0.state)
+                    && t0.ssid != null && t0.ssid.equals(from.ssid)) {
+                t0.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
+                t0.forceRerun = forceRerun;
+                t0.offset = Math.max(0, offset);
+                if (execOffset >= 0 && execOffset > t0.resumeFrom()) {
+                    t0.execIndex = Math.max(0, execOffset);
+                }
+                if (dictSha != null && !dictSha.isEmpty()) t0.dictSha = dictSha;
+                return save(ctx, list) ? t0 : null;
+            }
+        }
         Task t = Task.from(from.toNetRecord(), dictPath, dictName,
                 from.useTargetDict, from.useSmartSort, from.crackMode, from.seedsJson);
         t.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
         t.forceRerun = forceRerun;
         t.offset = Math.max(0, offset);
+        t.execIndex = execOffset < 0 ? -1 : Math.max(0, execOffset);
         t.dictSize = 0;
+        t.dictSha = dictSha == null ? "" : dictSha;
         t.fromPlan = true;          // 来源标记：计划派生
         list.add(t);
         // 2026-11-02 审计修复：原来忽略 save 的返回值、无条件返回 t，
@@ -1356,17 +1482,49 @@ public final class TaskQueue {
                                      int skipPolicyId, boolean forceRerun, int offset,
                                      boolean useTargetDict, boolean useSmartSort,
                                      int crackMode, String seedsJson) {
+        return ensurePlanTask(ctx, target, dictPath, dictName, skipPolicyId, forceRerun,
+                offset, "", -1, useTargetDict, useSmartSort, crackMode, seedsJson);
+    }
+
+    /**
+     * 幂等补建（带内容身份与执行游标，1.9.86）。
+     *
+     * @param dictSha    计划里这一本的内容身份；用于补齐任务身份，空串表示未知
+     * @param execOffset 计划里这一本的执行游标；{@code < 0} 表示未记录（回退 offset）
+     */
+    public static Task ensurePlanTask(Context ctx, io.github.wlmosv_png.wpaforge.core.NetRecord target,
+                                     String dictPath, String dictName,
+                                     int skipPolicyId, boolean forceRerun, int offset,
+                                     String dictSha, int execOffset,
+                                     boolean useTargetDict, boolean useSmartSort,
+                                     int crackMode, String seedsJson) {
         if (ctx == null || target == null) return null;
         List<Task> list = load(ctx);
         for (Task t : list) {
             if (t == null) continue;
             String tp = t.dictPath == null ? "" : t.dictPath;
+            /*
+             * 1.9.86 修复（P2）：复用条件必须同时满足三条。
+             *
+             * 旧实现只比 dictPath + 活动态，于是「用户手动入队的一份与计划第 N 本
+             * 同路径的普通任务」会被计划**当成自己的任务**复用，并且被改写
+             * offset/skipPolicy —— 用户那条普通任务的进度被计划无声篡改。
+             * 现在要求：① 同一路径；② 活动态；③ **本身就是计划派生的**；
+             * ④ 目标网络一致（不同网络的同名任务绝不能互相顶替）。
+             */
             if (dictPath != null && !dictPath.isEmpty() && dictPath.equals(tp)
-                    && (t.state == State.PENDING || t.state == State.PAUSED
-                        || t.state == State.RUNNING)) {
+                    && t.fromPlan
+                    && isLive(t.state)
+                    && t.ssid != null && t.ssid.equals(target.ssid)) {
                 t.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
                 t.forceRerun = forceRerun;
                 t.offset = Math.max(0, offset);
+                /* 1.9.86：复用路径同样要校正内容身份与执行游标 ——
+                 * 否则「计划说从第 45 条继续」在这条分支上依然被丢掉。 */
+                if (dictSha != null && !dictSha.isEmpty()) t.dictSha = dictSha;
+                if (execOffset >= 0 && execOffset > t.resumeFrom()) {
+                    t.execIndex = Math.max(0, execOffset);
+                }
                 if (t.state == State.PAUSED) t.state = State.PENDING;
                 return save(ctx, list) ? t : null;
             }
@@ -1376,6 +1534,8 @@ public final class TaskQueue {
         t.skipPolicyId = skipPolicyId == 1 ? 1 : 0;
         t.forceRerun = forceRerun;
         t.offset = Math.max(0, offset);
+        t.execIndex = execOffset < 0 ? -1 : Math.max(0, execOffset);
+        t.dictSha = dictSha == null ? "" : dictSha;
         t.fromPlan = true;          // 来源标记：计划派生
         list.add(t);
         return save(ctx, list) ? t : null;
@@ -1424,11 +1584,78 @@ public final class TaskQueue {
     }
 
     /**
-     * 作废「计划派生」的**待到任务**（PENDING → STOPPED）。
+     * 这条任务是否「还能被跑起来」（= {@link #nextPending} 会选中它）。
      *
-     * <p>计划结束/被取消时调用：让残留的计划任务不再可能被执行，
-     * 也不会挡住用户后续的普通任务。**只动 fromPlan 任务**，
-     * 不碰用户普通任务、不碰字典文件、不碰 triedSet / 账本。
+     * <p>1.9.86 提取：PENDING / RUNNING / PAUSED 三态在
+     * {@code nextPending}、{@code hasWork}、{@code stopPlanTasks} 里各写了一遍，
+     * 只要有一处漏写就会出现「作废了却还能跑」这种自相矛盾。现在只有一个定义。
+     */
+    public static boolean isLive(State s) {
+        return s == State.PENDING || s == State.RUNNING || s == State.PAUSED;
+    }
+
+    /**
+     * 清理**重复的计划任务**（1.9.87）。
+     *
+     * <h3>为什么需要它（而不是只靠 deriveForPlan 幂等）</h3>
+     * 幂等只能防「以后不再重复」。但真机上已经存在的重复项（同一目标 +
+     * 同一字典路径 + 多条活动任务）会被 {@code nextPending} 逐条执行 ——
+     * 用户看到的是「同一本字典跑了两遍」。旧版本产生的这类脏队列必须能自愈。
+     *
+     * <p>规则：同一 {@code targetKey} + 同一 {@code dictPath} 的多条 fromPlan 活动任务中，
+     * <b>保留进度最靠后的一条</b>（{@code resumeFrom()} 最大，其次取最新的），
+     * 其余置 STOPPED 并写 {@code skipReason}，让用户知道它们为什么没跑。
+     *
+     * <p>不碰：非计划任务、已终结任务、不同目标的同名任务。
+     *
+     * @return 被作废的条数
+     */
+    public static int dedupePlanTasks(Context ctx) {
+        List<Task> list = load(ctx);
+        if (list == null || list.size() < 2) return 0;
+        java.util.Map<String, Task> keep = new java.util.HashMap<>();
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || !t.fromPlan || !isLive(t.state)) continue;
+            String key = TriedSet.targetKey(t.bssid, t.ssid) + "|"
+                    + (t.dictPath == null ? "" : t.dictPath);
+            Task prev = keep.get(key);
+            if (prev == null) {
+                keep.put(key, t);
+                continue;
+            }
+            /* 保留进度更靠后的那条；并列则保留创建更晚的（更可能是当前有效任务）。 */
+            Task winner = prev.resumeFrom() > t.resumeFrom() ? prev
+                    : (prev.resumeFrom() < t.resumeFrom() ? t
+                    : (prev.createdAt >= t.createdAt ? prev : t));
+            Task loser = winner == prev ? t : prev;
+            loser.state = State.STOPPED;
+            loser.skipReason = "重复的计划任务（同一本字典已在队列中），已自动作废";
+            keep.put(key, winner);
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
+    }
+
+    /**
+     * 作废计划派生的**全部活动任务**（PENDING / RUNNING / PAUSED → STOPPED）。
+     *
+     * <h3>1.9.86 修复（P1）：范围从「只 PENDING」扩到三个活动态</h3>
+     * 旧实现判据写死 {@code t.state == State.PENDING}。而
+     * {@link #nextPending} 把 PAUSED / RUNNING 也算待办，于是：
+     * <pre>
+     *   计划 STOPPED → stopPlanTasks 只作废 PENDING
+     *     → 那条 PAUSED 的计划任务留在队头
+     *     → 下次 startQueue：planRelevant=true → decide 因终态 BLOCK
+     *     → 又一次 stopPlanTasks，还是不改它 → 任务永久卡在队头
+     *   若同时有普通任务：hasPlainWork=true 放行 →
+     *     runQueue 无 planMode → **计划任务被当普通任务跑掉**
+     * </pre>
+     * 这正是用户报的「计划说结束了，实际还在跑，不知道跑的是哪一本」。
+     *
+     * <p>RUNNING 也一并作废：调用点都在「计划已终态 / 用户显式停止」路径上，
+     * 此时那条 RUNNING 只可能是残留（真正在跑的那条由 {@code stopAll} 处理）。
      *
      * @return 被改动的任务数
      */
@@ -1436,7 +1663,7 @@ public final class TaskQueue {
         List<Task> list = load(ctx);
         int n = 0;
         for (Task t : list) {
-            if (t != null && t.fromPlan && t.state == State.PENDING) {
+            if (t != null && t.fromPlan && isLive(t.state)) {
                 t.state = State.STOPPED;
                 n++;
             }
@@ -1444,6 +1671,7 @@ public final class TaskQueue {
         if (n > 0) save(ctx, list);
         return n;
     }
+
 
     /**
      * **移除**「计划派生」的任务（彻底清理）。
@@ -1466,13 +1694,128 @@ public final class TaskQueue {
         return removed;
     }
 
-    /** 取下一个待处理任务（跳过已完成的） */
+    /**
+     * 取下一个待处理任务（跳过已完成的）。
+     *
+     * <p>1.9.86：判据收敛到 {@link #isLive(State)}。旧实现把三个状态写死在这里，
+     * 而 {@code stopPlanTasks} 只作废 PENDING —— 两边判据不一致，
+     * 才会出现「作废了却还能被 nextPending 选中」这种自相矛盾。
+     */
     public static Task nextPending(Context ctx) {
         for (Task t : load(ctx)) {
-            if (t.state == State.PENDING || t.state == State.PAUSED
-                    || t.state == State.RUNNING) {
-                return t;
-            }
+            if (t != null && isLive(t.state)) return t;
+        }
+        return null;
+    }
+
+    /**
+     * 作废**指定目标**上「非计划派生」的活动任务（1.9.99）。
+     *
+     * <h3>为什么切换模式必须清它</h3>
+     * 用户先按单字典入队一条任务（{@code fromPlan=false}）、随后改用多字典计划。
+     * 那条单字典待办会一直躺在队列里：
+     * <ul>
+     *   <li>计划模式开跑时 {@code nextPending} 先取到它，
+     *       {@code applyPlanOverrides} 把它的字典**静默换成**计划当前本 ——
+     *       用户以为自己选的字典在跑，其实跑的是另一本；</li>
+     *   <li>计划结束后它又会被当普通任务执行（用户早已忘记它存在）。</li>
+     * </ul>
+     * 所以开始计划前明确作废同目标的单字典待办，并在界面说清楚。
+     *
+     * <p>边界（一条不少地守住）：只碰**同一目标**、只碰 PENDING/PAUSED/RUNNING、
+     * 绝不碰 {@code fromPlan=true} 的计划任务、绝不删条目（只置 STOPPED，可追溯）。
+     *
+     * @return 被作废的条数
+     */
+    public static int stopPlainTasksForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return 0;
+        List<Task> list = load(ctx);
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || t.fromPlan) continue;
+            if (t.state != State.PENDING && t.state != State.PAUSED
+                    && t.state != State.RUNNING) continue;
+            if (!targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) continue;
+            t.state = State.STOPPED;
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
+    }
+
+    /**
+     * 作废**指定目标**的全部活动任务（计划任务 + 单字典任务都算）。
+     *
+     * <h3>为什么需要它（1.9.114）</h3>
+     * 用户跑着多字典计划，暂停，然后改选一本普通字典 —— 他表达的是
+     * 「这个跑法我不跑了」，而不是「请给我两个跑法」。
+     *
+     * <p>旧实现只会把 {@code usePlanMode} 置 false，队列里那条 PAUSED 计划任务
+     * 原样留着，于是同一个目标上同时存在两种跑法的待办：
+     * <ul>
+     *   <li>「继续」接着跑那条计划任务（旧字典）；</li>
+     *   <li>「开始」按新字典另起一条；</li>
+     * </ul>
+     * 用户必须在两个按钮之间猜哪个才是自己要的 —— 这就是「怎么只有停止才管用」。
+     *
+     * <p>本方法让「换跑法」成为一次**交接**：旧跑法的待办作废，新跑法接管。
+     * 已试记录（{@link TriedSet}，按目标键存）**一条不动** —— 换字典后
+     * 跑过的口令照样会被跳过，进度不会白费。
+     *
+     * <p>边界：只碰同一目标、只碰活动态、只置 STOPPED（不删条目，可追溯）。
+     *
+     * @return 被作废的条数
+     */
+    public static int stopAllLiveTasksForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return 0;
+        List<Task> list = load(ctx);
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || !isLive(t.state)) continue;
+            if (!targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) continue;
+            t.state = State.STOPPED;
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
+    }
+
+    /**
+     * 取**指定目标**的下一条待办（1.9.99）。
+     *
+     * <h3>为什么必须有它</h3>
+     * 队列允许同时存在多个目标的条目（用户先后在几个网络上建过任务）。
+     * {@link #nextPending} 只看状态、不看目标，于是：
+     * <ul>
+     *   <li>计划按「队首任务的目标」加载 —— 可能是另一个网络；</li>
+     *   <li>界面显示的是用户刚选的目标，「继续」实际却跑到别的网络上。</li>
+     * </ul>
+     * 真机 2026-12-20：队列首条 92:93 的暂停计划任务、第三条 6A:93 的暂停任务，
+     * 顶部显示 6A:93、继续跑 92:93。
+     *
+     * <p>一次运行只服务一个目标：服务端开跑时锁定目标键，之后只用本方法取待办。
+     *
+     * @param targetKey 目标键（{@code TriedSet.targetKey}）；空串等价于 {@link #nextPending}
+     * @return 该目标的第一条 PENDING/RUNNING/PAUSED；没有则 null
+     */
+    public static Task nextPendingForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return nextPending(ctx);
+        List<Task> all = load(ctx);
+        /* 1.9.99：两轮扫描 —— 先 PENDING/RUNNING（「已经排好、就等执行」），
+         * 再 PAUSED（需要用户点继续才会跑）。
+         *
+         * 旧实现按文件顺序直接返回第一条活动任务。于是「刚被置为 PENDING 的那条」
+         * 只要排在某个 PAUSED 之后，就会被跳过 —— 真机上表现为
+         * 「点了继续，服务却去接管另一条暂停任务」。
+         */
+        for (Task t : all) {
+            if (t == null) continue;
+            if (t.state != State.PENDING && t.state != State.RUNNING) continue;
+            if (targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) return t;
+        }
+        for (Task t : all) {
+            if (t == null || t.state != State.PAUSED) continue;
+            if (targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) return t;
         }
         return null;
     }
@@ -1515,13 +1858,10 @@ public final class TaskQueue {
         return removed;
     }
 
-    /** 队列里是否还有活干 */
+    /** 队列里是否还有活干（判据同 {@link #nextPending}，统一走 {@link #isLive}）。 */
     public static boolean hasWork(Context ctx) {
         for (Task t : load(ctx)) {
-            if (t.state == State.PENDING || t.state == State.PAUSED
-                    || t.state == State.RUNNING) {
-                return true;
-            }
+            if (t != null && isLive(t.state)) return true;
         }
         return false;
     }

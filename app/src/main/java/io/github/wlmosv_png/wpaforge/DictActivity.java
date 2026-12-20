@@ -26,7 +26,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -46,6 +49,8 @@ import io.github.wlmosv_png.wpaforge.audit.DictTrash;
 import io.github.wlmosv_png.wpaforge.audit.AttemptLedger;
 import io.github.wlmosv_png.wpaforge.audit.TriedSet;
 import io.github.wlmosv_png.wpaforge.audit.PlanFilterStats;
+import io.github.wlmosv_png.wpaforge.audit.PhoneDictPlan;
+import io.github.wlmosv_png.wpaforge.audit.RateModel;
 import io.github.wlmosv_png.wpaforge.audit.PhoneSegs;
 import io.github.wlmosv_png.wpaforge.audit.TaskQueue;
 import io.github.wlmosv_png.wpaforge.audit.SourceRank;
@@ -216,7 +221,7 @@ public class DictActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        root.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit.ambient(this));
 
         // ── 标题区 ──
         LinearLayout head = new LinearLayout(this);
@@ -371,8 +376,94 @@ public class DictActivity extends Activity {
      * 这里只用用户能理解的说法：「多字典计划」「已证实错误」「没确定的」。
      * 不出现 L1/L2/L3、账本、候选、targetKey 这些内部术语。
      */
+    /**
+     * 计划卡片的摘要行（唯一构造点）。
+     *
+     * @see #renderPlanCard() 里关于「两页互斥暗示」的说明
+     */
+    private String planSummaryText(DictPlan p) {
+        final int pct = Math.round(p.progress() * 100);
+        final String policy = p.autoAdvance
+                ? L.s("自动连跑", "auto-advance") : L.s("单本停", "stop each");
+        final String count = L.f("%d 本", "%d dictionaries", p.items.size());
+
+        if (p.state.isTerminal()) {
+            /* 终态：说清「已结束 / 结论」，并指出还能做什么。
+             * 不写「当前第 K 本」—— 终止的计划没有当前。 */
+            final String label = DictPlan.stateLabel(p.state);
+            return L.f("%s · 已结束（%s）· 进度 %d%% · 想再跑请先重置进度",
+                    "%s · finished (%s) · %d%% · reset progress to run again",
+                    count, label, pct);
+        }
+        if (p.state == DictPlan.State.RUNNING) {
+            return L.f("%s · 正在跑第 %d 本 · 进度 %d%% · %s",
+                    "%s · running #%d · %d%% · %s",
+                    count, p.displayIndex(), pct, policy);
+        }
+        if (p.state == DictPlan.State.PAUSED) {
+            return L.f("%s · 已暂停在第 %d 本 · 进度 %d%% · %s",
+                    "%s · paused at #%d · %d%% · %s",
+                    count, p.displayIndex(), pct, policy);
+        }
+        /* IDLE / BLOCKED / ERROR：计划本身还没开跑（或跑不动）。 */
+        return L.f("%s · %s · 进度 %d%% · %s",
+                "%s · %s · %d%% · %s",
+                count, DictPlan.stateLabel(p.state), pct, policy);
+    }
+
+    /**
+     * 计划成员的条数自愈（1.9.116）。
+     *
+     * <h3>为什么必须自愈而不是只在加入时填</h3>
+     * {@code DictPlan.Item.dictSize} 只在 {@link #addEntriesToPlan} 里写一次。
+     * 旧版本加入的成员、或从别处（破解页、恢复路径）派生的成员，这个字段是 0，
+     * 于是计划卡片显示成「0/0」，而同一本字典在下方列表里明明写着
+     * 「20 万条」—— 同一屏两个数字打架。
+     *
+     * <p>更严重的是它不只是显示问题：{@code DictPlan.Item.progress()} 里
+     * {@code if (dictSize <= 0) return 0f}，于是整份计划的「进度」永远 0%，
+     * 摘要行也一直是「进度 0%」。
+     *
+     * <p>所以这里做一次**幂等回填**：文件还在就现场数一遍并落盘。
+     * 数条数走 {@code DictStore} 的缓存（key = 路径@大小），重复调用几乎零成本；
+     * 只有确实有变化时才 save，不会在每次刷新时写盘。
+     *
+     * @return 被回填的成员数
+     */
+    private int healPlanItemSizes(DictPlan p) {
+        if (p == null || p.items.isEmpty()) return 0;
+        /* 终态计划的活动成员必须在**读入时**也收敛（1.9.116）。
+         *
+         * 1.9.115 的 settleMembers() 只挂在 apply() 与 planStop() 两个**写入**路径上，
+         * 于是历史遗留修不掉：真机上 b6a937d41cc3b 这份计划顶层是 STOPPED、
+         * 第 1 本却还是 PAUSED，一直显示「计划已结束 + 第 1 本 已暂停」。
+         *
+         * 收敛是幂等的，且只有真的改了才落盘，所以放在读取路径上成本为零。
+         */
+        if (p.state.isTerminal() && p.settleMembers() > 0) {
+            p.save(DictPlan.fileFor(this, planKey()));
+        }
+        int healed = 0;
+        for (DictPlan.Item it : p.items) {
+            if (it == null) continue;
+            if (it.dictSize > 0) continue;
+            if (it.path == null || it.path.isEmpty()) continue;
+            java.io.File f = new java.io.File(it.path);
+            if (!f.isFile()) continue;
+            final long n = DictStore.count(f);
+            if (n <= 0) continue;
+            it.dictSize = (int) Math.min(Integer.MAX_VALUE, n);
+            healed++;
+        }
+        if (healed > 0) p.save(DictPlan.fileFor(this, planKey()));
+        return healed;
+    }
+
     private void renderPlanCard() {
         DictPlan p = DictPlan.load(DictPlan.fileFor(this, planKey()));
+        /* 先把缺的条数补齐再渲染 —— 否则「0/0」和下方列表的「20 万条」同屏打架
+         * （见 healPlanItemSizes 的说明）。 */
+        healPlanItemSizes(p);
 
         // 计划成员的绝对路径 -> 1 起顺序号（行内「计划 #N」徽标用）。
         // 路径即计划当前真实引用的文件；改名/移动会让计划引用失效，徽标也随之消失，
@@ -416,15 +507,24 @@ public class DictActivity extends Activity {
 
         // ── 摘要行：空计划给引导，有计划给「几本 / 当前第几本 / 进度」──
         TextView hint = new TextView(this);
+        /* 摘要行必须按**计划状态**说真话（1.9.116）。
+         *
+         * 旧实现只有两种说法：空计划给引导，非空一律「共 N 本 · 当前第 K 本 ·
+         * 进度 X%」。于是真机出现这句：
+         * <pre>
+         *   破解页： 上一份多字典计划已结束（3 本 · 已停止）
+         *   字典管理：共 3 本 · 当前第 1 本 · 进度 0% · 自动连跑     ← 像在等着跑
+         * </pre>
+         * 两页对同一份计划给出互斥的暗示：一边说结束了，一边说正在排队。
+         * 用户按后者去点「开始破解」，却被告知「计划已结束」。
+         *
+         * <p>现在按状态分支，并且终态计划**不说「当前第 K 本」** ——
+         * 终止的计划没有「当前」，只有「上次停在」。
+         */
         hint.setText(p.items.isEmpty()
                 ? L.s("还没有添加字典。长按下面的字典加入，或展开后点「加入选中」。",
                 "No dictionaries yet. Long-press one below, or expand and use \"Add selected\".")
-                : L.s("共 " + p.items.size() + " 本 · 当前第 " + p.displayIndex()
-                        + " 本 · 进度 " + Math.round(p.progress() * 100) + "%"
-                        + (p.autoAdvance ? " · 自动连跑" : " · 单本停"),
-                p.items.size() + " dictionaries · now #" + p.displayIndex()
-                        + " · " + Math.round(p.progress() * 100) + "%"
-                        + (p.autoAdvance ? " · auto-advance" : " · stop each")));
+                : planSummaryText(p));
         hint.setTextSize(AmberTheme.FS_SMALL);
         hint.setTextColor(TEXT_DIM);
         hint.setPadding(0, px(4), 0, px(8));
@@ -553,17 +653,32 @@ public class DictActivity extends Activity {
      * <p>身份用**完整内容 SHA-256**：同一份内容换个名字再加一次会被拒（提示重复），
      * 而内容改过的同名文件会被当成新字典（进度不沿用）。
      */
+    /**
+     * 「加入选中」。
+     *
+     * <h3>1.9.87 修复（P0）：删掉「没选中就全选」的兜底</h3>
+     * 旧实现：用户一本都没勾，就 {@code src.addAll(DictStore.scanBoth(this))} ——
+     * <b>把目录里所有字典一次性塞进计划</b>。这正是用户说的
+     * 「不知道某些字典为什么会被自动加入」的直接来源：他只是点了「加入选中」，
+     * 却得到十几本自己从没选过的字典（含已隔离的）。
+     *
+     * <p>任务书硬要求：**不允许隐式扩大用户选择的字典范围**。
+     * 所以现在：没选中任何一本 → 明确提示「请先勾选」，什么都不加。
+     */
     private void planAddSelected() {
-        // 只把「明确选中的」加入计划；没有选中任何一本时，退回把全部字典加入
-        // （这是「加入选中」按钮在没有多选上下文时的兜底，见 plan 卡文案）。
         // 匹配用 File 身份（绝对路径），不能拿 Entry 跟 String 比 —— 那会恒 false。
         List<DictStore.Entry> src = new ArrayList<>();
         if (!selected.isEmpty()) {
             for (DictStore.Entry e : DictStore.scanBoth(this)) {
                 if (isSelected(e)) src.add(e);
             }
-        } else {
-            src.addAll(DictStore.scanBoth(this));
+        }
+        if (src.isEmpty()) {
+            Toast.makeText(this,
+                    L.s("请先长按字典进入多选，勾选要加入计划的字典",
+                        "Long-press a dictionary to multi-select, then pick the ones to add"),
+                    Toast.LENGTH_LONG).show();
+            return;
         }
         addEntriesToPlan(src);
     }
@@ -851,8 +966,8 @@ public class DictActivity extends Activity {
                 dd -> showOnlineSources());
 
         d.addHint(L.s("自己造一本", "Build one yourself"));
-        d.addItem(L.s("按手机号段生成字典", "Generate from mobile segments"),
-                dd -> dialogNewPhoneDict());
+        d.addItem(L.s("手机号字典（智能向导）", "Mobile-number dictionary (guided)"),
+                dd -> showPhoneDictWizard());
         d.addItem(L.s("生成精华包（内置去重合并）", "Build essential pack (de-duplicated)"),
                 dd -> buildEssentialPack());
         d.addItem(L.s("手写一张表", "Hand-write a list"),
@@ -1148,14 +1263,24 @@ public class DictActivity extends Activity {
     }
 
     /**
-     * 数据集中心总览（2026-12-05 阶段 D）。
+     * 数据资产中心总览（1.9.88 重设计）。
      *
-     * <p>回答六个问题：总数 / 正常 / 待审查 / 隔离 / 归档 / 最近审计。
-     * 每本可点进详情页。
+     * <h3>为什么重做</h3>
+     * 旧版用「生命周期」维度组织：启用 / 隔离 / 归档。但用户看到 16 项、11 项「启用」，
+     * 完全不知道其中 5 项是规则模板（只有 4 行配置）、1 项是模板（展开 0 条）、
+     * 1 项是派生数据（含隐私线索）、1 项是生成器产物。这些是**用途**差异，
+     * 不是状态差异 —— 用状态表达用途，用户永远看不懂。
      *
-     * <p><b>数字全部来自真实扫描</b>：不硬编码、不估算。
-     * 计数用 {@link DictStore.Entry#count()}，状态用
-     * {@link io.github.wlmosv_png.wpaforge.audit.AssetStore#effectiveMeta}。
+     * <p>新版按**普通用户能看懂的问题**组织：
+     * <pre>
+     *   ① 我能直接用的字典有几本？（固定词表 + 已配置的规则）
+     *   ② 需要先填参数才能用的？（规则模板）
+     *   ③ 需要注意的？（来源不明 / 含重复 / 含杂质）
+     *   ④ 已经不参与执行的？（你停用的 / 归档的 / 文件缺失的）
+     * </pre>
+     * 每个数字都有明确口径，且**资产数 ≠ 可用字典数**。
+     *
+     * <p>本页只读展示 + 进入详情。所有破坏性操作都在详情页里，带影响范围说明。
      */
     private void showAssetHub() {
         final java.util.List<DictStore.Entry> all = DictStore.scanBoth(this);
@@ -1165,70 +1290,108 @@ public class DictActivity extends Activity {
                                 .fileFor(getFilesDir()));
         final java.util.List<File> trashed = DictTrash.list(DictStore.defaultDir(this));
 
-        int enabled = 0, warn = 0, quarantined = 0, archived = 0;
+        /* ---- 分类计数（口径明确，互斥）---- */
+        int wordlists = 0;      // 固定词表（启用）
+        int rules = 0;          // 规则（启用且能展开）
+        int templates = 0;      // 模板（启用但展开 0 条）
+        int derived = 0;        // 派生数据
+        int generator = 0;      // 生成器产物
+        int quarantined = 0;    // 你停用的
+        int missing = 0;        // 文件缺失
+        int warn = 0;           // 启用项里 needsWarning 的
         final java.util.List<DictStore.Entry> needReview = new ArrayList<>();
         for (DictStore.Entry e : all) {
             io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
-            switch (m.lifecycle) {
-                case QUARANTINED: quarantined++; break;
-                case ARCHIVED:    archived++;    break;
-                case MISSING:     break;
-                default:          enabled++;     break;
+            if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+                quarantined++;
+                continue;
             }
-            if (m.needsWarning() && m.lifecycle
-                    == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.ENABLED) {
+            if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+                missing++;
+                continue;
+            }
+            /* 启用项按**用途角色**细分 */
+            io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
+            io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                    io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                            e.name, e.isRule, c.validRecordCount > 0,
+                            e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
+            switch (role) {
+                case TEMPLATE: templates++; break;
+                case DERIVED:   derived++;   break;
+                case GENERATOR: generator++; break;
+                case RULE:      rules++;     break;
+                default:        wordlists++; break;
+            }
+            if (m.needsWarning()) {
                 warn++;
                 needReview.add(e);
             }
         }
-        archived += trashed.size();
-
-        /* 统计必须**分两个维度**展示（2026-12-05 修正）。
-         *
-         * 旧实现把「启用/隔离/归档」与「待审查」写成同级列表，用户自然相加：
-         *   13 + 8 + 1 + 4 = 26 ≠ 18
-         * 而 8 是**质量/来源**维度，与生命周期**正交**，本来就该与 13 重叠。
-         *
-         * 现在明确分两组：
-         *   ① 生命周期（互斥，合计 = 总数）
-         *   ② 其中需要留意（质量/来源，与 ① 重叠，不参与合计）
-         *
-         * 并显式写出「合计」与「其中」，让用户一眼看出哪个能加、哪个不能加。 */
+        final int enabled = wordlists + rules + templates + derived + generator;
+        final int usable = wordlists + rules + derived + generator;   // 排除模板
         final int total = all.size() + trashed.size();
+
         StringBuilder body = new StringBuilder();
-        body.append(L.s("共 " + total + " 项数据资产\n\n", total + " data assets in total\n\n"));
+        body.append(L.s("共 " + total + " 项数据（含回收站）\n\n",
+                total + " data items (trash included)\n\n"));
 
-        body.append(L.s("【生命周期】（互斥，合计 " + total + "）\n",
-                "[Lifecycle] (mutually exclusive, sums to " + total + ")\n"));
-        body.append(L.s("· 启用 " + enabled + " 项\n", "· Enabled: " + enabled + "\n"));
-        body.append(L.s("· 隔离 " + quarantined + " 项（内容与名称不符，不发布）\n",
-                "· Quarantined: " + quarantined + " (content does not match its name)\n"));
-        body.append(L.s("· 归档 " + archived + " 项（在回收站，可恢复）\n",
-                "· Archived: " + archived + " (in trash, recoverable)\n"));
-        final int lcSum = enabled + quarantined + archived;
-        body.append(L.s("  小计 " + lcSum + " / " + total
-                        + (lcSum == total ? " ✓" : "（差额 " + (total - lcSum) + "）") + "\n\n",
-                "  subtotal " + lcSum + " / " + total
-                        + (lcSum == total ? " OK" : " (gap " + (total - lcSum) + ")") + "\n\n"));
+        body.append(L.s("【能直接用的字典】", "[Directly usable dictionaries]")).append('\n');
+        body.append(L.s("· 固定词表 " + wordlists + " 本（选中就能跑）\n",
+                "· " + wordlists + " wordlists (ready to run)\n"));
+        body.append(L.s("· 区间规则 " + rules + " 本（按范围展开成字典）\n",
+                "· " + rules + " range rules (expand to a dictionary)\n"));
+        body.append(L.s("· 派生数据 " + derived + " 本（按目标生成，含你的线索）\n",
+                "· " + derived + " derived (from target, includes your hints)\n"));
+        body.append(L.s("· 生成器产物 " + generator + " 本\n",
+                "· " + generator + " generator output\n"));
+        body.append(L.s("  小计 " + usable + " 本可参与执行\n\n",
+                "  subtotal " + usable + " runnable\n\n"));
 
-        body.append(L.s("【其中需要留意】（质量/来源维度，与上面重叠，不参与合计）\n",
-                "[Worth noting] (quality/source axis; overlaps the above, not additive)\n"));
-        body.append(L.s("· 启用项里有 " + warn + " 项来源不明或含可量化杂质\n",
-                "· " + warn + " enabled item(s) have unknown source or measurable impurities\n"));
+        body.append(L.s("【需要先配置才能用的】", "[Need setup first]")).append('\n');
+        if (templates > 0) {
+            body.append(L.s("· " + templates + " 个规则模板（还没填参数，现在跑不了）\n\n",
+                    "· " + templates + " rule template(s) (no parameters yet)\n\n"));
+        } else {
+            body.append(L.s("· 无\n\n", "· none\n\n"));
+        }
+
+        body.append(L.s("【已经不参与执行的】", "[Not in execution]")).append('\n');
+        body.append(L.s("· 你停用的 " + quarantined + " 项\n",
+                "· " + quarantined + " quarantined by you\n"));
+        body.append(L.s("· 文件缺失 " + missing + " 项\n",
+                "· " + missing + " missing file\n"));
+        body.append(L.s("· 已归档（回收站）" + trashed.size() + " 项，可恢复\n\n",
+                "· " + trashed.size() + " archived in trash, recoverable\n\n"));
+
+        body.append(L.s("【需要留意的】", "[Worth checking]")).append('\n');
+        if (warn > 0) {
+            body.append(L.s("· 启用项里有 " + warn + " 项来源未确认或含重复/杂质\n",
+                    "· " + warn + " enabled item(s) have unconfirmed source or duplicates\n"));
+        } else {
+            body.append(L.s("· 无\n", "· none\n"));
+        }
+        body.append(L.s("\n资产数 ≠ 可用字典数：规则模板和已停用项都不参与执行。",
+                "\nItems ≠ runnable: templates and quarantined are excluded."));
 
         io.github.wlmosv_png.wpaforge.ui.NetDialog d =
                 new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
-                        L.s("数据集中心", "Data asset center"), body.toString());
+                        L.s("数据资产中心", "Data asset center"), body.toString());
 
-        d.addHint(L.s("点一本查看详情", "Tap one for details"));
+        d.addHint(L.s("点一本查看详情与操作", "Tap one for details & actions"));
         for (final DictStore.Entry e : all) {
             final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
-            String badge = m.badge();
+            final io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
+            final io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                    io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                            e.name, e.isRule, c.validRecordCount > 0,
+                            e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
+            String badge = roleBadge(role, m);
             d.addItem(L.s(e.name + "   · " + badge, e.name + "   · " + badge),
                     dd -> showAssetDetail(e, store));
         }
         if (!trashed.isEmpty()) {
-            d.addHint(L.s("回收站（已归档）", "Trash (archived)"));
+            d.addHint(L.s("回收站（已归档，可恢复）", "Trash (archived, recoverable)"));
             for (final File f : trashed) {
                 final String nm = f.getName().replaceAll("\\.(txt|lst|dic)$", "");
                 d.addItem(L.s(nm + "   · 已归档 · 可恢复", nm + "   · archived · recoverable"),
@@ -1237,6 +1400,24 @@ public class DictActivity extends Activity {
         }
         d.setNegative(L.s("关闭", "Close"), null);
         d.show();
+    }
+
+    /** 首页清单行的角色徽标（普通用户语言）。 */
+    private String roleBadge(io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role,
+                             io.github.wlmosv_png.wpaforge.audit.AssetMeta m) {
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+            return L.s("已停用", "disabled");
+        }
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+            return L.s("文件缺失", "missing");
+        }
+        switch (role) {
+            case TEMPLATE:  return L.s("模板·需先配置", "template");
+            case DERIVED:   return L.s("派生数据", "derived");
+            case GENERATOR: return L.s("生成器产物", "generator");
+            case RULE:      return L.s("区间规则", "rule");
+            default:        return L.s("可执行", "runnable");
+        }
     }
 
     /** 取某本的生效元数据：持久化优先，回退到内置默认。 */
@@ -1248,98 +1429,148 @@ public class DictActivity extends Activity {
     }
 
     /**
-     * 数据集详情页（2026-12-05 阶段 D）。
+     * 某资产与其它资产的内容重复关系（1.9.88）。
      *
-     * <p>六个区块：概览 / 数据统计 / 来源与许可证 / 质量报告 / 历史记录 / 管理操作。
-     * 每个数字都标明来源，未知就说未知。
+     * <p>计算是**真实内容比对**：读全部文件、去重、求交集。
+     * 只报告「完全相同」与「高重叠」两类值得用户关心的关系；
+     * 轻微重叠（<20%）不打扰。
+     */
+    private String dupeRelationsFor(DictStore.Entry me,
+                                    io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
+        try {
+            final java.util.List<DictStore.Entry> all = DictStore.scanBoth(this);
+            java.util.List<String> names = new ArrayList<>();
+            java.util.List<String> shas = new ArrayList<>();
+            java.util.List<java.util.Set<String>> sets = new ArrayList<>();
+            for (DictStore.Entry e : all) {
+                names.add(e.name);
+                String h = io.github.wlmosv_png.wpaforge.audit.DictPlan.sha256Of(e.file);
+                shas.add(h == null ? "" : h);
+                java.util.List<String> lines = new ArrayList<>();
+                try {
+                    BufferedReader br = new BufferedReader(new InputStreamReader(
+                            new java.io.FileInputStream(e.file), java.nio.charset.StandardCharsets.UTF_8));
+                    String ln;
+                    while ((ln = br.readLine()) != null) lines.add(ln);
+                    br.close();
+                } catch (Throwable ignored) { }
+                sets.add(io.github.wlmosv_png.wpaforge.audit.AssetDupes.toSet(lines));
+            }
+            java.util.List<io.github.wlmosv_png.wpaforge.audit.AssetDupes.Pair> rels =
+                    io.github.wlmosv_png.wpaforge.audit.AssetDupes.analyze(names, shas, sets);
+            StringBuilder sb = new StringBuilder();
+            boolean found = false;
+            for (io.github.wlmosv_png.wpaforge.audit.AssetDupes.Pair p : rels) {
+                if (!p.a.equals(me.name) && !p.b.equals(me.name)) continue;
+                found = true;
+                String other = p.a.equals(me.name) ? p.b : p.a;
+                sb.append(L.s("· 与「" + other + "」：" + p.describeZh() + "\n",
+                        "· vs \"" + other + "\": " + p.describeEn() + "\n"));
+            }
+            if (!found) {
+                sb.append(L.s("· 与其它数据没有明显重复\n",
+                        "· No significant duplication with others\n"));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return L.s("· 重复关系计算失败\n", "· dup analysis failed\n");
+        }
+    }
+
+    /**
+     * 数据详情页（1.9.88 重设计）。
+     *
+     * <p>按普通用户能理解的问题组织，六个区块：
+     * 用途 / 数据 / 来源 / 质量 / 重复关系 / 操作。
+     * 技术术语（生命周期 / 质量维度 / 来源维度）只在末尾的「详细诊断」里保留。
      */
     private void showAssetDetail(final DictStore.Entry e,
                                  final io.github.wlmosv_png.wpaforge.audit.AssetStore store) {
         final io.github.wlmosv_png.wpaforge.audit.AssetMeta m = effectiveMetaOf(e, store);
         final io.github.wlmosv_png.wpaforge.audit.DictCount c = e.count();
         final io.github.wlmosv_png.wpaforge.audit.AssetId id = e.assetId();
+        final io.github.wlmosv_png.wpaforge.audit.AssetRole.Kind role =
+                io.github.wlmosv_png.wpaforge.audit.AssetRole.of(
+                        e.name, e.isRule, c.validRecordCount > 0,
+                        e.file.getAbsolutePath().contains("/files/WPAForge-dict"));
 
         StringBuilder sb = new StringBuilder();
 
-        // ── 1. 概览 ──
-        sb.append(L.s("【概览】\n", "[Overview]\n"));
-        sb.append(L.s("名称: " + e.name + "\n", "Name: " + e.name + "\n"));
-        sb.append(L.s("文件: " + e.file.getName() + "\n", "File: " + e.file.getName() + "\n"));
-        sb.append(L.s("类型: " + (e.isRule ? "规则数据集" : "普通词表") + "\n",
-                "Type: " + (e.isRule ? "rule dataset" : "plain wordlist") + "\n"));
-        sb.append(L.s("生命周期: " + m.lifecycleLabel() + "\n",
-                "Lifecycle: " + m.lifecycleLabel() + "\n"));
-        sb.append(L.s("质量: " + m.qualityLabel() + "\n",
-                "Quality: " + m.qualityLabel() + "\n"));
-        sb.append(L.s("来源: " + m.provenanceLabel() + "\n",
-                "Source: " + m.provenanceLabel() + "\n"));
-        if (id != null) {
-            sb.append(L.s("资产 ID: " + id.value + "\n", "Asset ID: " + id.value + "\n"));
+        /* ── 1. 这是什么 / 能不能用 ── */
+        sb.append(L.s("【这是什么】\n", "[What is this]\n"));
+        sb.append(L.s("· " + io.github.wlmosv_png.wpaforge.audit.AssetRole.explainZh(role) + "\n",
+                "· " + io.github.wlmosv_png.wpaforge.audit.AssetRole.explainEn(role) + "\n"));
+        if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.QUARANTINED) {
+            sb.append(L.s("· 状态：你已停用（不参与执行）\n",
+                    "· Status: disabled by you\n"));
+        } else if (m.lifecycle == io.github.wlmosv_png.wpaforge.audit.AssetMeta.Lifecycle.MISSING) {
+            sb.append(L.s("· 状态：文件缺失（记录还在，文件不见了）\n",
+                    "· Status: file missing\n"));
+        } else if (io.github.wlmosv_png.wpaforge.audit.AssetRole.needsSetup(role)) {
+            sb.append(L.s("· 状态：需要先填参数才能用\n",
+                    "· Status: needs setup\n"));
+        } else {
+            sb.append(L.s("· 状态：可参与执行\n", "· Status: runnable\n"));
         }
+        sb.append(L.s("· 文件：" + e.file.getAbsolutePath() + "（" + e.sizeLabel() + "）\n",
+                "· File: " + e.file.getAbsolutePath() + " (" + e.sizeLabel() + ")\n"));
 
-        // ── 2. 数据统计（十个字段，只用该用的）──
-        sb.append("\n").append(L.s("【数据统计】\n", "[Statistics]\n"));
+        /* ── 2. 数据量 ── */
+        sb.append("\n").append(L.s("【数据量】\n", "[Data]\n"));
         sb.append(c.detail());
 
-        // ── 3. 来源与许可证 ──
-        sb.append("\n").append(L.s("【来源与许可证】\n", "[Source & license]\n"));
+        /* ── 3. 来源 ── */
+        sb.append("\n").append(L.s("【来源】\n", "[Source]\n"));
         String pnote = m.provenanceNote();
         if (pnote.isEmpty()) {
-            sb.append(L.s("来源说明: 未记录（UNKNOWN）\n", "Source note: not recorded (UNKNOWN)\n"));
+            sb.append(L.s("· 来源无法确认（不是数据无效，只是不知道从哪来的）\n",
+                    "· Source cannot be confirmed (data may still be valid)\n"));
         } else {
-            sb.append(L.s("来源说明: " + pnote + "\n", "Source note: " + pnote + "\n"));
-        }
-        /* 2026-12-05（P0 改名绕过隔离，展示侧）：名字 → 内容哈希两级 */
-        io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.Item bi =
-                io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.find(e.name);
-        if (bi == null) {
-            String __h = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.sha256(e.file);
-            bi = (__h == null || __h.length() != 64)
-                    ? null : io.github.wlmosv_png.wpaforge.audit.BuiltinDicts
-                            .findByContentHash(__h);
-        }
-        if (bi != null) {
-            String lic = io.github.wlmosv_png.wpaforge.audit.BuiltinDicts.licenseOf(bi.asset);
-            sb.append(L.s("许可证: " + (lic.isEmpty() ? "未声明" : lic) + "\n",
-                    "License: " + (lic.isEmpty() ? "not declared" : lic) + "\n"));
-        } else {
-            sb.append(L.s("许可证: 用户自备，未声明\n", "License: user-supplied, not declared\n"));
+            sb.append(L.s("· " + pnote + "\n", "· " + pnote + "\n"));
         }
 
-        // ── 4. 质量报告 ──
-        sb.append("\n").append(L.s("【质量报告】\n", "[Quality report]\n"));
+        /* ── 4. 质量 ── */
+        sb.append("\n").append(L.s("【质量】\n", "[Quality]\n"));
         String qnote = m.qualityNote();
         if (qnote.isEmpty()) {
-            sb.append(L.s("未审计（UNKNOWN）—— 不做任何质量判断\n",
-                    "Not audited (UNKNOWN) — no quality judgement\n"));
+            sb.append(L.s("· 未审计 —— 不做任何质量判断，不因此降低推荐度\n",
+                    "· Not audited — no judgement, no penalty\n"));
         } else {
             sb.append(qnote).append('\n');
         }
         if (c.invalidRecordCount > 0) {
-            sb.append(L.s("· 长度/字符不合规: " + c.invalidRecordCount + " 条\n",
+            sb.append(L.s("· 长度/字符不合规：" + c.invalidRecordCount + " 条\n",
                     "· Bad length/charset: " + c.invalidRecordCount + "\n"));
         }
         if (c.duplicateRecordCount > 0) {
-            sb.append(L.s("· 文件内重复: " + c.duplicateRecordCount + " 条\n",
-                    "· Duplicates: " + c.duplicateRecordCount + "\n"));
+            sb.append(L.s("· 文件内重复：" + c.duplicateRecordCount + " 条\n",
+                    "· Duplicates inside: " + c.duplicateRecordCount + "\n"));
         }
 
-        // ── 5. 历史记录 ──
-        sb.append("\n").append(L.s("【历史记录】\n", "[History]\n"));
+        /* ── 5. 重复关系（跨资产）── */
+        sb.append("\n").append(L.s("【与其它数据的关系】\n", "[Relations to others]\n"));
+        sb.append(dupeRelationsFor(e, store));
+
+        /* ── 6. 详细诊断（保留技术口径，供追溯）── */
+        sb.append("\n").append(L.s("【详细诊断】\n", "[Technical]\n"));
+        sb.append(L.s("· 生命周期: " + m.lifecycleLabel()
+                + " · 质量: " + m.qualityLabel()
+                + " · 来源: " + m.provenanceLabel() + "\n",
+                "· lifecycle: " + m.lifecycleLabel()
+                + " · quality: " + m.qualityLabel()
+                + " · provenance: " + m.provenanceLabel() + "\n"));
+        if (id != null) {
+            sb.append(L.s("· 资产 ID: " + id.value + "\n", "· asset ID: " + id.value + "\n"));
+        }
         java.util.List<io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord> migs =
                 id == null ? new ArrayList<>() : store.migrationsOf(id);
-        if (migs.isEmpty()) {
-            sb.append(L.s("暂无迁移记录\n", "No migrations recorded\n"));
-        } else {
+        if (!migs.isEmpty()) {
             java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(
                     "MM-dd HH:mm", java.util.Locale.ROOT);
+            sb.append(L.s("· 变更记录:\n", "· changes:\n"));
             for (io.github.wlmosv_png.wpaforge.audit.AssetStore.MigrationRecord r : migs) {
-                sb.append("· ").append(fmt.format(new java.util.Date(r.at)))
-                        .append(' ').append(r.result);
-                if (r.hashPreserved()) {
-                    sb.append(L.s("（哈希一致）", " (hash preserved)"));
-                }
-                sb.append('\n');
+                sb.append("    ").append(fmt.format(new java.util.Date(r.at)))
+                        .append(' ').append(r.result).append('\n');
             }
         }
 
@@ -2089,6 +2320,26 @@ public class DictActivity extends Activity {
         return String.valueOf(n);
     }
 
+    /**
+     * 「条数 + 单位」的**唯一拼法**（1.9.116）。
+     *
+     * <h3>为什么不各拼各的</h3>
+     * 旧实现是 {@code fmtCount(n) + L.s(" 条", " entries")}：
+     * {@code fmtCount} 对上万条返回「20 万」（数字与「万」之间已有空格），
+     * 再拼「 条」就得到真机上的这句：
+     * <pre>
+     *   48 B · 20 万 条 · 区间规则 · 穷举
+     *              ^ 「万」和「条」之间多了一个空格
+     * </pre>
+     * 中文排版里「20 万条」不该在那里断，而「4800 条」需要那个空格 ——
+     * 所以空格归谁管必须只有一个答案：**单位归这里管**，
+     * 调用方只给数字。
+     */
+    private static String fmtCountUnit(int n) {
+        if (n >= 10000) return L.s(fmtCount(n) + "条", fmtCount(n) + " entries");
+        return n + L.s(" 条", " entries");
+    }
+
     /** 副行：大小 · 条数 · 上次使用（文件名不重复写，标题就是它） */
     private String metaLine(DictStore.Entry e) {
         StringBuilder sb = new StringBuilder(e.sizeLabel());
@@ -2098,9 +2349,7 @@ public class DictActivity extends Activity {
          * （配置行 4 / 区间 1 亿 / 展开 20 万），写哪个都是错的。
          * 现在只有 validCount 一个数字，规则字典也能如实显示。 */
         if (e.lineCount > 0) {
-            sb.append(" · ").append(e.lineCount >= 10000
-                            ? fmtCount(e.lineCount) + L.s(" 条", " entries")
-                            : e.lineCount + L.s(" 条", " entries"));
+            sb.append(" · ").append(fmtCountUnit(e.lineCount));
         } else if (e.isRule) {
             sb.append(L.s(" · 区间规则（暂无可用条目）",
                     " \u00b7 range rule (no usable entries)"));
@@ -2299,6 +2548,21 @@ public class DictActivity extends Activity {
         refresh();
     }
 
+    /**
+     * **退出多选**的唯一实现（1.9.116）。
+     *
+     * <h3>为什么必须成对</h3>
+     * 顶部汇总行的文案判的是 {@code selectMode}：
+     * <pre>
+     *   statLabel.setText(selectMode ? "已选 N 本" : "共 15 本 · 261 KB · 跑过 5 本")
+     * </pre>
+     * 而「加入计划」那条路径只做了 {@code selected.clear()}、忘了 {@code selectMode = false}，
+     * 于是真机出现「已选 0 本」——既不是多选（一本都没选），也不显示汇总，
+     * 用户读到的意思是「选中了 0 本」，而实际状态是「不在多选」。
+     *
+     * <p>把两件事绑在一个方法里，任何「退出多选」都只能走这里，
+     * 就不会再出现只归零一半的状态。
+     */
     private void exitSelectMode() {
         selectMode = false;
         selected.clear();
@@ -2334,14 +2598,12 @@ public class DictActivity extends Activity {
                 if (DictTrash.trash(e.file.getParentFile(), e.file) != null) ok++;
                 else bad++;
             }
-            selected.clear();
-            selectMode = false;
+            exitSelectMode();   // 已含 refresh()，不必再调一次
             Toast.makeText(this, L.s("已移入 " + ok + " 本"
                             + (bad > 0 ? "，" + bad + " 本失败（已保留）" : ""),
                     "Moved " + ok + " to trash"
                             + (bad > 0 ? ", " + bad + " failed (kept)" : "")),
                     Toast.LENGTH_SHORT).show();
-            refresh();
         });
         d.show();
     }
@@ -2384,17 +2646,23 @@ public class DictActivity extends Activity {
      * 「移除」走 {@link DictPlan#removeAt} 按下标删，不删字典文件。
      */
     private void togglePlanMembership(DictStore.Entry e) {
-        boolean inPlan = planOrderByPath.containsKey(e.file.getAbsolutePath());
-        if (inPlan) {
-            DictPlan q = planEdit();
-            Integer order = planOrderByPath.get(e.file.getAbsolutePath());
-            if (order != null && order >= 1 && order - 1 < q.items.size()) {
-                q.removeAt(order - 1);
-                planEditSave();
-                refresh();
-            }
+        /* 判「在不在计划里」和「移除哪一项」都用**实时读到的计划**（1.9.116）。
+         *
+         * 旧实现用 planOrderByPath（渲染快照）+ removeAt(下标)：
+         * 磁盘一变，下标就错位，越界时 removeAt 返回 false 而调用方不看返回值 —
+         * 用户点「从计划移除」界面毫无反应，计划也没变，且没有任何提示。
+         * 按路径查是幂等的，不会错位。 */
+        final String path = e.file.getAbsolutePath();
+        DictPlan live = DictPlan.load(DictPlan.fileFor(this, planKey()));
+        final int removed = live.removeByPath(path);
+        if (removed > 0) {
+            live.save(DictPlan.fileFor(this, planKey()));
+            refresh();
+            Toast.makeText(this, L.s("已从计划移除「" + e.name + "」",
+                    "Removed \"" + e.name + "\" from the plan"), Toast.LENGTH_SHORT).show();
             return;
         }
+        /* 不在计划里（或计划刚被别处改过）→ 加入。 */
         // 加入：只加这一本（不把别的字典带进来）。
         List<DictStore.Entry> one = new ArrayList<>();
         one.add(e);
@@ -2405,15 +2673,41 @@ public class DictActivity extends Activity {
      * 把一批字典加入计划（身份去重 + 顺序追加）。{@link #planAddSelected} 与
      * {@link #togglePlanMembership} 共用这一条，保证「只加明确选中的、重复不加」。
      */
+    /**
+     * 把一批字典加入计划（身份去重 + 准入过滤 + 顺序追加）。
+     *
+     * <h3>1.9.87 修复（P0）：加计划时就要过准入</h3>
+     * 旧实现只做「内容 SHA 去重」，**完全不看生命周期**。于是用户可以把
+     * 一本已隔离 / 已归档 / 文件已删除的字典放进计划，等到点开始时才被拒 ——
+     * 或者更糟：它被记成一次「未命中」，用户以为密码不在这本里。
+     *
+     * <p>现在分三类如实回报：
+     * <ul>
+     *   <li>{@code added} —— 真的加进去了；</li>
+     *   <li>{@code dup} —— 同一份内容已在计划里（按 SHA 判，不是按名字）；</li>
+     *   <li>{@code blocked} —— 准入拒绝，**带原因**，不加入。</li>
+     * </ul>
+     * 三类都告诉用户，不再把「不可用」混进「重复」里糊过去。
+     */
     private void addEntriesToPlan(List<DictStore.Entry> src) {
         if (src == null || src.isEmpty()) {
             Toast.makeText(this, L.s("没有可加入的字典", "Nothing to add"),
                     Toast.LENGTH_SHORT).show();
             return;
         }
+        final io.github.wlmosv_png.wpaforge.audit.AssetStore store =
+                io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
+                        io.github.wlmosv_png.wpaforge.audit.AssetStore.fileFor(getFilesDir()));
         DictPlan q = DictPlan.load(DictPlan.fileFor(this, planKey()));
         int added = 0, dup = 0;
+        List<String> blocked = new ArrayList<>();
         for (DictStore.Entry e : src) {
+            io.github.wlmosv_png.wpaforge.audit.DictAdmission.Decision d =
+                    io.github.wlmosv_png.wpaforge.audit.DictAdmission.check(e, store);
+            if (!d.allowed) {
+                blocked.add(e.name + " —— " + d.reason);
+                continue;
+            }
             DictPlan.Item it = new DictPlan.Item(e.file.getAbsolutePath(), e.name);
             it.sha256 = DictPlan.sha256Of(e.file);
             it.parseRules = DictPlan.PARSE_RULES_VERSION;
@@ -2422,10 +2716,40 @@ public class DictActivity extends Activity {
         }
         if (q.targetKey.isEmpty()) q.targetKey = Prefs.targetKey(this);
         q.save(DictPlan.fileFor(this, planKey()));
-        Toast.makeText(this, L.s("已加入 " + added + " 本"
-                        + (dup > 0 ? "（" + dup + " 本重复，已忽略）" : ""),
-                "Added " + added + (dup > 0 ? " (" + dup + " duplicates ignored)" : "")),
-                Toast.LENGTH_SHORT).show();
+
+        StringBuilder msg = new StringBuilder(L.s("已加入 " + added + " 本",
+                "Added " + added));
+        if (dup > 0) {
+            msg.append(L.s("，" + dup + " 本重复已忽略", ", " + dup + " duplicate(s) ignored"));
+        }
+        if (!blocked.isEmpty()) {
+            msg.append(L.s("，" + blocked.size() + " 本不可用已跳过",
+                    ", " + blocked.size() + " unusable skipped"));
+        }
+        Toast.makeText(this, msg.toString(), Toast.LENGTH_LONG).show();
+        /* 加入完成就把多选清掉（1.9.116）。
+         *
+         * 旧实现不清，于是真机里出现过：加完一本之后顶部一直挂着
+         * 「已选 1 本」（汇总「共 15 本 · 261 KB · 跑过 5 本」被顶掉看不到了），
+         * 而用户以为「已选」是某种持久状态。再点一次「加入选中」虽然被去重挡住，
+         * 但界面上什么反应都没有 —— 一次点了不动的操作比没有更糟。
+         *
+         * 语义：一次「加入」是一次完整动作，做完就回到「没选中」的常态。 */
+        if (added > 0 && selected != null) {
+            /* 走统一出口：selectMode 与 selected 一起归零。
+             * 只清 selected 会让顶部停在「已选 0 本」（真机实测）。 */
+            exitSelectMode();
+        }
+        if (!blocked.isEmpty()) {
+            /* 被拒的本必须**逐条说明原因** —— 用户需要知道是哪一本、为什么，
+             * 而不是只看到「已跳过 3 本」。 */
+            StringBuilder detail = new StringBuilder(
+                    L.s("以下字典不可用，未加入计划：\n\n", "Not added (unusable):\n\n"));
+            for (String b : blocked) detail.append("· ").append(b).append('\n');
+            io.github.wlmosv_png.wpaforge.ui.NetDialog.info(this,
+                    L.s("部分字典未加入", "Some dictionaries were not added"),
+                    detail.toString());
+        }
         refresh();
     }
 
@@ -2530,12 +2854,27 @@ public class DictActivity extends Activity {
     /** 圆角背景 */
     /** 圆角背景 —— 走 UiKit：可点元素自带水波纹与禁用态压暗 */
     private android.graphics.drawable.Drawable roundBg(int color, float radiusDp) {
+        // 1.9.97：深色表面走磨砂玻璃波纹，亮色保持实心波纹
+        if (!isLight(color)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRipple(
+                    px(radiusDp), io.github.wlmosv_png.wpaforge.ui.UiKit.rippleColorOf(color));
+        }
         return io.github.wlmosv_png.wpaforge.ui.UiKit.ripple(color, px(radiusDp));
+    }
+
+    /** 亮度判定：与 MainActivity 同口径（1.9.97 玻璃化用）。 */
+    private boolean isLight(int color) {
+        int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+        return (r * 299 + g * 587 + b * 114) / 1000 >= 140;
     }
 
     /** 同 {@link #roundBg}，外加一条极淡描边 —— 近黑底上「卡片/行」的分组靠它立住。 */
     private android.graphics.drawable.Drawable roundBgStroked(int fill, int edge,
                                                              float radiusDp, float strokeDp) {
+        if (!isLight(fill)) {
+            return io.github.wlmosv_png.wpaforge.ui.UiKit.glassRoundStroked(
+                    px(radiusDp), Math.max(1f, px(strokeDp)));
+        }
         return io.github.wlmosv_png.wpaforge.ui.UiKit.roundStroked(
                 fill, edge, px(radiusDp), Math.max(1f, px(strokeDp)));
     }
@@ -3003,6 +3342,399 @@ public class DictActivity extends Activity {
         }, "wpaforge-merge").start();
     }
 
+    // ================================================================ 手机号字典向导（1.9.110）
+
+    /** 向导里用户筛出的全国 3 位号段（跨对话框保留，避免每次重选）。 */
+    private final java.util.LinkedHashSet<String> phoneNatPicked =
+            new java.util.LinkedHashSet<>();
+
+    /** 上次向导选中的预算档（秒），默认 1 小时。 */
+    private long phoneBudget = PhoneDictPlan.BUDGET_1H;
+
+    /**
+     * 手机号字典向导：只问三件事。
+     *
+     * <h3>为什么重做</h3>
+     * 旧对话框是「填号段 / 填年龄 / 勾高频尾号」三件器械，用户勾完不知道自己
+     * 承诺了 16 小时还是 139 天 —— 而这两个数字差 200 倍。
+     *
+     * <p>现在改成：<b>号段从哪来 → 愿意等多久 → 看计划</b>。
+     * 中间所有取舍（尾号族、段数、能不能在线跑）由 {@link PhoneDictPlan} 算，
+     * 界面只负责把「条数 / 耗时 / 为什么这么排」如实摆出来。
+     *
+     * <h3>不动的部分</h3>
+     * 旧的 {@link #dialogNewPhoneDict()} 保留为「高级：手动填号段」，
+     * 所以现有调用点与既有测试断言不受影响。
+     */
+    private void showPhoneDictWizard() {
+        final int nowYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+
+        NetDialog dlg = new NetDialog(this,
+                L.s("手机号字典", "Mobile-number dictionary"),
+                L.s("先说一件事：这只有在「WiFi 口令 = 屋主手机号」时才有用。"
+                                + "公开统计里 11 位纯数字约占家用口令 13.9%，而其中多数是手机号。",
+                        "This only helps when the Wi-Fi password is the owner's mobile "
+                                + "number (11-digit numbers are ~13.9% of home passwords)."));
+
+        // ── ① 号段来源 ────────────────────────────────────────────
+        dlg.addHint(L.s("① 号段从哪来（两路可叠加）",
+                "1) Where do the segments come from (both can combine)"));
+
+        EditText segEt = dlg.addField(
+                L.s("本地号段：粘贴你/家人的号码，只取前 7 位",
+                        "Local segments: paste numbers you own (only first 7 digits kept)"),
+                "");
+        segEt.setInputType(InputType.TYPE_CLASS_TEXT);
+
+        EditText ageEt = dlg.addField(
+                L.s("屋主的年龄（可空，用来猜老号段）", "Owner's age (optional)"),
+                "");
+        ageEt.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        // ── ② 全国号段筛选 ────────────────────────────────────────
+        dlg.addHint(L.s("② 全国号段筛选（不知道归属地时用）",
+                "2) National segment filter (when the region is unknown)"));
+
+        LinearLayout natRow = new LinearLayout(this);
+        natRow.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView natState = new TextView(this);
+        natState.setTextSize(AmberTheme.FS_MICRO);
+        natState.setLineSpacing(px(3), 1f);
+        natState.setPadding(px(2), px(4), px(2), px(6));
+        natState.setTextColor(AmberTheme.TEXT_DIM);
+
+        /* 三个筛选维度：运营商 / 启用年代 / 手动勾段。
+         * 每颗胶囊都是"再筛一层"，点开就是一个多选列表 —— 不放输入框，
+         * 因为用户不可能记住 54 个号段前缀。 */
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView opChip = wizardChip(L.s("按运营商", "By carrier"), false);
+        opChip.setOnClickListener(v -> pickNationalByCarrier(natState));
+        chipRow.addView(opChip, wizardChipLp(8));
+
+        TextView eraChip = wizardChip(L.s("按年代", "By era"), false);
+        eraChip.setOnClickListener(v -> pickNationalByEra(natState));
+        chipRow.addView(eraChip, wizardChipLp(8));
+
+        TextView allChip = wizardChip(L.s("全选/清空", "All / none"), false);
+        allChip.setOnClickListener(v -> {
+            if (phoneNatPicked.isEmpty()) {
+                for (PhoneSegs.Seg s : PhoneSegs.all()) phoneNatPicked.add(s.p3);
+            } else {
+                phoneNatPicked.clear();
+            }
+            renderNatState(natState);
+            refreshWizardCost();
+        });
+        chipRow.addView(allChip, wizardChipLp(0));
+
+        natRow.addView(chipRow);
+        natRow.addView(natState);
+        dlg.addView(natRow);
+
+        // ── ③ 预算 ────────────────────────────────────────────────
+        dlg.addHint(L.s("③ 我愿意等多久", "3) How long am I willing to wait"));
+
+        LinearLayout budRow = new LinearLayout(this);
+        budRow.setOrientation(LinearLayout.HORIZONTAL);
+        final java.util.List<TextView> budChips = new java.util.ArrayList<>();
+        final long[] budgets = PhoneDictPlan.budgets();
+        for (long b : budgets) {
+            final long fb = b;
+            TextView chip = wizardChip(PhoneDictPlan.budgetLabel(b, L.s("a", "b").equals("a")), b == phoneBudget);
+            chip.setOnClickListener(v -> {
+                phoneBudget = fb;
+                for (int i = 0; i < budgets.length; i++) {
+                    styleWizardChip(budChips.get(i), budgets[i] == phoneBudget);
+                }
+                refreshWizardCost();
+            });
+            budChips.add(chip);
+            budRow.addView(chip, wizardChipLp(budgets[budgets.length - 1] == b ? 0 : 6));
+        }
+        dlg.addView(budRow);
+
+        // ── ④ 实时计划预览 ────────────────────────────────────────
+        final TextView preview = new TextView(this);
+        preview.setTextSize(AmberTheme.FS_SMALL);
+        preview.setLineSpacing(px(4), 1f);
+        preview.setPadding(px(6), px(10), px(6), px(6));
+        preview.setBackground(roundBgStroked(AmberTheme.SUNKEN, AmberTheme.EDGE,
+                AmberTheme.RADIUS_CHIP, 0.8f));
+        dlg.addView(preview);
+
+        /* 预览与生成必须同源：都走 wizardPlan()，否则会出现「预览 1 万、建出 1 亿」。 */
+        this.wizardPreview = preview;
+        this.wizardSegEt = segEt;
+        this.wizardAgeEt = ageEt;
+        this.wizardNowYear = nowYear;
+        this.wizardNatState = natState;
+
+        android.text.TextWatcher w = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            public void afterTextChanged(android.text.Editable e) { refreshWizardCost(); }
+        };
+        segEt.addTextChangedListener(w);
+        ageEt.addTextChangedListener(w);
+
+        renderNatState(natState);
+        refreshWizardCost();
+
+        dlg.setNegative(L.s("取消", "Cancel"), null);
+        dlg.setNeutral(L.s("高级", "Advanced"), dd -> dialogNewPhoneDict());
+        dlg.setPositive(L.s("建这本字典", "Create"), dd -> {
+            PhoneDictPlan.Plan p = wizardPlan();
+            if (p == null || !p.hasOnline()) {
+                Toast.makeText(this, L.s(
+                                "当前条件下没有能在预算内跑完的组合 —— 缩小号段、延长时间，或导出全量",
+                                "Nothing fits the budget - narrow segments, add time, or export"),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            createFromPlan(p, L.s("手机号字典", "phone dict"));
+        });
+        dlg.show();
+    }
+
+    /** 向导控件的临时引用（对话框关闭即失效，不参与持久状态）。 */
+    private TextView wizardPreview;
+    private EditText wizardSegEt;
+    private EditText wizardAgeEt;
+    private TextView wizardNatState;
+    private int wizardNowYear;
+
+    /** 按运营商挑全国号段。 */
+    private void pickNationalByCarrier(TextView natState) {
+        int[] ops = {PhoneSegs.OP_MOBILE, PhoneSegs.OP_UNICOM,
+                PhoneSegs.OP_TELECOM, PhoneSegs.OP_BROADNET, PhoneSegs.OP_MVNO};
+        NetDialog d = new NetDialog(this, L.s("按运营商筛号段", "Filter by carrier"), null);
+        for (int op : ops) {
+            int n = PhoneSegs.byOperator(op).size();
+            d.addItem(PhoneSegs.opName(op) + L.s("（" + n + " 个号段）", " (" + n + " segs)"),
+                    dd -> {
+                        phoneNatPicked.clear();
+                        for (PhoneSegs.Seg s : PhoneSegs.byOperator(op)) phoneNatPicked.add(s.p3);
+                        renderNatState(natState);
+                        refreshWizardCost();
+                    });
+        }
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
+    }
+
+    /** 按启用年代挑全国号段（对应「某个年龄段的人当年办的卡」）。 */
+    private void pickNationalByEra(TextView natState) {
+        NetDialog d = new NetDialog(this, L.s("按启用年代筛号段", "Filter by era"), null);
+        d.addHint(L.s("号段的启用年份是公开信息，不是个人信息 —— 一个号段覆盖上万人。",
+                "Segment launch years are public - one segment covers tens of thousands."));
+        final int[][] eras = {
+                {1994, 2000}, {2001, 2007}, {2008, 2013}, {2014, 2019}, {2020, 2030}};
+        for (int[] e : eras) {
+            final int y1 = e[0], y2 = e[1];
+            int n = 0;
+            for (PhoneSegs.Seg s : PhoneSegs.all()) {
+                if (s.year >= y1 && s.year <= y2) n++;
+            }
+            d.addItem(y1 + "–" + y2 + L.s("（" + n + " 个号段）", " (" + n + " segs)"),
+                    dd -> {
+                        phoneNatPicked.clear();
+                        for (PhoneSegs.Seg s : PhoneSegs.all()) {
+                            if (s.year >= y1 && s.year <= y2) phoneNatPicked.add(s.p3);
+                        }
+                        renderNatState(natState);
+                        refreshWizardCost();
+                    });
+        }
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
+    }
+
+    /** 刷新「已筛出几个全国段」。 */
+    private void renderNatState(TextView natState) {
+        if (natState == null) return;
+        if (phoneNatPicked.isEmpty()) {
+            natState.setText(L.s("未筛选 —— 将用全国 54 个号段广撒网（命中率低于本地段）",
+                    "No filter - all 54 segments (wide net, lower hit rate)"));
+            natState.setTextColor(AmberTheme.TEXT_FAINT);
+        } else {
+            StringBuilder sb = new StringBuilder();
+            sb.append(L.s("已筛出 " + phoneNatPicked.size() + " 个号段：",
+                    phoneNatPicked.size() + " segments: "));
+            int i = 0;
+            for (String p : phoneNatPicked) {
+                if (i++ >= 12) { sb.append("…"); break; }
+                sb.append(p).append(' ');
+            }
+            natState.setText(sb.toString().trim());
+            natState.setTextColor(ACCENT);
+        }
+    }
+
+    /** 当前输入 → 计划（预览与创建的唯一来源）。 */
+    private PhoneDictPlan.Plan wizardPlan() {
+        if (wizardSegEt == null) return null;
+        java.util.List<String> local = new java.util.ArrayList<>(
+                PhoneSegs.extractSeg7(wizardSegEt.getText().toString()));
+
+        // 没填本地段时，用年龄猜（与旧对话框一致的口径）
+        if (local.isEmpty() && wizardAgeEt != null) {
+            int age = 0;
+            try {
+                age = Integer.parseInt(wizardAgeEt.getText().toString().trim());
+            } catch (Exception ignored) {
+            }
+            if (age > 0) {
+                for (PhoneSegs.Seg s : PhoneSegs.forAge(age, wizardNowYear)) {
+                    if (local.size() >= 3) break;
+                    local.add(s.p3);
+                }
+            }
+        }
+        return PhoneDictPlan.decide(local, new java.util.ArrayList<>(phoneNatPicked),
+                phoneBudget, wizardNowYear);
+    }
+
+    /** 刷新预览（条数 / 耗时 / 为什么这么排）。 */
+    private void refreshWizardCost() {
+        if (wizardPreview == null) return;
+        final boolean zh = L.s("a", "b").equals("a");
+        PhoneDictPlan.Plan p = wizardPlan();
+        if (p == null) {
+            wizardPreview.setText("");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(p.headline(zh));
+
+        /* 每步一行，紧凑：段数 × 尾号族 → 条数 · 耗时。
+         * 不再在每一步下面挂 why —— 两行 why 就会把预览撑出可视区，
+         * 用户看到的是「只有第一步」（实测截图确认）。排序原则统一在下面说一句。 */
+        for (PhoneDictPlan.Step s : p.steps) {
+            sb.append('\n').append("· ").append(s.summary(zh))
+                    .append(" → ").append(DictRule.formatCount(s.entries))
+                    .append(zh ? " 条" : " entries")
+                    .append(" · ").append(RateModel.textOfSeconds(s.seconds));
+        }
+        if (p.steps.size() > 1) {
+            sb.append('\n').append(L.s(
+                    "排序原则：先覆盖更多号段（段猜错就全错），再加深尾号",
+                    "Order: cover more segments first (a wrong segment is a total miss), "
+                            + "then deepen the tails"));
+        }
+        // 备选：覆盖优先策略下没被选中的更深档，让用户自己决定
+        if (!p.alternatives.isEmpty()) {
+            sb.append('\n').append(L.s("也可以选：", "Alternatives: "));
+            boolean first = true;
+            for (PhoneDictPlan.Step s : p.alternatives) {
+                if (!first) sb.append(zh ? "、" : ", ");
+                first = false;
+                sb.append(s.summary(zh)).append(" ")
+                        .append(RateModel.textOfSeconds(s.seconds));
+            }
+        }
+        if (!p.exportOnly.isEmpty()) {
+            PhoneDictPlan.Step e = p.exportOnly.get(0);
+            sb.append('\n').append(L.s("只能导出：", "Export only: "))
+                    .append(e.summary(zh)).append(" ")
+                    .append(DictRule.formatCount(e.entries)).append(zh ? " 条" : " entries")
+                    .append(zh ? "（手机上跑不完，用 PC 显卡）" : " (PC GPU only)");
+        }
+        if (!p.hasOnline() && !p.exportOnly.isEmpty()) {
+            sb.append('\n').append(L.s("现在是「只能导出」状态 —— 想在线跑就延长时间或缩小号段。",
+                    "Currently export-only - add time or narrow segments to run online."));
+        }
+        wizardPreview.setText(sb.toString());
+        wizardPreview.setTextColor(p.hasOnline() ? TEXT : AmberTheme.WARN);
+    }
+
+    /** 按计划落盘（预览与生成同源）。 */
+    private void createFromPlan(PhoneDictPlan.Plan p, String name) {
+        final java.util.List<PhoneDictPlan.Step> steps = new java.util.ArrayList<>(p.steps);
+        final int yr = wizardNowYear;
+        final String fn = (name == null || name.trim().isEmpty())
+                ? L.s("手机号字典", "phone dict") : name.trim();
+
+        ui.post(() -> Toast.makeText(this,
+                L.s("正在生成 " + DictRule.formatCount(p.totalEntries) + " 条…",
+                        "Generating " + DictRule.formatCount(p.totalEntries) + " entries…"),
+                Toast.LENGTH_SHORT).show());
+
+        new Thread(() -> {
+            /* 多步时合并成一个文件：先把每一步的候选/规则算出来，再统一落盘。
+             * 注意 steps 之间在「号段」维度上互不重叠（本地段 vs 全国段），
+             * 所以不会重复；同号段集合内的 T1/T2/T3 是包含关系，已由
+             * PhoneDictPlan.pickLargest 保证只取一档。 */
+            java.util.LinkedHashSet<String> lines = new java.util.LinkedHashSet<>();
+            DictRule singleRule = null;
+            long est = 0;
+
+            for (PhoneDictPlan.Step s : steps) {
+                est += s.entries;
+                if (s.tier.sampled()) {
+                    int limit = (int) Math.min(s.entries + 16, 2_000_000L);
+                    lines.addAll(PhoneDictPlan.expandOf(s, yr, limit));
+                } else {
+                    // 全排列族：没法在内存里展开，只能存规则
+                    DictRule r = PhoneDictPlan.ruleOf(s);
+                    if (r != null && steps.size() == 1) singleRule = r;
+                }
+            }
+
+            boolean ok;
+            File f = new File(DictStore.defaultDir(this), fn + ".txt");
+            if (singleRule != null && lines.isEmpty()) {
+                ok = DictStore.saveRule(f, singleRule);
+            } else {
+                ok = DictStore.save(f, new java.util.ArrayList<>(lines));
+            }
+
+            final boolean tok = ok;
+            final long en = lines.isEmpty() ? est : lines.size();
+            ui.post(() -> {
+                String msg = tok
+                        ? L.s("已创建 " + fn + "（" + DictRule.formatCount(en) + " 条，"
+                                        + RateModel.textOfSeconds(DictSources.estimateSeconds(en)) + "）",
+                                "Created " + fn + " (" + DictRule.formatCount(en) + " entries, "
+                                        + RateModel.textOfSeconds(DictSources.estimateSeconds(en)) + ")")
+                        : L.s("创建失败", "Create failed");
+                Toast.makeText(this, msg, tok ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                if (tok) refresh();
+            });
+        }, "phone-dict-gen").start();
+    }
+
+    // ---------------------------------------------------------------- 胶囊小工具
+
+    /** 向导里的小胶囊（与 WPS 页日志筛选同一套观感）。 */
+    private TextView wizardChip(String label, boolean on) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(AmberTheme.FS_MICRO);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(px(10), px(7), px(10), px(7));
+        t.setClickable(true);
+        t.setFocusable(true);
+        styleWizardChip(t, on);
+        return t;
+    }
+
+    private void styleWizardChip(TextView t, boolean on) {
+        if (t == null) return;
+        t.setTextColor(on ? AmberTheme.ON_ACCENT : AmberTheme.TEXT_DIM);
+        t.setBackground(roundBg(on ? ACCENT : AmberTheme.CARD_3, AmberTheme.RADIUS_CHIP));
+    }
+
+    private LinearLayout.LayoutParams wizardChipLp(int gapDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = px(gapDp);
+        return lp;
+    }
+
     /**
      * 按手机号段生成字典（2026-11-14 新增）。
      *
@@ -3413,8 +4145,9 @@ public class DictActivity extends Activity {
             TextView n = new TextView(this);
             n.setText(src.name + "   " + src.sizeHint
                     + (src.entries > 0 ? " · " + DictSources.estimateText(src.entries) : "")
-                    + (src.entries > DictSources.HUGE_ENTRIES
-                    ? L.s("  ⚠ 太大，在线跑不完", "  ! too large to finish online") : ""));
+                    + (!DictSources.onlineFeasible(src.entries) && src.entries > 0
+                    ? L.s("  ⚠ 太大，在线跑不完（建议导出给 PC）",
+                          "  ! too large online (export for a PC)") : ""));
             n.setTextSize(AmberTheme.FS_ACTION);
             n.setTextColor(TEXT);
             item.addView(n);

@@ -32,6 +32,8 @@ public final class Prefs {
     /** 上面那一项的暂停秒数 */
     private static final String K_WPS_PAUSE_SEC = "wps_pause_sec";
     private static final String K_LAST_BEAT = "last_beat_ms";  // 引擎心跳（检测被系统挂起）
+    /** 多字典计划启用标志的前缀，后面接 targetKey（每个目标各记一份）。 */
+    private static final String K_PLAN_MODE_ON = "plan_mode_on:";
     /**
      * 用户线索（手机号 / 生日 / 拼音 / 门牌 / 自由词）编码串，见 SeedModel.encode()。
      * 存本机私有 SP，不外传；界面与日志一律走 SeedModel.masked()。
@@ -116,6 +118,24 @@ public final class Prefs {
                 .putString(K_TARGET_LABEL, label).apply();
     }
 
+    /* ---------------- WPS 接管模式（1.9.103） ---------------- */
+
+    private static final String K_WPS_TAKEOVER = "wps_takeover_enabled";
+
+    /**
+     * 是否启用「接管模式」（自带 wpa_supplicant）。
+     *
+     * <p>默认**关**：它会短暂断网，必须是用户明确选择的结果，
+     * 不能悄悄打开。
+     */
+    public static boolean wpsTakeover(Context ctx) {
+        return sp(ctx).getBoolean(K_WPS_TAKEOVER, false);
+    }
+
+    public static void setWpsTakeover(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(K_WPS_TAKEOVER, on).apply();
+    }
+
     /** 当前目标键；没选过目标时返回空串 */
     public static String targetKey(Context ctx) {
         return sp(ctx).getString(K_TARGET_KEY, "");
@@ -158,6 +178,28 @@ public final class Prefs {
 
     public static void setPlanAutoAdvance(Context ctx, boolean on) {
         sp(ctx).edit().putBoolean(K_PLAN_AUTO, on).apply();
+    }
+
+    /**
+     * 多字典计划是否**已启用**（按目标键分别记）。
+     *
+     * <h3>为什么必须落盘（1.9.113）</h3>
+     * 启用状态原本只有 {@code MainActivity.usePlanMode} 一个内存字段。
+     * 用户点「启用」→ 字典页那一行勾上了；进程被回收 / 用户重开应用 →
+     * 标志是 false，那一行又变成没勾 —— 而盘上的计划还在。
+     * 用户读到的意思是「我刚才选的没了」，只能再点一次。
+     *
+     * <p>按 {@code targetKey} 分开存：每个目标记自己的执行方式，
+     * 换到另一个 Wi-Fi 不会继承前一个的选择。
+     */
+    public static boolean planModeOn(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return false;
+        return sp(ctx).getBoolean(K_PLAN_MODE_ON + targetKey, false);
+    }
+
+    public static void setPlanModeOn(Context ctx, String targetKey, boolean on) {
+        if (targetKey == null || targetKey.isEmpty()) return;
+        sp(ctx).edit().putBoolean(K_PLAN_MODE_ON + targetKey, on).apply();
     }
 
     public static boolean dictGuideSeen(Context ctx) {

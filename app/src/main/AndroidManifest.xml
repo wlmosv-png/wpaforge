@@ -80,6 +80,24 @@
             android:label="局域网设备探测"
             android:screenOrientation="portrait" />
 
+        <activity
+            android:name=".ui.ExploitActivity"
+            android:exported="false"
+            android:label="漏洞利用台"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ui.GlinetWebdavActivity"
+            android:exported="false"
+            android:label="GL.iNet WebDAV 绕过"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ui.TpLinkSuActivity"
+            android:exported="false"
+            android:label="TP-Link SU 认证绕过"
+            android:screenOrientation="portrait" />
+
 
         <activity
             android:name=".MainActivity"

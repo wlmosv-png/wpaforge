@@ -105,7 +105,11 @@ public class DictListUiTest {
         ok("管理入口改成有名字的一项", menu.contains("管理字典"));
         ok("七个动作一个没少",
                 menu.contains("pickFile()") && menu.contains("releaseBuiltin()")
-                        && menu.contains("showOnlineSources()") && menu.contains("dialogNewPhoneDict()")
+                        && menu.contains("showOnlineSources()")
+                        /* 1.9.110：手机号字典入口改为向导（showPhoneDictWizard），
+                         * 旧的 dialogNewPhoneDict 保留为「高级」入口，两条都算动作没少。 */
+                        && (menu.contains("showPhoneDictWizard()")
+                            || menu.contains("dialogNewPhoneDict()"))
                         && menu.contains("buildEssentialPack()") && menu.contains("dialogNewPlain()")
                         && menu.contains("dialogNewRule()") && menu.contains("showActionSheet()"));
 

@@ -109,12 +109,12 @@ public final class WpsUiInteractionTest {
                 ma.contains("NetDialog.textInfo(this, L.s(\"命中证据\""), "未统一");
         ok("运行记录走 NetDialog.textInfo",
                 ma.contains("NetDialog.textInfo(this, L.s(\"运行记录\""), "未统一");
-        ok("重置走 NetDialog(danger)",
-                ma.contains("NetDialog(this,\n                L.s(\"重置 WPS 进度？\""), "未统一");
+        ok("重置入口已随断点一起移除（有界计划不需要重置进度）",
+                !ma.contains("重置 WPS 进度？"), "重置入口仍在");
         ok("导入走 NetDialog(addView)",
                 ma.contains("pasteDlg.addView(box)"), "未统一");
         ok("手动添加走 NetDialog(addView)", ma.contains("addDlg.addView(in)"), "未统一");
-        ok("半拆确认走 NetDialog", ma.contains("halfDlg.setPositive("), "未统一");
+        ok("拆半确认框已随拆半一起移除", !ma.contains("halfDlg.setPositive("), "拆半回来了");
 
         // ---------------------------------------------------------- 5 帮助入口
         info("⑤ 问号帮助入口 + 内容完整");
@@ -159,16 +159,18 @@ public final class WpsUiInteractionTest {
                 ma.contains("wpsLogMgr.log("), "未接线");
         ok("日志记录任务创建", ma.contains("\"[任务] 创建 \""), "无");
         ok("日志记录目标身份", ma.contains("\"[目标] SSID=\""), "无");
-        ok("日志记录策略", ma.contains("\"[策略] \""), "无");
+        /* 1.9.106：执行改为「按计划走」，[策略] 那行会误导（wpsMode 不再决定跑什么），
+         * 改成记录计划本身。 */
+        ok("日志记录执行计划", ma.contains("\"[计划] \""), "无");
         // 2026-11-09（P0-1）：不再用单一"检测完成"冒充结论；改为 通道A原始 + 双通道合并
         ok("日志记录通道A原始读取", ma.contains("\"[能力] 通道A(root) read=\""), "无");
         ok("能力结论唯一来源=能力缓存",
                 ma.contains("wpsCapByBssid.put(") && ma.contains("wpsCapByBssid.get("), "无");
         ok("重新扫描清空能力缓存", ma.contains("wpsCapByBssid.clear()"), "无");
-        ok("策略预检（所有策略同一套判据）", ma.contains("WpsStrategyManager" + NL + "                                .readiness(")
-                || ma.contains("WpsStrategyManager.readiness("), "无");
-        ok("「策略无数据」不再等同于失败",
-                ma.contains("这不代表目标不可攻击"), "无");
+        ok("计划由 WpsPlan 单点决策（不再有策略选择器）",
+                ma.contains("wpsCurrentPlan(") && ma.contains("WpsPlan.Plan"), "无");
+        ok("「没有可用 PIN 来源」不等于「目标不可攻击」",
+                ma.contains("wpsStrategyNoData"), "无");
         ok("能力未判定时明确交底",
                 ma.contains("[能力] 未能判定（"), "无");
         ok("旧含糊文案已移除",
@@ -189,7 +191,8 @@ public final class WpsUiInteractionTest {
                         && !ma.contains("roundBgStroked(AmberTheme.ACCENT_BG, ACCENT, 999f, 1f)"),
                 "无");
         ok("帮助入口有可访问性描述",
-                ma.contains("wpsHelpBtn.setContentDescription(L.s(\"说明\", \"Help\"))"), "无");
+                ma.contains("wpsHelpBtn.setContentDescription(L.s(\"WPS PIN 说明\", \"About WPS PIN\"))"),
+                "无");
         ok("卡片与标签共用同一能力来源",
                 ma.contains("wpsCapabilityOf(") , "无");
         ok("能力人话走 WpsUiKit", ma.contains(".capVerdictText("), "无");
@@ -207,13 +210,13 @@ public final class WpsUiInteractionTest {
         // ---------------------------------------------------------- 8 第二阶段模块接线
         info("⑧ 第二阶段模块均有生产调用点");
         ok("WpsStrategyManager 产出候选",
-                ma.contains("WpsStrategyManager\n                .candidates(")
-                        || ma.contains("WpsStrategyManager.candidates("), "未接线");
+                ma.contains(".candidates(") && ma.contains("WpsStrategyManager"), "未接线");
         ok("WpsDataManager 读取条数", ma.contains("WpsDataManager.count("), "未接线");
         ok("WpsDataManager 保存", ma.contains("WpsDataManager\n                .save(")
                 || ma.contains("WpsDataManager.save("), "未接线");
         ok("WpsTaskManager 绑定任务", ma.contains("wpsTaskMgr().bind("), "未接线");
-        ok("WpsTaskManager 保存断点", ma.contains("wpsTaskMgr().saveCheckpoint("), "未接线");
+        /* 1.9.106：计划有界（65~100 条），不做断点续跑 —— 保存断点的接线随之移除。 */
+        ok("不再保存断点（有界计划无需续跑）", !ma.contains("saveCheckpoint("), "断点又回来了");
         ok("WpsEvidenceManager 记录判定", ma.contains("wpsEvidenceMgr.record("), "未接线");
         ok("WpsLogManager 记录日志", ma.contains("wpsLogMgr.log("), "未接线");
         ok("WpsFacade 组装 UI 快照", ma.contains("WpsFacade.snapshot("), "未接线");

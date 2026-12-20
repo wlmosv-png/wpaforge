@@ -73,14 +73,14 @@ public class CrackPageLayoutTest {
         ok("能定位 onProgress 回调", !progressCb.isEmpty());
         ok("能定位 applyStreamHeight", !streamHeight.isEmpty());
 
-        System.out.println("== 1. 顶部导航：五个入口与原有行为 ==");
-        String[] tabs = {"观测", "审计", "破解", "WPS", "设置"};
+        System.out.println("== 1. 顶部导航：六个入口与原有行为 ==");
+        String[] tabs = {"观测", "审计", "破解", "WPS", "漏洞", "设置"};
         int tabFound = 0;
         for (String t : tabs) {
             if (ma.contains("makeTab(L.s(\"" + t + "\", ")) tabFound++;
         }
-        eq("五个导航入口全部保留", 5, tabFound);
-        for (int i = 0; i < 5; i++) {
+        eq("六个导航入口全部保留", 6, tabFound);
+        for (int i = 0; i < 6; i++) {
             ok("页签 " + i + " 仍绑定 showTab(" + i + ")",
                     ma.contains("makeTab(L.s(\"" + tabs[i] + "\", ") && ma.contains(", " + i + ");"));
         }
@@ -120,10 +120,30 @@ public class CrackPageLayoutTest {
                 svc != null && svc.contains("public java.util.List<Candidate> dictForDisplay()"));
         ok("MainActivity 有「从权威重建显示」的方法",
                 ma.contains("private void restoreSelectionFromAuthority()"));
-        ok("重建只在**缺失时**发生（不覆盖用户本次的选择）",
-                ma.contains("if (targetNet == null || targetNet.ssid == null")
-                        && ma.contains("if ((currentDict == null || currentDict.isEmpty()) && !dictReloading)"));
-        ok("目标从任务还原（task.toNetRecord）", ma.contains("targetNet = t.toNetRecord();"));
+        /* 1.9.99 规格变更（**加强**，不是放宽）：
+         *
+         * 旧断言要求「重建只在 targetNet 缺失时发生」——
+         * 而那正是 2026-12-20 真机事故的根因：
+         * Prefs 上次记忆先把 targetNet 填上，活动任务的 BOUND 就再也进不来，
+         * 顶部于是显示另一个网络、点继续却跑队列里那条。
+         *
+         * 新契约（三条同时成立才算过）：
+         *   ① 目标恢复必须先经 ResumeTargetArbiter 仲裁；
+         *   ② 仲裁出的活动任务要能绑定（bindTask）并写回界面；
+         *   ③ 只有在「没有绑定到任务」时才用持久化记忆兜底。
+         * 字典一侧的「缺失才重建」不做改变 —— 那是防止覆盖用户手选字典。
+         */
+        ok("目标恢复先经仲裁器（不再是「缺失才重建」）",
+                ma.contains("ResumeTargetArbiter.pick(")
+                        && ma.contains("boundToTask"));
+        ok("只有没绑定到任务时才用持久化记忆兜底",
+                ma.contains("!boundToTask && (targetState == null")
+                        && ma.contains("TargetState.load(this)"));
+        ok("字典重建仍只在缺失时发生（不覆盖用户本次的选择）",
+                ma.contains("if ((currentDict == null || currentDict.isEmpty()) && !dictReloading)"));
+        ok("目标从任务还原（toNetRecord + bindTask）",
+                ma.contains("pk.task.toNetRecord()")
+                        && ma.contains(".bindTask(this, tn)"));
         ok("字典优先用服务正在用的那份",
                 ma.contains("java.util.List<Candidate> engineDict = svc == null ? null : svc.dictForDisplay();"));
         ok("服务不在时按 dictPath 后台补齐列表",
@@ -192,10 +212,21 @@ public class CrackPageLayoutTest {
                 ma.contains("stopBtn.setOnClickListener(v -> onStopClicked());"));
         ok("选目标 → showTargetPicker()",
                 ma.contains("connectTargetView.setOnClickListener(v -> showTargetPicker());"));
-        ok("选字典 → showDictSource()",
-                ma.contains("connectDictView.setOnClickListener(v -> {")
-                        && ma.contains("if (usePlanMode) showPlanManager();")
-                        && ma.contains("else showDictSource();"));
+        /* 2026-12-20 第二次修正 —— 上一版又是同一个错误的镜像。
+         *
+         * 第一版断言钉住的是「按裸标志分流」，那本身是 bug，所以它一直绿。
+         * 第二版改成钉「点击与显示同源」（两处都走 planModeActive）—— 逻辑上自洽了，
+         * 但用户第二轮反馈直接否掉：他没选多字典，点字典却仍然进了计划管理页，
+         * 原话是「用户如果要换一种方式，那每次跳进来岂不是很无理」。
+         *
+         * 教训：结构断言要钉的是**用户语义**（点「字典」= 看字典），
+         * 而不是内部实现的一致性 —— 同源只能保证「两个错的地方错得一样」。
+         *
+         * 所以这条现在只认一件事：字典行的点击回调直接就是 showDictSource()。 */
+        ok("选字典 → 永远进字典选择，不按模式分流",
+                ma.contains("connectDictView.setOnClickListener(v -> showDictSource());"));
+        ok("选字典 → 点击回调里不再有任何 if 分支",
+                !ma.contains("connectDictView.setOnClickListener(v -> {"));
         ok("日志折叠 → toggleStream()",
                 ma.contains("flowHeader.setOnClickListener(v -> toggleStream());"));
         ok("「关键」筛选语义不变",

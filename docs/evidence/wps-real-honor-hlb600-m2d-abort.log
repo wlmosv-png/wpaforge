@@ -1,0 +1,2013 @@
+wpa_supplicant v2.10
+random: getrandom() support available
+Successfully initialized wpa_supplicant
+Initializing interface 'wlan0' conf '/data/user/0/io.github.wlmosv_png.wpaforge/files/wpsrun/wpa.conf' driver 'nl80211' ctrl_interface 'N/A' bridge 'N/A'
+Configuration file '/data/user/0/io.github.wlmosv_png.wpaforge/files/wpsrun/wpa.conf' -> '/data/user/0/io.github.wlmosv_png.wpaforge/files/wpsrun/wpa.conf'
+Reading configuration file '/data/user/0/io.github.wlmosv_png.wpaforge/files/wpsrun/wpa.conf'
+ctrl_interface='/data/user/0/io.github.wlmosv_png.wpaforge/files/wpsrun'
+update_config=0
+ap_scan=1
+nl80211: Using driver-based roaming
+nl80211: TDLS supported
+nl80211: TDLS external setup
+nl80211: Supported cipher 00-0f-ac:1
+nl80211: Supported cipher 00-0f-ac:5
+nl80211: Supported cipher 00-0f-ac:2
+nl80211: Supported cipher 00-40-96:254
+nl80211: Supported cipher 00-40-96:255
+nl80211: Supported cipher 00-0f-ac:4
+nl80211: Supported cipher 00-14-72:1
+nl80211: Supported cipher 00-0f-ac:6
+nl80211: Supported cipher 00-0f-ac:11
+nl80211: Supported cipher 00-0f-ac:12
+nl80211: Supported cipher 00-0f-ac:8
+nl80211: Supported cipher 00-0f-ac:9
+nl80211: Supports Probe Response offload in AP mode
+nl80211: Using driver-based off-channel TX
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=11
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=22
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=13
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=228
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=16
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=14
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=15
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=38
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=39
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=42
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=40
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=120
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=121
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=186
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=54
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=55
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=50
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=61
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=74
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=75
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=169
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=191
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=64
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=204
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=62
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=77
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=103
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=104
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=119
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=78
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=79
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=80
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=182
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=181
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=82
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=76
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=106
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=145
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=101
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=108
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=102
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=109
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=115
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=83
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=116
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=117
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=197
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=10
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=118
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=122
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=123
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=124
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=85
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=84
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=147
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=105
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=192
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=9
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=137
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=143
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=34
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=35
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=36
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=231
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=164
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=146
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=219
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=180
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=152
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=127
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=149
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=150
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=151
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=154
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=155
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=158
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=159
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=160
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=161
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=173
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=144
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=220
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=138
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=198
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=1001
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=1002
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=1003
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=156
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=171
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=81
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=177
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=167
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=190
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=125
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=193
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=199
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=183
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=200
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=224
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=202
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=225
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=203
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=226
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=215
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=216
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=205
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=162
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=213
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=217
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=227
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=232
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=233
+nl80211: Supported vendor command: vendor_id=0x1374 subcmd=237
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=10
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=12
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=13
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=14
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=15
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=16
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=17
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=18
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=19
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=127
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=37
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=54
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=51
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=56
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=57
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=58
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=59
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=60
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=80
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=100
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=106
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=107
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=102
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=181
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=119
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=81
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=123
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=124
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=147
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=148
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=150
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=157
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=165
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=171
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=174
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=101
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=180
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=64
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=182
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=187
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=188
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=193
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=168
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=189
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=191
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=173
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=203
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=205
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=214
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=215
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=220
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=224
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=226
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=228
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=229
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=230
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=232
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=233
+nl80211: Supported vendor event: vendor_id=0x0 subcmd=0
+nl80211: Supported vendor event: vendor_id=0x1374 subcmd=238
+nl80211: STATION supported key_mgmt 0x3fff6f
+nl80211: P2P_CLIENT supported key_mgmt 0x3fff6f
+nl80211: AP supported key_mgmt 0x1040c
+nl80211: P2P_GO supported key_mgmt 0x1040c
+nl80211: Use separate P2P group interface (driver advertised support)
+nl80211: Enable multi-channel concurrent (driver advertised support)
+nl80211: key_mgmt=0x3fff6f enc=0x76f auth=0x7 flags=0x58ed7a4692bcfbc4 rrm_flags=0x0 probe_resp_offloads=0x0 max_stations=10 max_remain_on_chan=2000 max_scan_ssids=10
+nl80211: interface wlan0 in phy phy0
+nl80211: Set mode ifindex 27 iftype 2 (STATION)
+nl80211: Subscribe to mgmt frames with non-AP handle 0x55869acda0
+nl80211: Register frame type=0xb0 (WLAN_FC_STYPE_AUTH) nl_handle=0x55869acda0 match=0300 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0104 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7f506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0800 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0801 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040e multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=12 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=06 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a07 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a11 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a0b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1101 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1102 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0505 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0500 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1301 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1305 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7e506f9a1a multicast=0
+rfkill: initial event: idx=1 type=1 op=0 soft=0 hard=0
+netlink: Operstate: ifindex=27 linkmode=1 (userspace-control), operstate=5 (IF_OPER_DORMANT)
+Add interface wlan0 to a new radio phy0
+nl80211: Regulatory information - country=CN
+nl80211: 2402-2482 @ 40 MHz 22 mBm
+nl80211: 5170-5250 @ 80 MHz 22 mBm
+nl80211: 5250-5330 @ 80 MHz 22 mBm (no outdoor) (DFS)
+nl80211: 5735-5835 @ 80 MHz 22 mBm
+nl80211: Added 802.11b mode based on 802.11g information
+nl80211: Mode IEEE 802.11g: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 2484[DISABLED]
+nl80211: Mode IEEE 802.11a: 5180 5200 5220 5240 5260[NO_IR][RADAR] 5280[NO_IR][RADAR] 5300[NO_IR][RADAR] 5320[NO_IR][RADAR] 5500[DISABLED] 5520[DISABLED] 5540[DISABLED] 5560[DISABLED] 5580[DISABLED] 5600[DISABLED]
+nl80211: Mode IEEE 802.11b: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 2484[DISABLED]
+wlan0: Own MAC address: a8:2b:da:88:01:82
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=0 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=1 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=2 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=3 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=4 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wpa_driver_nl80211_set_key: ifindex=27 (wlan0) alg=0 addr=(nil) key_idx=5 set_tx=0 seq_len=0 key_len=0 key_flag=0x10
+nl80211: DEL_KEY
+   broadcast key
+wlan0: RSN: flushing PMKID list in the driver
+nl80211: Flush PMKIDs
+wlan0: State: DISCONNECTED -> INACTIVE
+TDLS: TDLS operation supported by driver
+TDLS: Driver uses external link setup
+TDLS: Driver does not support TDLS channel switching
+wlan0: WPS: UUID based on MAC address: 84c4eebb-6156-5e07-952d-02360be9366e
+ENGINE: Loading builtin engines
+ENGINE: Loading builtin engines
+EAPOL: SUPP_PAE entering state DISCONNECTED
+EAPOL: Supplicant port status: Unauthorized
+nl80211: Skip set_supp_port(unauthorized) while not associated
+EAPOL: KEY_RX entering state NO_KEY_RECEIVE
+EAPOL: SUPP_BE entering state INITIALIZE
+EAP: EAP entering state DISABLED
+Using existing control interface directory.
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Own listen channel: 81:6
+P2P: Random operating channel: 81:1
+P2P: initialized
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+MBO: Update non-preferred channels, non_pref_chan=N/A
+nl80211: Scan default IEs - hexdump(len=30): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 0a 50 6f 9a 16 03 01 03 65 01 01
+wlan0: Added interface wlan0
+wlan0: State: INACTIVE -> DISCONNECTED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+Daemonize..
+RTM_NEWLINK: ifi_index=27 ifname=wlan0 operstate=2 linkmode=1 ifi_family=0 ifi_flags=0x1003 ([UP])
+EAPOL: disable timer tick
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=0
+wlan0: Control interface command 'ATTACH
+'
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=16
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=128
+wlan0: Control interface command 'WPS_PIN 42:64:ad:63:05:df 12345670
+'
+key_mgmt: 0x200
+eap methods - hexdump(len=16): 2a 37 00 00 01 00 00 00 00 00 00 00 00 00 00 00
+identity - hexdump_ascii(len=29):
+     57 46 41 2d 53 69 6d 70 6c 65 43 6f 6e 66 69 67   WFA-SimpleConfig
+     2d 45 6e 72 6f 6c 6c 65 65 2d 31 2d 30            -Enrollee-1-0   
+phase1 - hexdump_ascii(len=25):
+     70 69 6e 3d 31 32 33 34 35 36 37 30 0a 20 64 65   pin=12345670_ de
+     76 5f 70 77 5f 69 64 3d 30                        v_pw_id=0       
+wlan0: WPS-PIN-ACTIVE 
+wlan0: Setting scan request: 0.000000 sec
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=9
+wlan0: State: DISCONNECTED -> SCANNING
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Add radio work 'scan'@0x5586a0da50
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'scan'@0x5586a0da50 after 0.000004 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff8b53997800
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 78 99 53 8b ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000061 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=107
+nl80211: Vendor data - hexdump(len=404): 04 00 03 80 d4 00 02 80 08 00 00 00 6c 09 00 00 08 00 01 00 71 09 00 00 08 00 02 00 76 09 00 00 08 00 03 00 7b 09 00 00 08 00 04 00 80 09 00 00 08 00 05 00 85 09 00 00 08 00 06 00 8a 09 00 00 08 00 07 00 8f 09 00 00 08 00 08 00 94 09 00 00 08 00 09 00 99 09 00 00 08 00 0a 00 9e 09 00 00 08 00 0b 00 a3 09 00 00 08 00 0c 00 a8 09 00 00 08 00 0d 00 3c 14 00 00 08 00 0e 00 50 14 00 00 08 00 0f 00 64 14 00 00 08 00 10 00 78 14 00 00 08 00 11 00 8c 14 00 00 08 00 12 00 a0 14 00 00 08 00 13 00 b4 14 00 00 08 00 14 00 c8 14 00 00 08 00 15 00 71 16 00 00 08 00 16 00 85 16 00 00 08 00 17 00 99 16 00 00 08 00 18 00 ad 16 00 00 08 00 19 00 c1 16 00 00 a5 00 01 00 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01 00 00 00 0c 00 07 00 00 78 99 53 8b ff ff ff 05 00 08 00 00 00 00 00
+nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 5180 5200 5220 5240 5260 5280 5300 5320 5745 5765 5785 5805 5825
+wlan0: Event SCAN_RESULTS (3) received
+wlan0: Scan completed in 1.177053 seconds
+nl80211: Received scan results (20 BSSes)
+wlan0: WPS: Order scan results with WPS provisioning rules
+wlan0: BSS: Start scan result update 1
+wlan0: BSS: Add new id 0 BSSID 42:64:ad:63:05:df SSID '\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' freq 2412
+wlan0: BSS: Add new id 1 BSSID 42:64:ad:63:05:e3 SSID '\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' freq 5180
+wlan0: BSS: Add new id 2 BSSID fa:9a:25:c5:c6:ac SSID '\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' freq 2417
+wlan0: BSS: Add new id 3 BSSID fa:9a:25:ef:28:94 SSID '\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' freq 2462
+wlan0: BSS: Add new id 4 BSSID 5c:02:14:cf:f8:bc SSID '\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x82' freq 2417
+wlan0: BSS: Add new id 5 BSSID fa:9a:25:c5:c6:b0 SSID '\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' freq 5180
+wlan0: BSS: Add new id 6 BSSID fa:9a:25:ef:28:98 SSID '\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' freq 5180
+wlan0: BSS: Add new id 7 BSSID 5c:02:14:cf:f8:bd SSID '\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x825G' freq 5745
+wlan0: BSS: Add new id 8 BSSID 80:2d:1a:5c:81:5e SSID 'lemeng' freq 2452
+wlan0: BSS: Add new id 9 BSSID 3c:67:fe:4d:35:f5 SSID 'MIFI-003380' freq 2452
+wlan0: BSS: Add new id 10 BSSID 48:5f:08:f5:8b:f9 SSID 'DHA666' freq 2462
+wlan0: BSS: Add new id 11 BSSID a4:ba:70:b8:36:81 SSID 'tianxinpai' freq 2462
+wlan0: BSS: Add new id 12 BSSID 62:40:29:80:ed:30 SSID '\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' freq 2472
+wlan0: BSS: Add new id 13 BSSID 52:12:bb:86:ca:f6 SSID '\x00\x00\x00\x00\x00\x00\x00\x00' freq 2452
+wlan0: BSS: Add new id 14 BSSID 24:eb:ed:dc:17:74 SSID 'SZH_5G' freq 5180
+wlan0: BSS: Add new id 15 BSSID a8:1a:8b:01:29:03 SSID 'star\xe7\x9a\x84Pura 70 Pro+' freq 2427
+wlan0: BSS: Add new id 16 BSSID 66:5f:08:f5:8b:f9 SSID '' freq 2462
+wlan0: BSS: Add new id 17 BSSID 4c:49:68:f5:d9:4d SSID '' freq 5200
+wlan0: BSS: Add new id 18 BSSID 6c:34:91:c8:08:50 SSID 'WiFi-Work' freq 2412
+wlan0: BSS: Add new id 19 BSSID ec:a6:2f:93:36:33 SSID '' freq 5180
+BSS: last_scan_res_used=20/32
+wlan0: New scan results available (own=1 ext=0)
+WPS: AP 42:64:ad:63:05:df type 0 added
+WPS: AP 42:64:ad:63:05:e3 type 0 added
+WPS: AP fa:9a:25:c5:c6:ac type 0 added
+WPS: AP fa:9a:25:ef:28:94 type 0 added
+WPS: AP 5c:02:14:cf:f8:bc type 0 added
+WPS: AP fa:9a:25:c5:c6:b0 type 0 added
+WPS: AP fa:9a:25:ef:28:98 type 0 added
+WPS: AP 5c:02:14:cf:f8:bd type 0 added
+WPS: AP 80:2d:1a:5c:81:5e type 0 added
+WPS: AP 3c:67:fe:4d:35:f5 type 0 added
+WPS: AP 48:5f:08:f5:8b:f9 type 0 added
+WPS: AP a4:ba:70:b8:36:81 type 0 added
+WPS: AP 62:40:29:80:ed:30 type 0 added
+WPS: AP 52:12:bb:86:ca:f6 type 0 added
+WPS: AP 24:eb:ed:dc:17:74 type 0 added
+WPS: AP[0] 42:64:ad:63:05:df type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[1] 42:64:ad:63:05:e3 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[2] fa:9a:25:c5:c6:ac type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[3] fa:9a:25:ef:28:94 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[4] 5c:02:14:cf:f8:bc type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[5] fa:9a:25:c5:c6:b0 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[6] fa:9a:25:ef:28:98 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[7] 5c:02:14:cf:f8:bd type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[8] 80:2d:1a:5c:81:5e type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[9] 3c:67:fe:4d:35:f5 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[10] 48:5f:08:f5:8b:f9 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[11] a4:ba:70:b8:36:81 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[12] 62:40:29:80:ed:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[13] 52:12:bb:86:ca:f6 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[14] 24:eb:ed:dc:17:74 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+wlan0: Radio work 'scan'@0x5586a0da50 done in 1.178843 seconds
+wlan0: radio_work_free('scan'@0x5586a0da50): num_active_works --> 0
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-33 freq=2412  wps
+   skip - WPS AP without active PIN Registrar (scan_runs=1 age=1)
+wlan0: 1: 42:64:ad:63:05:e3 ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1031 level=-40 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 2: fa:9a:25:c5:c6:ac ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-48 freq=2417  wps
+wlan0:    skip - SSID mismatch
+wlan0: 3: fa:9a:25:ef:28:94 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-49 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 4: 5c:02:14:cf:f8:bc ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x82' wpa_ie_len=26 rsn_ie_len=24 caps=0xc11 level=-56 freq=2417  wps
+wlan0:    skip - SSID mismatch
+wlan0: 5: fa:9a:25:c5:c6:b0 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-61 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 6: fa:9a:25:ef:28:98 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-62 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 7: 5c:02:14:cf:f8:bd ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x825G' wpa_ie_len=26 rsn_ie_len=24 caps=0x31 level=-66 freq=5745  wps
+wlan0:    skip - SSID mismatch
+wlan0: 8: 80:2d:1a:5c:81:5e ssid='lemeng' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-68 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 9: 3c:67:fe:4d:35:f5 ssid='MIFI-003380' wpa_ie_len=0 rsn_ie_len=20 caps=0x411 level=-69 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 10: 48:5f:08:f5:8b:f9 ssid='DHA666' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-74 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 11: a4:ba:70:b8:36:81 ssid='tianxinpai' wpa_ie_len=0 rsn_ie_len=20 caps=0x1411 level=-80 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 12: 62:40:29:80:ed:30 ssid='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-81 freq=2472  wps
+wlan0:    skip - SSID mismatch
+wlan0: 13: 52:12:bb:86:ca:f6 ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-83 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 14: 24:eb:ed:dc:17:74 ssid='SZH_5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-86 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 15: a8:1a:8b:01:29:03 ssid='star\xe7\x9a\x84Pura 70 Pro+' wpa_ie_len=0 rsn_ie_len=20 caps=0x431 level=-66 freq=2427 
+wlan0:    skip - SSID mismatch
+wlan0: 16: 66:5f:08:f5:8b:f9 ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-76 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 17: 4c:49:68:f5:d9:4d ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1931 level=-77 freq=5200 
+wlan0:    skip - SSID not known
+wlan0: 18: 6c:34:91:c8:08:50 ssid='WiFi-Work' wpa_ie_len=0 rsn_ie_len=0 caps=0x1421 level=-79 freq=2412 
+wlan0:    skip - SSID mismatch
+wlan0: 19: ec:a6:2f:93:36:33 ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-89 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: No suitable network found
+wlan0: Use shorter wait during WPS processing
+wlan0: Setting scan request: 0.500000 sec
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+wlan0: Add radio work 'scan'@0x5586a0da50
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'scan'@0x5586a0da50 after 0.000020 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff884a079400
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 94 07 4a 88 ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000221 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=107
+nl80211: Vendor data - hexdump(len=404): 04 00 03 80 d4 00 02 80 08 00 00 00 6c 09 00 00 08 00 01 00 71 09 00 00 08 00 02 00 76 09 00 00 08 00 03 00 7b 09 00 00 08 00 04 00 80 09 00 00 08 00 05 00 85 09 00 00 08 00 06 00 8a 09 00 00 08 00 07 00 8f 09 00 00 08 00 08 00 94 09 00 00 08 00 09 00 99 09 00 00 08 00 0a 00 9e 09 00 00 08 00 0b 00 a3 09 00 00 08 00 0c 00 a8 09 00 00 08 00 0d 00 3c 14 00 00 08 00 0e 00 50 14 00 00 08 00 0f 00 64 14 00 00 08 00 10 00 78 14 00 00 08 00 11 00 8c 14 00 00 08 00 12 00 a0 14 00 00 08 00 13 00 b4 14 00 00 08 00 14 00 c8 14 00 00 08 00 15 00 71 16 00 00 08 00 16 00 85 16 00 00 08 00 17 00 99 16 00 00 08 00 18 00 ad 16 00 00 08 00 19 00 c1 16 00 00 a5 00 01 00 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01 00 00 00 0c 00 07 00 00 94 07 4a 88 ff ff ff 05 00 08 00 00 00 00 00
+nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 5180 5200 5220 5240 5260 5280 5300 5320 5745 5765 5785 5805 5825
+wlan0: Event SCAN_RESULTS (3) received
+wlan0: Scan completed in 1.156701 seconds
+nl80211: Received scan results (26 BSSes)
+wlan0: WPS: Order scan results with WPS provisioning rules
+wlan0: BSS: Start scan result update 2
+wlan0: BSS: Add new id 20 BSSID 24:eb:ed:dc:17:70 SSID 'SZH' freq 2412
+wlan0: BSS: Add new id 21 BSSID 34:85:11:a0:e3:96 SSID 'ChinaNet-401' freq 2462
+wlan0: BSS: Add new id 22 BSSID 88:bc:c1:22:c1:78 SSID 'ChinaNet-rXp4' freq 2462
+wlan0: BSS: Add new id 23 BSSID 80:2d:1a:5c:81:5f SSID 'lemeng-5G' freq 5200
+wlan0: BSS: Add new id 24 BSSID fa:9a:25:c5:c6:ad SSID '' freq 2417
+wlan0: BSS: Add new id 25 BSSID fa:9a:25:ef:28:95 SSID '' freq 2462
+BSS: last_scan_res_used=26/32
+wlan0: New scan results available (own=1 ext=0)
+WPS: AP 24:eb:ed:dc:17:70 type 0 added
+WPS: AP 34:85:11:a0:e3:96 type 0 added
+WPS: AP 88:bc:c1:22:c1:78 type 0 added
+WPS: AP 80:2d:1a:5c:81:5f type 0 added
+WPS: AP[0] 42:64:ad:63:05:df type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[1] 42:64:ad:63:05:e3 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[2] fa:9a:25:c5:c6:ac type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[3] fa:9a:25:ef:28:94 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[4] 5c:02:14:cf:f8:bc type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[5] fa:9a:25:c5:c6:b0 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[6] fa:9a:25:ef:28:98 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[7] 5c:02:14:cf:f8:bd type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[8] 80:2d:1a:5c:81:5e type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[9] 3c:67:fe:4d:35:f5 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[10] 48:5f:08:f5:8b:f9 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[11] a4:ba:70:b8:36:81 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[12] 62:40:29:80:ed:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[13] 52:12:bb:86:ca:f6 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[14] 24:eb:ed:dc:17:74 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[15] 24:eb:ed:dc:17:70 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[16] 34:85:11:a0:e3:96 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[17] 88:bc:c1:22:c1:78 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[18] 80:2d:1a:5c:81:5f type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+wlan0: Radio work 'scan'@0x5586a0da50 done in 1.161827 seconds
+wlan0: radio_work_free('scan'@0x5586a0da50): num_active_works --> 0
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:e3 ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1031 level=-39 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 1: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-43 freq=2412  wps
+   skip - WPS AP without active PIN Registrar (scan_runs=2 age=2)
+wlan0: 2: fa:9a:25:ef:28:94 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-49 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 3: fa:9a:25:c5:c6:ac ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-53 freq=2417  wps
+wlan0:    skip - SSID mismatch
+wlan0: 4: 5c:02:14:cf:f8:bc ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x82' wpa_ie_len=26 rsn_ie_len=24 caps=0xc11 level=-61 freq=2417  wps
+wlan0:    skip - SSID mismatch
+wlan0: 5: fa:9a:25:ef:28:98 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-63 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 6: fa:9a:25:c5:c6:b0 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-64 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 7: 5c:02:14:cf:f8:bd ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x825G' wpa_ie_len=26 rsn_ie_len=24 caps=0x31 level=-68 freq=5745  wps
+wlan0:    skip - SSID mismatch
+wlan0: 8: 80:2d:1a:5c:81:5e ssid='lemeng' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-68 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 9: 3c:67:fe:4d:35:f5 ssid='MIFI-003380' wpa_ie_len=0 rsn_ie_len=20 caps=0x411 level=-70 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 10: 24:eb:ed:dc:17:70 ssid='SZH' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-74 freq=2412  wps
+wlan0:    skip - SSID mismatch
+wlan0: 11: 48:5f:08:f5:8b:f9 ssid='DHA666' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-76 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 12: 34:85:11:a0:e3:96 ssid='ChinaNet-401' wpa_ie_len=26 rsn_ie_len=28 caps=0x411 level=-76 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 13: 88:bc:c1:22:c1:78 ssid='ChinaNet-rXp4' wpa_ie_len=26 rsn_ie_len=24 caps=0x1411 level=-77 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 14: a4:ba:70:b8:36:81 ssid='tianxinpai' wpa_ie_len=0 rsn_ie_len=20 caps=0x1411 level=-80 freq=2462  wps
+wlan0:    skip - SSID mismatch
+wlan0: 15: 62:40:29:80:ed:30 ssid='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-81 freq=2472  wps
+wlan0:    skip - SSID mismatch
+wlan0: 16: 52:12:bb:86:ca:f6 ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-83 freq=2452  wps
+wlan0:    skip - SSID mismatch
+wlan0: 17: 24:eb:ed:dc:17:74 ssid='SZH_5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-86 freq=5180  wps
+wlan0:    skip - SSID mismatch
+wlan0: 18: 80:2d:1a:5c:81:5f ssid='lemeng-5G' wpa_ie_len=22 rsn_ie_len=20 caps=0x1131 level=-87 freq=5200  wps
+wlan0:    skip - SSID mismatch
+wlan0: 19: fa:9a:25:c5:c6:ad ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-48 freq=2417 
+wlan0:    skip - SSID not known
+wlan0: 20: fa:9a:25:ef:28:95 ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-51 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 21: a8:1a:8b:01:29:03 ssid='star\xe7\x9a\x84Pura 70 Pro+' wpa_ie_len=0 rsn_ie_len=20 caps=0x431 level=-66 freq=2427 
+wlan0:    skip - SSID mismatch
+wlan0: 22: 66:5f:08:f5:8b:f9 ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-75 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 23: 4c:49:68:f5:d9:4d ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1931 level=-77 freq=5200 
+wlan0:    skip - SSID not known
+wlan0: 24: 6c:34:91:c8:08:50 ssid='WiFi-Work' wpa_ie_len=0 rsn_ie_len=0 caps=0x1421 level=-79 freq=2412 
+wlan0:    skip - SSID mismatch
+wlan0: 25: ec:a6:2f:93:36:33 ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-87 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: No suitable network found
+wlan0: Use shorter wait during WPS processing
+wlan0: Setting scan request: 0.500000 sec
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+wlan0: Add radio work 'scan'@0x5586a513d0
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'scan'@0x5586a513d0 after 0.000029 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff8849203c00
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 3c 20 49 88 ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000265 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=107
+nl80211: Vendor data - hexdump(len=404): 04 00 03 80 d4 00 02 80 08 00 00 00 6c 09 00 00 08 00 01 00 71 09 00 00 08 00 02 00 76 09 00 00 08 00 03 00 7b 09 00 00 08 00 04 00 80 09 00 00 08 00 05 00 85 09 00 00 08 00 06 00 8a 09 00 00 08 00 07 00 8f 09 00 00 08 00 08 00 94 09 00 00 08 00 09 00 99 09 00 00 08 00 0a 00 9e 09 00 00 08 00 0b 00 a3 09 00 00 08 00 0c 00 a8 09 00 00 08 00 0d 00 3c 14 00 00 08 00 0e 00 50 14 00 00 08 00 0f 00 64 14 00 00 08 00 10 00 78 14 00 00 08 00 11 00 8c 14 00 00 08 00 12 00 a0 14 00 00 08 00 13 00 b4 14 00 00 08 00 14 00 c8 14 00 00 08 00 15 00 71 16 00 00 08 00 16 00 85 16 00 00 08 00 17 00 99 16 00 00 08 00 18 00 ad 16 00 00 08 00 19 00 c1 16 00 00 a5 00 01 00 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01 00 00 00 0c 00 07 00 00 3c 20 49 88 ff ff ff 05 00 08 00 00 00 00 00
+nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 5180 5200 5220 5240 5260 5280 5300 5320 5745 5765 5785 5805 5825
+wlan0: Event SCAN_RESULTS (3) received
+wlan0: Scan completed in 1.170188 seconds
+nl80211: Received scan results (30 BSSes)
+wlan0: WPS: Order scan results with WPS provisioning rules
+wlan0: BSS: Start scan result update 3
+wlan0: BSS: Add new id 26 BSSID 72:40:29:7b:12:5c SSID '\x00\x00\x00\x00\x00\x00\x00\x00' freq 2447
+wlan0: BSS: Add new id 27 BSSID f6:84:8d:58:c9:7e SSID '' freq 2412
+wlan0: BSS: Add new id 28 BSSID 26:eb:ed:dc:17:7b SSID '' freq 5180
+wlan0: BSS: Add new id 29 BSSID a0:d9:3d:cc:30:30 SSID 'CMCC-dRd6' freq 2462
+BSS: last_scan_res_used=30/32
+wlan0: New scan results available (own=1 ext=0)
+WPS: AP 72:40:29:7b:12:5c type 0 added
+WPS: AP[0] 42:64:ad:63:05:df type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[1] 42:64:ad:63:05:e3 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[2] fa:9a:25:c5:c6:ac type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[3] fa:9a:25:ef:28:94 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[4] 5c:02:14:cf:f8:bc type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[5] fa:9a:25:c5:c6:b0 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[6] fa:9a:25:ef:28:98 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[7] 5c:02:14:cf:f8:bd type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[8] 80:2d:1a:5c:81:5e type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[9] 3c:67:fe:4d:35:f5 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[10] 48:5f:08:f5:8b:f9 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[11] a4:ba:70:b8:36:81 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[12] 62:40:29:80:ed:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[13] 52:12:bb:86:ca:f6 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[14] 24:eb:ed:dc:17:74 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[15] 24:eb:ed:dc:17:70 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[16] 34:85:11:a0:e3:96 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[17] 88:bc:c1:22:c1:78 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[18] 80:2d:1a:5c:81:5f type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[19] 72:40:29:7b:12:5c type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+wlan0: Radio work 'scan'@0x5586a513d0 done in 1.175064 seconds
+wlan0: radio_work_free('scan'@0x5586a513d0): num_active_works --> 0
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:e3 ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1031 level=-41 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 1: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-43 freq=2412  wps
+   skip - WPS AP without active PIN Registrar (scan_runs=3 age=4)
+wlan0: 2: fa:9a:25:ef:28:94 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-50 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 3: fa:9a:25:c5:c6:ac ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-55 freq=2417  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 4: 5c:02:14:cf:f8:bc ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x82' wpa_ie_len=26 rsn_ie_len=24 caps=0xc11 level=-58 freq=2417  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 5: fa:9a:25:ef:28:98 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-62 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 6: fa:9a:25:c5:c6:b0 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-65 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 7: 5c:02:14:cf:f8:bd ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x825G' wpa_ie_len=26 rsn_ie_len=24 caps=0x31 level=-68 freq=5745  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 8: 80:2d:1a:5c:81:5e ssid='lemeng' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-68 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 9: 3c:67:fe:4d:35:f5 ssid='MIFI-003380' wpa_ie_len=0 rsn_ie_len=20 caps=0x411 level=-69 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 10: 24:eb:ed:dc:17:70 ssid='SZH' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-74 freq=2412  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 11: 48:5f:08:f5:8b:f9 ssid='DHA666' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-76 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 12: 34:85:11:a0:e3:96 ssid='ChinaNet-401' wpa_ie_len=26 rsn_ie_len=28 caps=0x411 level=-76 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 13: 88:bc:c1:22:c1:78 ssid='ChinaNet-rXp4' wpa_ie_len=26 rsn_ie_len=24 caps=0x1411 level=-77 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 14: a4:ba:70:b8:36:81 ssid='tianxinpai' wpa_ie_len=0 rsn_ie_len=20 caps=0x1411 level=-80 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 15: 72:40:29:7b:12:5c ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-80 freq=2447  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 16: 62:40:29:80:ed:30 ssid='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-81 freq=2472  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 17: 52:12:bb:86:ca:f6 ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-83 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 18: 24:eb:ed:dc:17:74 ssid='SZH_5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-86 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 19: 80:2d:1a:5c:81:5f ssid='lemeng-5G' wpa_ie_len=22 rsn_ie_len=20 caps=0x1131 level=-87 freq=5200  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 20: fa:9a:25:ef:28:95 ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-46 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 21: fa:9a:25:c5:c6:ad ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-50 freq=2417 
+wlan0:    skip - SSID not known
+wlan0: 22: a8:1a:8b:01:29:03 ssid='star\xe7\x9a\x84Pura 70 Pro+' wpa_ie_len=0 rsn_ie_len=20 caps=0x431 level=-72 freq=2427 
+wlan0:    skip - SSID mismatch
+wlan0: 23: 66:5f:08:f5:8b:f9 ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-75 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 24: 4c:49:68:f5:d9:4d ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1931 level=-77 freq=5200 
+wlan0:    skip - SSID not known
+wlan0: 25: 6c:34:91:c8:08:50 ssid='WiFi-Work' wpa_ie_len=0 rsn_ie_len=0 caps=0x1421 level=-79 freq=2412 
+wlan0:    skip - SSID mismatch
+wlan0: 26: f6:84:8d:58:c9:7e ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1c11 level=-81 freq=2412 
+wlan0:    skip - SSID not known
+wlan0: 27: 26:eb:ed:dc:17:7b ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-82 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: 28: a0:d9:3d:cc:30:30 ssid='CMCC-dRd6' wpa_ie_len=26 rsn_ie_len=24 caps=0x411 level=-83 freq=2462 
+wlan0:    skip - SSID mismatch
+wlan0: 29: ec:a6:2f:93:36:33 ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-87 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: No suitable network found
+wlan0: Use shorter wait during WPS processing
+wlan0: Setting scan request: 0.500000 sec
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+wlan0: Add radio work 'scan'@0x5586a4eb30
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'scan'@0x5586a4eb30 after 0.000022 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff88b4d4b000
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 b0 d4 b4 88 ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000141 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=107
+nl80211: Vendor data - hexdump(len=404): 04 00 03 80 d4 00 02 80 08 00 00 00 6c 09 00 00 08 00 01 00 71 09 00 00 08 00 02 00 76 09 00 00 08 00 03 00 7b 09 00 00 08 00 04 00 80 09 00 00 08 00 05 00 85 09 00 00 08 00 06 00 8a 09 00 00 08 00 07 00 8f 09 00 00 08 00 08 00 94 09 00 00 08 00 09 00 99 09 00 00 08 00 0a 00 9e 09 00 00 08 00 0b 00 a3 09 00 00 08 00 0c 00 a8 09 00 00 08 00 0d 00 3c 14 00 00 08 00 0e 00 50 14 00 00 08 00 0f 00 64 14 00 00 08 00 10 00 78 14 00 00 08 00 11 00 8c 14 00 00 08 00 12 00 a0 14 00 00 08 00 13 00 b4 14 00 00 08 00 14 00 c8 14 00 00 08 00 15 00 71 16 00 00 08 00 16 00 85 16 00 00 08 00 17 00 99 16 00 00 08 00 18 00 ad 16 00 00 08 00 19 00 c1 16 00 00 a5 00 01 00 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01 00 00 00 0c 00 07 00 00 b0 d4 b4 88 ff ff ff 05 00 08 00 00 00 00 00
+nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 5180 5200 5220 5240 5260 5280 5300 5320 5745 5765 5785 5805 5825
+wlan0: Event SCAN_RESULTS (3) received
+wlan0: Scan completed in 1.152546 seconds
+nl80211: Received scan results (38 BSSes)
+wlan0: WPS: Order scan results with WPS provisioning rules
+wlan0: BSS: Start scan result update 4
+wlan0: BSS: Add new id 30 BSSID c8:40:29:80:ed:33 SSID '2-408' freq 2472
+wlan0: BSS: Add new id 31 BSSID ec:a6:2f:93:36:30 SSID 'SZH_5G' freq 5180
+wlan0: BSS: Add new id 32 BSSID 3c:cb:01:49:87:2a SSID 'DIRECT-9c4hZX2H3' freq 5180
+wlan0: BSS: Add new id 33 BSSID e8:6e:3e:1a:95:00 SSID 'itv-open' freq 2457
+wlan0: BSS: Add new id 34 BSSID 82:c7:c5:59:4a:0d SSID 'iTV-rWGe' freq 2472
+wlan0: BSS: Add new id 35 BSSID 24:32:ae:24:e2:b8 SSID '\xe5\xa5\xbd\xe6\x97\xa5\xe5\xad\x90\xe5\x85\xac\xe5\xaf\x93' freq 2447
+wlan0: BSS: Add new id 36 BSSID 82:2d:1a:7c:81:5f SSID '' freq 5200
+wlan0: BSS: Add new id 37 BSSID 4c:10:d5:ba:b7:c6 SSID '\xe9\x9a\x86\xe6\xb1\x9f\xe7\x8c\xaa\xe8\x84\x9a\xe9\xa5\xad-5G' freq 5200
+BSS: last_scan_res_used=38/64
+wlan0: New scan results available (own=1 ext=0)
+WPS: AP c8:40:29:80:ed:33 type 0 added
+WPS: AP ec:a6:2f:93:36:30 type 0 added
+WPS: AP 3c:cb:01:49:87:2a type 0 added
+WPS: AP[0] 42:64:ad:63:05:df type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[1] 42:64:ad:63:05:e3 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[2] fa:9a:25:c5:c6:ac type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[3] fa:9a:25:ef:28:94 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[4] 5c:02:14:cf:f8:bc type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[5] fa:9a:25:c5:c6:b0 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[6] fa:9a:25:ef:28:98 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[7] 5c:02:14:cf:f8:bd type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[8] 80:2d:1a:5c:81:5e type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[9] 3c:67:fe:4d:35:f5 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[10] 48:5f:08:f5:8b:f9 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[11] a4:ba:70:b8:36:81 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[12] 62:40:29:80:ed:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[13] 52:12:bb:86:ca:f6 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[14] 24:eb:ed:dc:17:74 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[15] 24:eb:ed:dc:17:70 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[16] 34:85:11:a0:e3:96 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[17] 88:bc:c1:22:c1:78 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[18] 80:2d:1a:5c:81:5f type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[19] 72:40:29:7b:12:5c type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[20] c8:40:29:80:ed:33 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[21] ec:a6:2f:93:36:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[22] 3c:cb:01:49:87:2a type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+wlan0: Radio work 'scan'@0x5586a4eb30 done in 1.157039 seconds
+wlan0: radio_work_free('scan'@0x5586a4eb30): num_active_works --> 0
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:e3 ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1031 level=-41 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 1: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-46 freq=2412  wps
+   selected based on WPS IE
+wlan0:    selected BSS 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba'
+wlan0: Considering connect request: reassociate: 1  selected: 42:64:ad:63:05:df  bssid: 00:00:00:00:00:00  pending: 00:00:00:00:00:00  wpa_state: SCANNING  ssid=0x5586a3dc90  current_ssid=(nil)
+wlan0: Request association with 42:64:ad:63:05:df
+TDLS: TDLS is allowed in the target BSS
+TDLS: TDLS channel switch allowed in the target BSS
+wlan0: No ongoing scan/p2p-scan found to abort
+wlan0: Add radio work 'connect'@0x5586a4e480
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'connect'@0x5586a4e480 after 0.000060 second wait
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+WPS: Building WPS IE for (Re)Association Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Version2 (0x20)
+wlan0: WPA: clearing AP WPA IE
+wlan0: WPA: clearing AP RSN IE
+wlan0: WPA: clearing AP RSNXE
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+wlan0: Automatic auth_alg selection: 0x1
+Added supported operating classes IE - hexdump(len=18): 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82
+wlan0: Trying to associate with 42:64:ad:63:05:df (SSID='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' freq=2412 MHz)
+wlan0: Cancelling scan request
+wlan0: State: SCANNING -> ASSOCIATING
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+Limit connection to BSSID 42:64:ad:63:05:df freq=2412 MHz based on scan results (bssid_set=1 wps=1)
+nl80211: Set mode ifindex 27 iftype 2 (STATION)
+nl80211: Unsubscribe mgmt frames handle 0x888888dd0e124529 (mode change)
+nl80211: Subscribe to mgmt frames with non-AP handle 0x55869acda0
+nl80211: Register frame type=0xb0 (WLAN_FC_STYPE_AUTH) nl_handle=0x55869acda0 match=0300 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0104 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7f506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0800 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0801 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040e multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=12 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=06 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a07 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a11 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a0b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1101 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1102 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0505 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0500 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1301 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1305 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7e506f9a1a multicast=0
+nl80211: Connect (ifindex=27)
+  * bssid=42:64:ad:63:05:df
+  * bssid_hint=42:64:ad:63:05:df
+  * freq=2412
+  * freq_hint=2412
+  * SSID=\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba
+  * IEs - hexdump(len=57): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 dd 18 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 49 00 06 00 37 2a 00 01 20 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82
+  * htcaps - hexdump(len=26): 63 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  * htcaps_mask - hexdump(len=26): 63 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  * vhtcaps - hexdump(len=12): 00 00 00 00 00 00 00 00 00 00 00 00
+  * vhtcaps_mask - hexdump(len=12): 00 00 00 00 00 00 00 00 00 00 00 00
+  * Auth Type 0
+nl80211: Connect request send successfully
+wlan0: Setting authentication timeout: 10 sec 0 usec
+Not configuring frame filtering - BSS 00:00:00:00:00:00 is not a Hotspot 2.0 network
+EAPOL: External notification - EAP success=0
+EAPOL: External notification - EAP fail=0
+EAPOL: External notification - portControl=Auto
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=127
+RTM_NEWLINK: ifi_index=27 ifname=wlan0 operstate=5 linkmode=1 ifi_family=0 ifi_flags=0x11003 ([UP][LOWER_UP])
+nl80211: Event message available
+nl80211: Drv Event 46 (NL80211_CMD_CONNECT) received for wlan0
+nl80211: Connect event (status=0 ignore_next_local_disconnect=0)
+nl80211: Associated on 2412 MHz
+nl80211: Associated with 42:64:ad:63:05:df
+nl80211: Operating frequency for the associated BSS from scan results: 2412 MHz
+nl80211: Associated on 2412 MHz
+nl80211: Associated with 42:64:ad:63:05:df
+nl80211: Set drv->ssid based on scan res info to '\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba'
+wlan0: Event ASSOC (0) received
+wlan0: Association info event
+req_ies - hexdump(len=137): 00 0c e8 b4 b5 e5 b8 b8 e5 8f 91 e8 89 ba 01 08 82 84 8b 96 0c 12 18 24 32 04 30 48 60 6c 21 02 08 16 46 05 73 1a 91 00 04 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82 2d 1a ef 09 17 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 7f 03 00 00 08 dd 07 00 50 f2 02 00 01 00 dd 08 8c fd f0 01 01 02 01 00 dd 18 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 49 00 06 00 37 2a 00 01 20
+resp_ies - hexdump(len=172): 01 08 82 84 8b 96 0c 12 18 24 32 04 30 48 60 6c dd 18 00 50 f2 02 01 01 80 00 03 a4 00 00 27 a4 00 00 42 43 5e 00 62 32 2f 00 dd 18 00 50 f2 04 10 4a 00 01 10 10 3b 00 01 03 10 49 00 06 00 37 2a 00 01 20 2d 1a 6e 10 17 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3d 16 01 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4a 0e 14 00 0a 00 b4 00 c8 00 14 00 05 00 19 00 dd 07 00 e0 4c 02 01 e0 00 dd 0f a0 69 74 40 00 00 00 01 00 fd 04 a8 02 00 28 7f 08 01 00 08 00 00 00 00 00
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+wlan0: freq=2412 MHz
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+wlan0: State: ASSOCIATING -> ASSOCIATED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=1): completed iteration
+wlan0: freq[0]: 2412, flags=0x1
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+wlan0: Associated to a new BSS: BSSID=42:64:ad:63:05:df
+wlan0: Associated with 42:64:ad:63:05:df
+wlan0: WPA: Association event - clear replay counter
+wlan0: WPA: Clear old PTK
+TDLS: Remove peers on association
+EAPOL: External notification - portEnabled=0
+EAPOL: External notification - portValid=0
+EAPOL: External notification - portEnabled=1
+EAPOL: SUPP_PAE entering state CONNECTING
+EAPOL: enable timer tick
+EAPOL: SUPP_BE entering state IDLE
+EAP: EAP entering state INITIALIZE
+EAP: EAP entering state IDLE
+wlan0: Setting authentication timeout: 10 sec 0 usec
+wlan0: Cancelling scan request
+wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0
+l2_packet_receive: src=42:64:ad:63:05:df len=9
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=9): 02 00 00 05 01 04 00 05 01
+wlan0: Setting authentication timeout: 10 sec 0 usec
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_PAE entering state RESTART
+EAP: EAP entering state INITIALIZE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_PAE entering state AUTHENTICATING
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=4 method=1 vendor=0 vendorMethod=0
+EAP: EAP entering state IDENTITY
+wlan0: CTRL-EVENT-EAP-STARTED EAP authentication started
+EAP: Status notification: started (param=)
+EAP: EAP-Request Identity data - hexdump_ascii(len=0):
+EAP: using real identity - hexdump_ascii(len=29):
+     57 46 41 2d 53 69 6d 70 6c 65 43 6f 6e 66 69 67   WFA-SimpleConfig
+     2d 45 6e 72 6f 6c 6c 65 65 2d 31 2d 30            -Enrollee-1-0   
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=38): 01 00 00 22 02 04 00 22 01 57 46 41 2d 53 69 6d 70 6c 65 43 6f 6e 66 69 67 2d 45 6e 72 6f 6c 6c 65 65 2d 31 2d 30
+EAPOL: SUPP_BE entering state RECEIVE
+l2_packet_receive: src=42:64:ad:63:05:df len=18
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=18): 02 00 00 0e 01 05 00 0e fe 00 37 2a 00 00 00 01 01 00
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=5 method=254 vendor=14122 vendorMethod=1
+EAP: EAP entering state GET_METHOD
+wlan0: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=14122 method=1
+EAP: Status notification: accept proposed method (param=WSC)
+EAP: Initialize selected EAP method: vendor 14122 method 1 (WSC)
+WPS: AP PIN dev_password - hexdump(len=9): [REMOVED]
+EAP-WSC: Fragment size limit 1398
+wlan0: CTRL-EVENT-EAP-METHOD EAP vendor 14122 method 1 (WSC) selected
+EAP: EAP entering state METHOD
+EAP-WSC: Received packet: Op-Code 1 Flags 0x0 Message Length 0
+EAP-WSC: Received start
+EAP-WSC: WAIT_START -> MESG
+Get randomness: len=16 entropy=41
+WPS: Enrollee Nonce - hexdump(len=16): bb 7d e5 26 63 40 75 93 3c d6 7e 1c 7b 58 4e 20
+WPS: Building Message M1
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Message Type (4)
+WPS:  * UUID-E
+WPS:  * MAC Address (a8:2b:da:88:01:82)
+WPS:  * Enrollee Nonce
+WPS:  * Public Key
+WPS: Generate new DH keys
+WPS: DH Private Key - hexdump(len=25): [REMOVED]
+WPS: DH own Public Key - hexdump(len=192): be 33 38 b3 aa 71 ff 11 5b e8 4c f5 5a a5 81 02 a5 c7 4c 3b 35 ad 71 25 9f ef 27 51 1f d6 36 75 e9 e7 fd b3 77 b6 48 ff c5 32 d3 3f e2 e3 f2 89 95 13 59 aa 0a 0f 01 4b 40 10 db 5d b9 86 67 48 68 bc 78 4b eb 95 06 47 db dc f2 de 8c 42 87 d3 6d ca 5e f8 55 82 4d b1 e4 6b 61 fa e6 18 4b d8 a7 6f 9c dc de e8 12 d9 75 01 85 e4 ea 8f fc a8 fe e0 a0 f7 72 22 d9 e9 4c eb da ab 77 79 25 ad c5 fd 1e 56 f0 23 ec a1 13 c4 28 dc b4 89 bc 4d 6a 4f c3 5f e7 31 4e 36 ad 7b 48 b7 fc 57 fc c8 41 7a f9 85 3d 32 d8 b7 28 90 f7 c6 40 19 d6 b2 ed 64 b5 a8 fd 3c 0e 31 99 ec ac 78 8c b8 08 61
+WPS:  * Authentication Type Flags (0x23)
+WPS:  * Encryption Type Flags (0xd)
+WPS:  * Connection Type Flags
+WPS:  * Config Methods (3148)
+WPS:  * Wi-Fi Protected Setup State (1)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Serial Number
+WPS:  * Primary Device Type
+WPS:  * Device Name
+WPS:  * RF Bands (1)
+WPS:  * Association State
+WPS:  * Device Password ID (0)
+WPS:  * Configuration Error (0)
+WPS:  * OS Version
+WPS:  * Version2 (0x20)
+EAP-WSC: MESG -> MESG
+EAP-WSC: Generating Response
+EAP-WSC: Sending out 362 bytes (message sent completely)
+EAP-WSC: MESG -> MESG
+EAP: method process -> ignore=FALSE methodState=MAY_CONT decision=FAIL eapRespData=0x5586a54ae0
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=380): 01 00 01 78 02 05 01 78 fe 00 37 2a 00 00 00 01 04 00 10 4a 00 01 10 10 22 00 01 04 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 20 00 06 a8 2b da 88 01 82 10 1a 00 10 bb 7d e5 26 63 40 75 93 3c d6 7e 1c 7b 58 4e 20 10 32 00 c0 be 33 38 b3 aa 71 ff 11 5b e8 4c f5 5a a5 81 02 a5 c7 4c 3b 35 ad 71 25 9f ef 27 51 1f d6 36 75 e9 e7 fd b3 77 b6 48 ff c5 32 d3 3f e2 e3 f2 89 95 13 59 aa 0a 0f 01 4b 40 10 db 5d b9 86 67 48 68 bc 78 4b eb 95 06 47 db dc f2 de 8c 42 87 d3 6d ca 5e f8 55 82 4d b1 e4 6b 61 fa e6 18 4b d8 a7 6f 9c dc de e8 12 d9 75 01 85 e4 ea 8f fc a8 fe e0 a0 f7 72 22 d9 e9 4c eb da ab 77 79 25 ad c5 fd 1e 56 f0 23 ec a1 13 c4 28 dc b4 89 bc 4d 6a 4f c3 5f e7 31 4e 36 ad 7b 48 b7 fc 57 fc c8 41 7a f9 85 3d 32 d8 b7 28 90 f7 c6 40 19 d6 b2 ed 64 b5 a8 fd 3c 0e 31 99 ec ac 78 8c b8 08 61 10 04 00 02 00 23 10 10 00 02 00 0d 10 0d 00 01 01 10 08 00 02 31 48 10 44 00 01 01 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 42 00 01 20 10 54 00 08 00 00 00 00 00 00 00 00 10 11 00 01 20 10 3c 00 01 01 10 02 00 02 00 00 10 12 00 02 00 00 10 09 00 02 00 00 10 2d 00 04 80 00 00 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: SUPP_BE entering state RECEIVE
+l2_packet_receive: src=42:64:ad:63:05:df len=224
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=224): 02 00 00 dc 01 06 00 dc fe 00 37 2a 00 00 00 01 04 00 10 4a 00 01 10 10 22 00 01 06 10 1a 00 10 bb 7d e5 26 63 40 75 93 3c d6 7e 1c 7b 58 4e 20 10 39 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 48 00 10 66 a6 c9 37 7b 31 53 fc 87 4f dd 10 ba 9f 01 e3 10 04 00 02 00 23 10 10 00 02 00 0d 10 0d 00 01 01 10 08 00 02 02 84 10 21 00 14 48 6f 6e 6f 72 20 44 65 76 69 63 65 20 43 6f 2e 2c 4c 74 64 10 23 00 0b 57 69 72 65 6c 65 73 73 20 41 50 10 24 00 03 31 32 33 10 42 00 05 31 32 33 34 35 10 54 00 08 00 06 00 50 f2 04 00 01 10 11 00 07 48 4c 42 2d 36 30 30 10 3c 00 01 01 10 02 00 02 00 00 10 09 00 02 00 00 10 2d 00 04 81 02 03 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=6 method=254 vendor=14122 vendorMethod=1
+EAP: EAP entering state METHOD
+EAP-WSC: Received packet: Op-Code 4 Flags 0x0 Message Length 0
+WPS: Processing received message (len=206 op_code=4)
+WPS: Received WSC_MSG
+WPS: Received M2D
+WPS: Manufacturer - hexdump_ascii(len=20):
+     48 6f 6e 6f 72 20 44 65 76 69 63 65 20 43 6f 2e   Honor Device Co.
+     2c 4c 74 64                                       ,Ltd            
+WPS: Model Name - hexdump_ascii(len=11):
+     57 69 72 65 6c 65 73 73 20 41 50                  Wireless AP     
+WPS: Model Number - hexdump_ascii(len=3):
+     31 32 33                                          123             
+WPS: Serial Number - hexdump_ascii(len=5):
+     31 32 33 34 35                                    12345           
+WPS: Device Name - hexdump_ascii(len=7):
+     48 4c 42 2d 36 30 30                              HLB-600         
+wlan0: WPS-M2D dev_password_id=0 config_error=0
+EAP-WSC: MESG -> MESG
+WPS: Building Message WSC_ACK
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Message Type (13)
+WPS:  * Enrollee Nonce
+WPS:  * Registrar Nonce
+WPS:  * Version2 (0x20)
+EAP-WSC: MESG -> MESG
+EAP-WSC: Generating Response
+EAP-WSC: Sending out 60 bytes (message sent completely)
+EAP-WSC: MESG -> MESG
+EAP: method process -> ignore=FALSE methodState=MAY_CONT decision=FAIL eapRespData=0x5586a50f20
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=78): 01 00 00 4a 02 06 00 4a fe 00 37 2a 00 00 00 01 02 00 10 4a 00 01 10 10 22 00 01 0d 10 1a 00 10 bb 7d e5 26 63 40 75 93 3c d6 7e 1c 7b 58 4e 20 10 39 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: SUPP_BE entering state RECEIVE
+l2_packet_receive: src=42:64:ad:63:05:df len=8
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=8): 02 00 00 04 04 06 00 04
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Failure
+EAP: Status notification: completion (param=failure)
+EAP: EAP entering state FAILURE
+wlan0: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+EAPOL: SUPP_PAE entering state HELD
+EAPOL: Supplicant port status: Unauthorized
+nl80211: Set supplicant port unauthorized for 42:64:ad:63:05:df
+EAPOL: SUPP_BE entering state RECEIVE
+EAPOL: SUPP_BE entering state FAIL
+EAPOL: SUPP_BE entering state IDLE
+EAPOL authentication completed - result=FAILURE
+WPS: PIN registration with 42:64:ad:63:05:df did not succeed - continue trying to find suitable AP
+Added BSSID 42:64:ad:63:05:df into ignore list, ignoring for 10 seconds
+wlan0: Request to deauthenticate - bssid=42:64:ad:63:05:df pending_bssid=00:00:00:00:00:00 reason=3 (DEAUTH_LEAVING) state=ASSOCIATED
+TDLS: Tear down peers
+wpa_driver_nl80211_disconnect(reason_code=3)
+wlan0: Event DEAUTH (11) received
+wlan0: Deauthentication notification
+wlan0:  * reason 3 (DEAUTH_LEAVING) locally_generated=1
+Deauthentication frame IE(s) - hexdump(len=0): [NULL]
+wlan0: CTRL-EVENT-DISCONNECTED bssid=42:64:ad:63:05:df reason=3 locally_generated=1
+wlan0: Auto connect enabled: try to reconnect (wps=1/1 wpa_state=6)
+wlan0: Setting scan request: 0.100000 sec
+wlan0: Radio work 'connect'@0x5586a4e480 done in 0.300545 seconds
+wlan0: radio_work_free('connect'@0x5586a4e480): num_active_works --> 0
+BSSID 42:64:ad:63:05:df ignore list count incremented to 2, ignoring for 10 seconds
+wlan0: Consecutive connection failures: 1 --> request scan in 100 ms
+wlan0: Ignore new scan request for 0.100000 sec since an earlier request is scheduled to trigger sooner
+TDLS: Remove peers on disassociation
+wlan0: WPA: Clear old PMK and PTK
+wlan0: Disconnect event - remove keys
+nl80211: Data frame filter flags=0x0
+wlan0: State: ASSOCIATED -> DISCONNECTED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+EAPOL: External notification - portEnabled=0
+EAPOL: SUPP_PAE entering state DISCONNECTED
+EAPOL: Supplicant port status: Unauthorized
+nl80211: Skip set_supp_port(unauthorized) while not associated
+EAPOL: SUPP_BE entering state INITIALIZE
+EAP: EAP entering state DISABLED
+EAPOL: External notification - portValid=0
+nl80211: Data frame filter flags=0x0
+wlan0: State: DISCONNECTED -> DISCONNECTED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+EAPOL: External notification - portEnabled=0
+EAPOL: External notification - portValid=0
+QM: Clear all active DSCP policies
+wlan0: CTRL-EVENT-DSCP-POLICY clear_all
+wlan0: Rescheduling scan request: 0.000000 sec
+wlan0: State: DISCONNECTED -> SCANNING
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Add radio work 'scan'@0x5586a4e480
+wlan0: First radio work item in the queue - schedule start immediately
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=189
+nl80211: Vendor data - hexdump(len=8): 08 00 25 00 00 00 00 00
+nl80211: Ignore unsupported QCA vendor event 189
+wlan0: Starting radio work 'scan'@0x5586a4e480 after 0.000152 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff885d870000
+nl80211: Event message available
+nl80211: Drv Event 48 (NL80211_CMD_DISCONNECT) received for wlan0
+nl80211: Ignore disconnect event triggered during reassociation
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 00 87 5d 88 ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000177 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+RTM_NEWLINK: ifi_index=27 ifname=wlan0 operstate=2 linkmode=1 ifi_family=0 ifi_flags=0x1003 ([UP])
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=107
+nl80211: Vendor data - hexdump(len=404): 04 00 03 80 d4 00 02 80 08 00 00 00 6c 09 00 00 08 00 01 00 71 09 00 00 08 00 02 00 76 09 00 00 08 00 03 00 7b 09 00 00 08 00 04 00 80 09 00 00 08 00 05 00 85 09 00 00 08 00 06 00 8a 09 00 00 08 00 07 00 8f 09 00 00 08 00 08 00 94 09 00 00 08 00 09 00 99 09 00 00 08 00 0a 00 9e 09 00 00 08 00 0b 00 a3 09 00 00 08 00 0c 00 a8 09 00 00 08 00 0d 00 3c 14 00 00 08 00 0e 00 50 14 00 00 08 00 0f 00 64 14 00 00 08 00 10 00 78 14 00 00 08 00 11 00 8c 14 00 00 08 00 12 00 a0 14 00 00 08 00 13 00 b4 14 00 00 08 00 14 00 c8 14 00 00 08 00 15 00 71 16 00 00 08 00 16 00 85 16 00 00 08 00 17 00 99 16 00 00 08 00 18 00 ad 16 00 00 08 00 19 00 c1 16 00 00 a5 00 01 00 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01 00 00 00 0c 00 07 00 00 00 87 5d 88 ff ff ff 05 00 08 00 00 00 00 00
+nl80211: Scan included frequencies: 2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462 2467 2472 5180 5200 5220 5240 5260 5280 5300 5320 5745 5765 5785 5805 5825
+wlan0: Event SCAN_RESULTS (3) received
+wlan0: Scan completed in 1.186095 seconds
+nl80211: Received scan results (41 BSSes)
+wlan0: WPS: Order scan results with WPS provisioning rules
+wlan0: BSS: Start scan result update 5
+wlan0: BSS: Add new id 38 BSSID dc:d2:fd:3f:b9:84 SSID 'ChinaNet-Euq7' freq 2462
+wlan0: BSS: Add new id 39 BSSID 68:41:3c:95:9d:f4 SSID 'ChinaNet-9-3-302' freq 2427
+wlan0: BSS: Add new id 40 BSSID 82:2d:1a:7c:81:5e SSID '' freq 2452
+BSS: last_scan_res_used=41/64
+wlan0: New scan results available (own=1 ext=0)
+WPS: AP dc:d2:fd:3f:b9:84 type 0 added
+WPS: AP 68:41:3c:95:9d:f4 type 0 added
+WPS: AP[0] 42:64:ad:63:05:df type=0 tries=1 last_attempt=1 sec ago bssid_ignore=2
+WPS: AP[1] 42:64:ad:63:05:e3 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[2] fa:9a:25:c5:c6:ac type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[3] fa:9a:25:ef:28:94 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[4] 5c:02:14:cf:f8:bc type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[5] fa:9a:25:c5:c6:b0 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[6] fa:9a:25:ef:28:98 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[7] 5c:02:14:cf:f8:bd type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[8] 80:2d:1a:5c:81:5e type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[9] 3c:67:fe:4d:35:f5 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[10] 48:5f:08:f5:8b:f9 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[11] a4:ba:70:b8:36:81 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[12] 62:40:29:80:ed:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[13] 52:12:bb:86:ca:f6 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[14] 24:eb:ed:dc:17:74 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[15] 24:eb:ed:dc:17:70 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[16] 34:85:11:a0:e3:96 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[17] 88:bc:c1:22:c1:78 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[18] 80:2d:1a:5c:81:5f type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[19] 72:40:29:7b:12:5c type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[20] c8:40:29:80:ed:33 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[21] ec:a6:2f:93:36:30 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[22] 3c:cb:01:49:87:2a type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[23] dc:d2:fd:3f:b9:84 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+WPS: AP[24] 68:41:3c:95:9d:f4 type=0 tries=0 last_attempt=-1 sec ago bssid_ignore=0
+wlan0: Radio work 'scan'@0x5586a4e480 done in 1.188277 seconds
+wlan0: radio_work_free('scan'@0x5586a4e480): num_active_works --> 0
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-40 freq=2412  wps
+wlan0:    skip - BSSID ignored (count=2 limit=0)
+wlan0: 1: 42:64:ad:63:05:e3 ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1031 level=-40 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 2: fa:9a:25:c5:c6:ac ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-48 freq=2417  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 3: fa:9a:25:ef:28:94 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-50 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 4: 5c:02:14:cf:f8:bc ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x82' wpa_ie_len=26 rsn_ie_len=24 caps=0xc11 level=-60 freq=2417  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 5: fa:9a:25:ef:28:98 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-64 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 6: fa:9a:25:c5:c6:b0 ssid='\xe6\xb2\x99\xe5\x8e\xbf\xe5\xb0\x8f\xe5\x90\x83-5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-66 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 7: 5c:02:14:cf:f8:bd ssid='\xe6\x99\xa8\xe8\xbd\xa9\xe7\x99\xbe\xe8\xb4\xa7\xe8\xb6\x85\xe5\xb8\x825G' wpa_ie_len=26 rsn_ie_len=24 caps=0x31 level=-68 freq=5745  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 8: 80:2d:1a:5c:81:5e ssid='lemeng' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-68 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 9: 3c:67:fe:4d:35:f5 ssid='MIFI-003380' wpa_ie_len=0 rsn_ie_len=20 caps=0x411 level=-69 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 10: 48:5f:08:f5:8b:f9 ssid='DHA666' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-76 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 11: 24:eb:ed:dc:17:70 ssid='SZH' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-76 freq=2412  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 12: 88:bc:c1:22:c1:78 ssid='ChinaNet-rXp4' wpa_ie_len=26 rsn_ie_len=24 caps=0x1411 level=-77 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 13: 34:85:11:a0:e3:96 ssid='ChinaNet-401' wpa_ie_len=26 rsn_ie_len=28 caps=0x411 level=-79 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 14: a4:ba:70:b8:36:81 ssid='tianxinpai' wpa_ie_len=0 rsn_ie_len=20 caps=0x1411 level=-80 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 15: 72:40:29:7b:12:5c ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-80 freq=2447  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 16: dc:d2:fd:3f:b9:84 ssid='ChinaNet-Euq7' wpa_ie_len=0 rsn_ie_len=20 caps=0x1431 level=-80 freq=2462  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 17: 62:40:29:80:ed:30 ssid='\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-81 freq=2472  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 18: c8:40:29:80:ed:33 ssid='2-408' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-82 freq=2472  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 19: 68:41:3c:95:9d:f4 ssid='ChinaNet-9-3-302' wpa_ie_len=26 rsn_ie_len=24 caps=0x1431 level=-82 freq=2427  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 20: 52:12:bb:86:ca:f6 ssid='\x00\x00\x00\x00\x00\x00\x00\x00' wpa_ie_len=22 rsn_ie_len=20 caps=0x1411 level=-83 freq=2452  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 21: 24:eb:ed:dc:17:74 ssid='SZH_5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-86 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 22: 80:2d:1a:5c:81:5f ssid='lemeng-5G' wpa_ie_len=22 rsn_ie_len=20 caps=0x1131 level=-87 freq=5200  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 23: ec:a6:2f:93:36:30 ssid='SZH_5G' wpa_ie_len=0 rsn_ie_len=20 caps=0x1531 level=-88 freq=5180  wps
+wlan0:    skip - BSSID mismatch
+wlan0: 24: 3c:cb:01:49:87:2a ssid='DIRECT-9c4hZX2H3' wpa_ie_len=0 rsn_ie_len=20 caps=0x11 level=-91 freq=5180  wps p2p
+wlan0:    skip - BSSID mismatch
+wlan0: 25: fa:9a:25:ef:28:95 ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-46 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 26: fa:9a:25:c5:c6:ad ssid='' wpa_ie_len=0 rsn_ie_len=24 caps=0x1431 level=-47 freq=2417 
+wlan0:    skip - SSID not known
+wlan0: 27: 82:2d:1a:7c:81:5e ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-67 freq=2452 
+wlan0:    skip - SSID not known
+wlan0: 28: 66:5f:08:f5:8b:f9 ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1431 level=-75 freq=2462 
+wlan0:    skip - SSID not known
+wlan0: 29: a8:1a:8b:01:29:03 ssid='star\xe7\x9a\x84Pura 70 Pro+' wpa_ie_len=0 rsn_ie_len=20 caps=0x431 level=-77 freq=2427 
+wlan0:    skip - SSID mismatch
+wlan0: 30: 4c:49:68:f5:d9:4d ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1931 level=-78 freq=5200 
+wlan0:    skip - SSID not known
+wlan0: 31: 6c:34:91:c8:08:50 ssid='WiFi-Work' wpa_ie_len=0 rsn_ie_len=0 caps=0x1421 level=-79 freq=2412 
+wlan0:    skip - SSID mismatch
+wlan0: 32: e8:6e:3e:1a:95:00 ssid='itv-open' wpa_ie_len=22 rsn_ie_len=0 caps=0x1431 level=-80 freq=2457 
+wlan0:    skip - SSID mismatch
+wlan0: 33: f6:84:8d:58:c9:7e ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1c11 level=-81 freq=2412 
+wlan0:    skip - SSID not known
+wlan0: 34: 82:c7:c5:59:4a:0d ssid='iTV-rWGe' wpa_ie_len=22 rsn_ie_len=0 caps=0x1411 level=-81 freq=2472 
+wlan0:    skip - SSID mismatch
+wlan0: 35: 26:eb:ed:dc:17:7b ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-82 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: 36: a0:d9:3d:cc:30:30 ssid='CMCC-dRd6' wpa_ie_len=26 rsn_ie_len=24 caps=0x411 level=-83 freq=2462 
+wlan0:    skip - SSID mismatch
+wlan0: 37: 24:32:ae:24:e2:b8 ssid='\xe5\xa5\xbd\xe6\x97\xa5\xe5\xad\x90\xe5\x85\xac\xe5\xaf\x93' wpa_ie_len=22 rsn_ie_len=20 caps=0x411 level=-83 freq=2447 
+wlan0:    skip - SSID mismatch
+wlan0: 38: ec:a6:2f:93:36:33 ssid='' wpa_ie_len=0 rsn_ie_len=28 caps=0x1531 level=-87 freq=5180 
+wlan0:    skip - SSID not known
+wlan0: 39: 82:2d:1a:7c:81:5f ssid='' wpa_ie_len=22 rsn_ie_len=20 caps=0x1131 level=-87 freq=5200 
+wlan0:    skip - SSID not known
+wlan0: 40: 4c:10:d5:ba:b7:c6 ssid='\xe9\x9a\x86\xe6\xb1\x9f\xe7\x8c\xaa\xe8\x84\x9a\xe9\xa5\xad-5G' wpa_ie_len=22 rsn_ie_len=20 caps=0x1011 level=-88 freq=5200 
+wlan0:    skip - SSID mismatch
+wlan0: No APs found - clear BSSID ignore list and try again
+Removed BSSID 42:64:ad:63:05:df from ignore list (clear)
+wlan0: Selecting BSS from priority group 0
+wlan0: 0: 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' wpa_ie_len=0 rsn_ie_len=20 caps=0x1c31 level=-40 freq=2412  wps
+   selected based on WPS IE
+wlan0:    selected BSS 42:64:ad:63:05:df ssid='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba'
+wlan0: Considering connect request: reassociate: 1  selected: 42:64:ad:63:05:df  bssid: 00:00:00:00:00:00  pending: 00:00:00:00:00:00  wpa_state: SCANNING  ssid=0x5586a3dc90  current_ssid=(nil)
+wlan0: Request association with 42:64:ad:63:05:df
+wlan0: Re-association to the same ESS
+TDLS: TDLS is allowed in the target BSS
+TDLS: TDLS channel switch allowed in the target BSS
+wlan0: No ongoing scan/p2p-scan found to abort
+wlan0: Add radio work 'connect'@0x5586a4eb30
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'connect'@0x5586a4eb30 after 0.000044 second wait
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+WPS: Building WPS IE for (Re)Association Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Version2 (0x20)
+wlan0: WPA: clearing AP WPA IE
+wlan0: WPA: clearing AP RSN IE
+wlan0: WPA: clearing AP RSNXE
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+wlan0: Automatic auth_alg selection: 0x1
+Added supported operating classes IE - hexdump(len=18): 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82
+wlan0: Trying to associate with 42:64:ad:63:05:df (SSID='\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba' freq=2412 MHz)
+wlan0: Cancelling scan request
+wlan0: State: SCANNING -> ASSOCIATING
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+Limit connection to BSSID 42:64:ad:63:05:df freq=2412 MHz based on scan results (bssid_set=1 wps=1)
+nl80211: Set mode ifindex 27 iftype 2 (STATION)
+nl80211: Unsubscribe mgmt frames handle 0x888888dd0e124529 (mode change)
+nl80211: Subscribe to mgmt frames with non-AP handle 0x55869acda0
+nl80211: Register frame type=0xb0 (WLAN_FC_STYPE_AUTH) nl_handle=0x55869acda0 match=0300 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0104 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090c multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=090d multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7f506f9a09 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0409506f9a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0800 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0801 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=040e multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=12 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=06 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a07 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a11 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a0b multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0a1a multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1101 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1102 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0505 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=0500 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1301 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=1305 multicast=0
+nl80211: Register frame type=0xd0 (WLAN_FC_STYPE_ACTION) nl_handle=0x55869acda0 match=7e506f9a1a multicast=0
+nl80211: Connect (ifindex=27)
+  * bssid=42:64:ad:63:05:df
+  * bssid_hint=42:64:ad:63:05:df
+  * freq=2412
+  * freq_hint=2412
+  * SSID=\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba
+  * IEs - hexdump(len=57): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 dd 18 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 49 00 06 00 37 2a 00 01 20 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82
+  * htcaps - hexdump(len=26): 63 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  * htcaps_mask - hexdump(len=26): 63 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+  * vhtcaps - hexdump(len=12): 00 00 00 00 00 00 00 00 00 00 00 00
+  * vhtcaps_mask - hexdump(len=12): 00 00 00 00 00 00 00 00 00 00 00 00
+  * Auth Type 0
+nl80211: Connect request send successfully
+wlan0: Setting authentication timeout: 10 sec 0 usec
+Not configuring frame filtering - BSS 00:00:00:00:00:00 is not a Hotspot 2.0 network
+EAPOL: External notification - EAP success=0
+EAPOL: External notification - EAP fail=0
+EAPOL: External notification - portControl=Auto
+RTM_NEWLINK: ifi_index=27 ifname=wlan0 operstate=5 linkmode=1 ifi_family=0 ifi_flags=0x11003 ([UP][LOWER_UP])
+nl80211: Event message available
+nl80211: Drv Event 46 (NL80211_CMD_CONNECT) received for wlan0
+nl80211: Connect event (status=0 ignore_next_local_disconnect=0)
+nl80211: Associated on 2412 MHz
+nl80211: Associated with 42:64:ad:63:05:df
+nl80211: Operating frequency for the associated BSS from scan results: 2412 MHz
+nl80211: Associated on 2412 MHz
+nl80211: Associated with 42:64:ad:63:05:df
+nl80211: Set drv->ssid based on scan res info to '\xe8\xb4\xb5\xe5\xb8\xb8\xe5\x8f\x91\xe8\x89\xba'
+wlan0: Event ASSOC (0) received
+wlan0: Association info event
+req_ies - hexdump(len=137): 00 0c e8 b4 b5 e5 b8 b8 e5 8f 91 e8 89 ba 01 08 82 84 8b 96 0c 12 18 24 32 04 30 48 60 6c 21 02 08 16 46 05 73 1a 91 00 04 3b 10 51 51 53 54 73 74 75 76 77 78 7c 7d 7e 7f 80 82 2d 1a ef 09 17 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 7f 03 00 00 08 dd 07 00 50 f2 02 00 01 00 dd 08 8c fd f0 01 01 02 01 00 dd 18 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 49 00 06 00 37 2a 00 01 20
+resp_ies - hexdump(len=172): 01 08 82 84 8b 96 0c 12 18 24 32 04 30 48 60 6c dd 18 00 50 f2 02 01 01 80 00 03 a4 00 00 27 a4 00 00 42 43 5e 00 62 32 2f 00 dd 18 00 50 f2 04 10 4a 00 01 10 10 3b 00 01 03 10 49 00 06 00 37 2a 00 01 20 2d 1a 6e 10 17 ff ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 3d 16 01 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4a 0e 14 00 0a 00 b4 00 c8 00 14 00 05 00 19 00 dd 07 00 e0 4c 02 01 e0 00 dd 0f a0 69 74 40 00 00 00 01 00 fd 04 a8 02 00 28 7f 08 01 00 08 00 00 00 00 00
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+IEEE 802.11 element parse ignored unknown element (id=74 elen=14)
+wlan0: freq=2412 MHz
+wlan0: WPA: clearing own WPA/RSN IE
+wlan0: RSN: clearing own RSNXE
+wlan0: State: ASSOCIATING -> ASSOCIATED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=1): completed iteration
+wlan0: freq[0]: 2412, flags=0x1
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+wlan0: Associated to a new BSS: BSSID=42:64:ad:63:05:df
+wlan0: Associated with 42:64:ad:63:05:df
+wlan0: WPA: Association event - clear replay counter
+wlan0: WPA: Clear old PTK
+TDLS: Remove peers on association
+EAPOL: External notification - portEnabled=0
+EAPOL: External notification - portValid=0
+EAPOL: External notification - portEnabled=1
+EAPOL: SUPP_PAE entering state CONNECTING
+EAPOL: SUPP_BE entering state IDLE
+EAP: EAP entering state INITIALIZE
+EAP: deinitialize previously used EAP method (254, WSC) at INITIALIZE
+EAP: EAP entering state IDLE
+wlan0: Setting authentication timeout: 10 sec 0 usec
+wlan0: Cancelling scan request
+wlan0: CTRL-EVENT-SUBNET-STATUS-UPDATE status=0
+l2_packet_receive: src=42:64:ad:63:05:df len=9
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=9): 02 00 00 05 01 16 00 05 01
+wlan0: Setting authentication timeout: 10 sec 0 usec
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_PAE entering state RESTART
+EAP: EAP entering state INITIALIZE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_PAE entering state AUTHENTICATING
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=22 method=1 vendor=0 vendorMethod=0
+EAP: EAP entering state IDENTITY
+wlan0: CTRL-EVENT-EAP-STARTED EAP authentication started
+EAP: Status notification: started (param=)
+EAP: EAP-Request Identity data - hexdump_ascii(len=0):
+EAP: using real identity - hexdump_ascii(len=29):
+     57 46 41 2d 53 69 6d 70 6c 65 43 6f 6e 66 69 67   WFA-SimpleConfig
+     2d 45 6e 72 6f 6c 6c 65 65 2d 31 2d 30            -Enrollee-1-0   
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=38): 01 00 00 22 02 16 00 22 01 57 46 41 2d 53 69 6d 70 6c 65 43 6f 6e 66 69 67 2d 45 6e 72 6f 6c 6c 65 65 2d 31 2d 30
+EAPOL: SUPP_BE entering state RECEIVE
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=302
+l2_packet_receive: src=42:64:ad:63:05:df len=18
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=18): 02 00 00 0e 01 17 00 0e fe 00 37 2a 00 00 00 01 01 00
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=23 method=254 vendor=14122 vendorMethod=1
+EAP: EAP entering state GET_METHOD
+wlan0: CTRL-EVENT-EAP-PROPOSED-METHOD vendor=14122 method=1
+EAP: Status notification: accept proposed method (param=WSC)
+EAP: Initialize selected EAP method: vendor 14122 method 1 (WSC)
+WPS: AP PIN dev_password - hexdump(len=9): [REMOVED]
+EAP-WSC: Fragment size limit 1398
+wlan0: CTRL-EVENT-EAP-METHOD EAP vendor 14122 method 1 (WSC) selected
+EAP: EAP entering state METHOD
+EAP-WSC: Received packet: Op-Code 1 Flags 0x0 Message Length 0
+EAP-WSC: Received start
+EAP-WSC: WAIT_START -> MESG
+Get randomness: len=16 entropy=36
+WPS: Enrollee Nonce - hexdump(len=16): 86 f6 97 b4 65 83 02 24 0e ea b3 b4 9d 77 d6 79
+WPS: Building Message M1
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Message Type (4)
+WPS:  * UUID-E
+WPS:  * MAC Address (a8:2b:da:88:01:82)
+WPS:  * Enrollee Nonce
+WPS:  * Public Key
+WPS: Generate new DH keys
+WPS: DH Private Key - hexdump(len=25): [REMOVED]
+WPS: DH own Public Key - hexdump(len=192): c3 af f4 6c 0a 79 8a 02 df d7 e6 f4 14 fa d1 0e b0 8c 98 65 2f 2e df 1e 41 ab 64 4b cb a5 3f ad cf dd 87 e0 57 99 1f 5b ff 0c db 56 f0 98 6b 99 34 59 12 4d 36 1c a5 c4 73 1a 1e ca 7c 99 14 3e 79 75 36 39 0e 6b 39 6d 46 c8 28 c2 8e f9 26 b2 5d 0e ea 89 00 57 8f d5 c3 cd 17 57 ef 89 ef 8f 66 43 8f 26 20 46 9a 8d 20 95 bf d1 c6 0e f0 b1 48 cf 4e 91 bb e1 68 02 70 8d 81 25 2d 81 90 0a 58 46 6b 5e 50 ae bf d3 58 d0 31 b2 39 e6 c6 d2 86 22 57 2a c3 10 e0 d2 7b ce 74 52 25 88 33 e1 c0 2d ac 2f 6c 0c 4d 3a 51 21 14 aa 43 36 45 59 24 63 25 15 fc 73 4c 4d 56 e3 73 7d 3b ba 21 ce
+WPS:  * Authentication Type Flags (0x23)
+WPS:  * Encryption Type Flags (0xd)
+WPS:  * Connection Type Flags
+WPS:  * Config Methods (3148)
+WPS:  * Wi-Fi Protected Setup State (1)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Serial Number
+WPS:  * Primary Device Type
+WPS:  * Device Name
+WPS:  * RF Bands (1)
+WPS:  * Association State
+WPS:  * Device Password ID (0)
+WPS:  * Configuration Error (0)
+WPS:  * OS Version
+WPS:  * Version2 (0x20)
+EAP-WSC: MESG -> MESG
+EAP-WSC: Generating Response
+EAP-WSC: Sending out 362 bytes (message sent completely)
+EAP-WSC: MESG -> MESG
+EAP: method process -> ignore=FALSE methodState=MAY_CONT decision=FAIL eapRespData=0x5586a54e30
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=380): 01 00 01 78 02 17 01 78 fe 00 37 2a 00 00 00 01 04 00 10 4a 00 01 10 10 22 00 01 04 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 20 00 06 a8 2b da 88 01 82 10 1a 00 10 86 f6 97 b4 65 83 02 24 0e ea b3 b4 9d 77 d6 79 10 32 00 c0 c3 af f4 6c 0a 79 8a 02 df d7 e6 f4 14 fa d1 0e b0 8c 98 65 2f 2e df 1e 41 ab 64 4b cb a5 3f ad cf dd 87 e0 57 99 1f 5b ff 0c db 56 f0 98 6b 99 34 59 12 4d 36 1c a5 c4 73 1a 1e ca 7c 99 14 3e 79 75 36 39 0e 6b 39 6d 46 c8 28 c2 8e f9 26 b2 5d 0e ea 89 00 57 8f d5 c3 cd 17 57 ef 89 ef 8f 66 43 8f 26 20 46 9a 8d 20 95 bf d1 c6 0e f0 b1 48 cf 4e 91 bb e1 68 02 70 8d 81 25 2d 81 90 0a 58 46 6b 5e 50 ae bf d3 58 d0 31 b2 39 e6 c6 d2 86 22 57 2a c3 10 e0 d2 7b ce 74 52 25 88 33 e1 c0 2d ac 2f 6c 0c 4d 3a 51 21 14 aa 43 36 45 59 24 63 25 15 fc 73 4c 4d 56 e3 73 7d 3b ba 21 ce 10 04 00 02 00 23 10 10 00 02 00 0d 10 0d 00 01 01 10 08 00 02 31 48 10 44 00 01 01 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 42 00 01 20 10 54 00 08 00 00 00 00 00 00 00 00 10 11 00 01 20 10 3c 00 01 01 10 02 00 02 00 00 10 12 00 02 00 00 10 09 00 02 00 00 10 2d 00 04 80 00 00 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: SUPP_BE entering state RECEIVE
+l2_packet_receive: src=42:64:ad:63:05:df len=224
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=224): 02 00 00 dc 01 18 00 dc fe 00 37 2a 00 00 00 01 04 00 10 4a 00 01 10 10 22 00 01 06 10 1a 00 10 86 f6 97 b4 65 83 02 24 0e ea b3 b4 9d 77 d6 79 10 39 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 48 00 10 66 a6 c9 37 7b 31 53 fc 87 4f dd 10 ba 9f 01 e3 10 04 00 02 00 23 10 10 00 02 00 0d 10 0d 00 01 01 10 08 00 02 02 84 10 21 00 14 48 6f 6e 6f 72 20 44 65 76 69 63 65 20 43 6f 2e 2c 4c 74 64 10 23 00 0b 57 69 72 65 6c 65 73 73 20 41 50 10 24 00 03 31 32 33 10 42 00 05 31 32 33 34 35 10 54 00 08 00 06 00 50 f2 04 00 01 10 11 00 07 48 4c 42 2d 36 30 30 10 3c 00 01 01 10 02 00 02 00 00 10 09 00 02 00 00 10 2d 00 04 81 02 03 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Request id=24 method=254 vendor=14122 vendorMethod=1
+EAP: EAP entering state METHOD
+EAP-WSC: Received packet: Op-Code 4 Flags 0x0 Message Length 0
+WPS: Processing received message (len=206 op_code=4)
+WPS: Received WSC_MSG
+WPS: Received M2D
+WPS: Manufacturer - hexdump_ascii(len=20):
+     48 6f 6e 6f 72 20 44 65 76 69 63 65 20 43 6f 2e   Honor Device Co.
+     2c 4c 74 64                                       ,Ltd            
+WPS: Model Name - hexdump_ascii(len=11):
+     57 69 72 65 6c 65 73 73 20 41 50                  Wireless AP     
+WPS: Model Number - hexdump_ascii(len=3):
+     31 32 33                                          123             
+WPS: Serial Number - hexdump_ascii(len=5):
+     31 32 33 34 35                                    12345           
+WPS: Device Name - hexdump_ascii(len=7):
+     48 4c 42 2d 36 30 30                              HLB-600         
+wlan0: WPS-M2D dev_password_id=0 config_error=0
+EAP-WSC: MESG -> MESG
+WPS: Building Message WSC_ACK
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Message Type (13)
+WPS:  * Enrollee Nonce
+WPS:  * Registrar Nonce
+WPS:  * Version2 (0x20)
+EAP-WSC: MESG -> MESG
+EAP-WSC: Generating Response
+EAP-WSC: Sending out 60 bytes (message sent completely)
+EAP-WSC: MESG -> MESG
+EAP: method process -> ignore=FALSE methodState=MAY_CONT decision=FAIL eapRespData=0x5586a559a0
+EAP: EAP entering state SEND_RESPONSE
+EAP: EAP entering state IDLE
+EAPOL: SUPP_BE entering state RESPONSE
+EAPOL: txSuppRsp
+TX EAPOL: dst=42:64:ad:63:05:df
+TX EAPOL - hexdump(len=78): 01 00 00 4a 02 18 00 4a fe 00 37 2a 00 00 00 01 02 00 10 4a 00 01 10 10 22 00 01 0d 10 1a 00 10 86 f6 97 b4 65 83 02 24 0e ea b3 b4 9d 77 d6 79 10 39 00 10 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 10 49 00 06 00 37 2a 00 01 20
+EAPOL: SUPP_BE entering state RECEIVE
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=302
+l2_packet_receive: src=42:64:ad:63:05:df len=8
+wlan0: RX EAPOL from 42:64:ad:63:05:df
+RX EAPOL - hexdump(len=8): 02 00 00 04 04 18 00 04
+EAPOL: Received EAP-Packet frame
+EAPOL: SUPP_BE entering state REQUEST
+EAPOL: getSuppRsp
+EAP: EAP entering state RECEIVED
+EAP: Received EAP-Failure
+EAP: Status notification: completion (param=failure)
+EAP: EAP entering state FAILURE
+wlan0: CTRL-EVENT-EAP-FAILURE EAP authentication failed
+EAPOL: SUPP_PAE entering state HELD
+EAPOL: Supplicant port status: Unauthorized
+nl80211: Set supplicant port unauthorized for 42:64:ad:63:05:df
+EAPOL: SUPP_BE entering state RECEIVE
+EAPOL: SUPP_BE entering state FAIL
+EAPOL: SUPP_BE entering state IDLE
+EAPOL authentication completed - result=FAILURE
+WPS: PIN registration with 42:64:ad:63:05:df did not succeed - continue trying to find suitable AP
+Added BSSID 42:64:ad:63:05:df into ignore list, ignoring for 10 seconds
+wlan0: Request to deauthenticate - bssid=42:64:ad:63:05:df pending_bssid=00:00:00:00:00:00 reason=3 (DEAUTH_LEAVING) state=ASSOCIATED
+TDLS: Tear down peers
+wpa_driver_nl80211_disconnect(reason_code=3)
+wlan0: Event DEAUTH (11) received
+wlan0: Deauthentication notification
+wlan0:  * reason 3 (DEAUTH_LEAVING) locally_generated=1
+Deauthentication frame IE(s) - hexdump(len=0): [NULL]
+wlan0: CTRL-EVENT-DISCONNECTED bssid=42:64:ad:63:05:df reason=3 locally_generated=1
+wlan0: Auto connect enabled: try to reconnect (wps=1/1 wpa_state=6)
+wlan0: Setting scan request: 0.100000 sec
+wlan0: Radio work 'connect'@0x5586a4eb30 done in 0.517968 seconds
+wlan0: radio_work_free('connect'@0x5586a4eb30): num_active_works --> 0
+BSSID 42:64:ad:63:05:df ignore list count incremented to 2, ignoring for 10 seconds
+wlan0: Consecutive connection failures: 2 --> request scan in 500 ms
+wlan0: Ignore new scan request for 0.500000 sec since an earlier request is scheduled to trigger sooner
+TDLS: Remove peers on disassociation
+wlan0: WPA: Clear old PMK and PTK
+wlan0: Disconnect event - remove keys
+nl80211: Data frame filter flags=0x0
+wlan0: State: ASSOCIATED -> DISCONNECTED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+EAPOL: External notification - portEnabled=0
+EAPOL: SUPP_PAE entering state DISCONNECTED
+EAPOL: Supplicant port status: Unauthorized
+nl80211: Skip set_supp_port(unauthorized) while not associated
+EAPOL: SUPP_BE entering state INITIALIZE
+EAP: EAP entering state DISABLED
+EAPOL: External notification - portValid=0
+nl80211: Data frame filter flags=0x0
+wlan0: State: DISCONNECTED -> DISCONNECTED
+nl80211: Set wlan0 operstate 0->0 (DORMANT)
+netlink: Operstate: ifindex=27 linkmode=-1 (no change), operstate=5 (IF_OPER_DORMANT)
+EAPOL: External notification - portEnabled=0
+EAPOL: External notification - portValid=0
+QM: Clear all active DSCP policies
+wlan0: CTRL-EVENT-DSCP-POLICY clear_all
+wlan0: Ignore new scan request for 5.000000 sec since an earlier request is scheduled to trigger sooner
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=189
+nl80211: Vendor data - hexdump(len=8): 08 00 25 00 00 00 00 00
+nl80211: Ignore unsupported QCA vendor event 189
+nl80211: Event message available
+nl80211: Drv Event 48 (NL80211_CMD_DISCONNECT) received for wlan0
+nl80211: Ignore disconnect event triggered during reassociation
+wlan0: State: DISCONNECTED -> SCANNING
+wlan0: Determining shared radio frequencies (max len 2)
+wlan0: Shared frequencies (len=0): completed iteration
+P2P: Add operating class 81
+P2P: Channels - hexdump(len=13): 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d
+P2P: Add operating class 115
+P2P: Channels - hexdump(len=4): 24 28 2c 30
+P2P: Add operating class 116
+P2P: Channels - hexdump(len=2): 24 2c
+P2P: Add operating class 117
+P2P: Channels - hexdump(len=2): 28 30
+P2P: Add operating class 124
+P2P: Channels - hexdump(len=4): 95 99 9d a1
+P2P: Add operating class 125
+P2P: Channels - hexdump(len=5): 95 99 9d a1 a5
+P2P: Add operating class 126
+P2P: Channels - hexdump(len=2): 95 9d
+P2P: Add operating class 127
+P2P: Channels - hexdump(len=2): 99 a1
+P2P: Add operating class 128
+P2P: Channels - hexdump(len=8): 24 28 2c 30 95 99 9d a1
+P2P: Add operating class 130
+P2P: Channels - hexdump(len=9): 24 28 2c 30 95 99 9d a1 a5
+P2P: Update channel list
+P2P: channels: 81:1,2,3,4,5,6,7,8,9,10,11,12,13 115:36,40,44,48 116:36,44 117:40,48 124:149,153,157,161 125:149,153,157,161,165 126:149,157 127:153,161 128:36,40,44,48,149,153,157,161 130:36,40,44,48,149,153,157,161,165
+P2P: cli_channels:
+wlan0: Starting AP scan for wildcard SSID
+WPS: Building WPS IE for Probe Request
+WPS:  * Version (hardcoded 0x10)
+WPS:  * Request Type
+WPS:  * Config Methods (3148)
+WPS:  * UUID-E
+WPS:  * Primary Device Type
+WPS:  * RF Bands (3)
+WPS:  * Association State
+WPS:  * Configuration Error (0)
+WPS:  * Device Password ID (0)
+WPS:  * Manufacturer
+WPS:  * Model Name
+WPS:  * Model Number
+WPS:  * Device Name
+WPS:  * Version2 (0x20)
+WPS:  * Request to Enroll (1)
+P2P: * P2P IE header
+P2P: * Capability dev=25 group=00
+P2P: * Listen Channel: Regulatory Class 81 Channel 6
+wlan0: Add radio work 'scan'@0x5586a4eb30
+wlan0: First radio work item in the queue - schedule start immediately
+wlan0: Starting radio work 'scan'@0x5586a4eb30 after 0.000018 second wait
+wlan0: nl80211: vendor scan request
+nl80211: Scan SSID 
+nl80211: Scan extra IEs - hexdump(len=161): 7f 0b 00 00 0a 02 00 40 40 00 00 01 20 ff 03 02 00 ff dd 6c 00 50 f2 04 10 4a 00 01 10 10 3a 00 01 01 10 08 00 02 31 48 10 47 00 10 84 c4 ee bb 61 56 5e 07 95 2d 02 36 0b e9 36 6e 10 54 00 08 00 00 00 00 00 00 00 00 10 3c 00 01 03 10 02 00 02 00 00 10 09 00 02 00 00 10 12 00 02 00 00 10 21 00 01 20 10 23 00 01 20 10 24 00 01 20 10 11 00 01 20 10 49 00 09 00 37 2a 00 01 20 03 01 01 dd 11 50 6f 9a 09 02 02 00 25 00 06 05 00 58 58 04 51 06 72 00 dd 0a 50 6f 9a 16 03 01 03 65 01 01
+nl80211: Vendor scan requested (ret=0) - scan timeout 30 seconds, scan cookie:0xffffff8b5c0d1800
+nl80211: Event message available
+nl80211: Drv Event 103 (NL80211_CMD_VENDOR) received for wlan0
+nl80211: Vendor event: wiphy=0 vendor_id=0x1374 subcmd=106
+nl80211: Vendor data - hexdump(len=12): 0c 00 07 00 00 18 0d 5c 8b ff ff ff
+wlan0: Event SCAN_STARTED (47) received
+wlan0: Own scan request started a scan in 0.000131 seconds
+EAPOL: EAP Session-Id not available
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=124
+RTM_NEWLINK: ifi_index=27 ifname=wlan0 operstate=2 linkmode=1 ifi_family=0 ifi_flags=0x1003 ([UP])
+wlan0: Control interface command 'WPS_CANCEL
+'
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=16
+CTRL-DEBUG: ctrl_sock-sendto: sock=14 sndbuf=229376 outq=0 send_len=1558

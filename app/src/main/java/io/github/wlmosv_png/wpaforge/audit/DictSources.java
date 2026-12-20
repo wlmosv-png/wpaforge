@@ -285,8 +285,50 @@ public final class DictSources {
         return L.s("约 " + (sec / 86400) + " 天", "~" + (sec / 86400) + " d");
     }
 
-    /** 超过这个条数，界面上要提醒「在线跑不完」 */
+    /**
+     * 在线跑得完的最大条数。
+     *
+     * @deprecated <b>这是按条数判断的旧口径，已不准确。</b>
+     * 它配的是「0.67 秒/条」那个旧速率；速率改成 {@link RateModel#SEC_PER_CANDIDATE}
+     * = 6.0 秒/条之后，10 万条实际是 <b>6.9 天</b>，却被这里判成「可以在线跑」——
+     * 界面上就会把一周的任务说成当晚能跑完。
+     *
+     * <p>请改用 {@link #onlineFeasible(long)}（按预估秒数判断）。
+     */
+    @Deprecated
     public static final int HUGE_ENTRIES = 100000;
+
+    /**
+     * 在线跑得完的上限（秒）：**一天**。
+     *
+     * <p>为什么是一天：在线爆破每条都要真发关联并等结果，没有一个候选是瞬间完成的。
+     * 一天以内用户还能选择「过夜跑」；超过一天就不是「跑不跑」的问题，而是
+     * 「该不该在手机上做」的问题 —— 那应该导出给 PC 显卡（hashcat 22000 模式）。
+     *
+     * <p>按当前 6.0 秒/条换算，这条线约等于 <b>14,400 条</b>。
+     */
+    public static final long MAX_ONLINE_SECONDS = 24L * 3600L;
+
+    /**
+     * 这个条数能不能在线跑完。
+     *
+     * <p><b>唯一判据是预估秒数，不是条数。</b>条数到时间的换算只允许走
+     * {@link RateModel#SEC_PER_CANDIDATE}，否则界面与执行会用两套数字
+     * （历史上就同时存在过「1.5 条/秒」和「约 3.6 秒」）。
+     *
+     * @param entries 候选条数；{@code <= 0} 返回 false（不给假结论）
+     */
+    public static boolean onlineFeasible(long entries) {
+        if (entries <= 0) return false;
+        double sec = entries * RateModel.SEC_PER_CANDIDATE;
+        return sec <= (double) MAX_ONLINE_SECONDS;
+    }
+
+    /** 这批候选预计要跑多少秒（与 {@link #onlineFeasible} 同一口径）。 */
+    public static long estimateSeconds(long entries) {
+        if (entries <= 0) return 0L;
+        return Math.round(entries * RateModel.SEC_PER_CANDIDATE);
+    }
 
     /**
      * 全部在线源。按分类返回，界面按 category 分组即可。

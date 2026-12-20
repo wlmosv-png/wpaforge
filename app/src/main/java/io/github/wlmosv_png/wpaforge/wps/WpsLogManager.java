@@ -7,16 +7,29 @@ import java.util.List;
  * WPS 结构化日志（纯逻辑，线程安全）。
  *
  * <h3>职责</h3>
- * 统一「事件 → 带时间戳的一行」的格式，持有有界缓冲，提供快照与导出。
- * 原来这段逻辑散在 MainActivity 的 {@code wpsLog}（StringBuilder + 手写裁剪），
- * 抽出来后可独立测试，且**后台线程与 UI 线程并发写**有明确同步语义。
+ * 统一「事件 → 带时间戳、带级别的一行」的格式，持有有界缓冲，
+ * 提供按级别筛选、计数、快照与导出。
+ *
+ * <h3>1.9.106：从「一坨字符串」升级为「带级别的条目」</h3>
+ * 旧实现只有 {@code StringBuilder} + 手写裁剪，界面靠 <b>对行内容做子串匹配</b>
+ * 猜哪一行重要（{@code line.contains("[结论]")}）—— 那是把语义放在文案里，
+ * 改一句话筛选就失效。现在每条日志都有 {@link Level} 与 {@code tag}：
+ * <ul>
+ *   <li>界面按级别上色（不用再猜）；</li>
+ *   <li>筛选按级别（全部 / 关键 / 仅问题），不再按字符串；</li>
+ *   <li>级别计数可用于「有问题 N 条」的角标。</li>
+ * </ul>
+ *
+ * <h3>兼容</h3>
+ * 老的 {@link #log(String)} 仍然可用：会从 {@code [tag] } 前缀里取出 tag，
+ * 并按内容给出保守的级别推断（见 {@link #inferLevel}）。
+ * 已有的 200+ 处调用点不需要改，但新代码应当显式给级别。
  *
  * <h3>约定</h3>
  * <ul>
- *   <li>每行前缀 {@code HH:mm:ss}（时间排序可读）；</li>
- *   <li>分级前缀由调用方给出（如 {@code [任务]} {@code [能力]}），本类不加语义；</li>
- *   <li>缓冲有界（超出裁掉最旧的），**不静默丢当前事件**；</li>
- *   <li>不记录任何凭据（调用方负责；导出前会做一次明显口令形态的遮蔽）。</li>
+ *   <li>每行前缀 {@code HH:mm:ss}；</li>
+ *   <li>缓冲有界（超出裁掉最旧的），<b>不静默丢当前事件</b>，并统计丢弃行数；</li>
+ *   <li>不记录任何凭据（导出前会做一次明显口令形态的遮蔽）。</li>
  * </ul>
  */
 public final class WpsLogManager {
@@ -26,76 +39,191 @@ public final class WpsLogManager {
     /** 裁剪后保留（字符）。 */
     public static final int KEEP_CHARS = 12000;
 
-    private final StringBuilder buf = new StringBuilder();
+    /** 日志级别，序号越大越重要（筛选即 {@code level >= min}）。 */
+    public enum Level {
+        /** 过程细节：每轮读完就要忘的东西。 */
+        DEBUG(0),
+        /** 常规过程。 */
+        INFO(1),
+        /** 有进展 / 成功 / 已恢复。 */
+        OK(2),
+        /** 需要注意：跳过、降级、不可用。 */
+        WARN(3),
+        /** 失败 / 异常。 */
+        ERR(4);
+
+        public final int rank;
+
+        Level(int rank) {
+            this.rank = rank;
+        }
+
+        public boolean atLeast(Level other) {
+            return other == null || this.rank >= other.rank;
+        }
+    }
+
+    /** 一条日志。 */
+    public static final class Entry {
+        public final long atMs;
+        public final Level level;
+        /** 分类标签（可为空）。 */
+        public final String tag;
+        /** 不含时间戳的正文（含 {@code [tag] } 前缀，保持旧渲染一致）。 */
+        public final String text;
+
+        Entry(long atMs, Level level, String tag, String text) {
+            this.atMs = atMs;
+            this.level = level == null ? Level.INFO : level;
+            this.tag = tag == null ? "" : tag;
+            this.text = text == null ? "" : text;
+        }
+
+        /** 完整一行：{@code HH:mm:ss  [tag] 正文}。 */
+        public String line() {
+            return stamp(atMs) + "  " + text;
+        }
+    }
+
+    private final ArrayList<Entry> entries = new ArrayList<>();
     private long seq;              // 事件序号（测试与去重用）
     private int dropped;           // 因裁剪丢弃的行数（统计，不静默）
+    private int chars;             // 当前正文总字符（近似，用于有界裁剪）
 
-    /** 追加一行。 */
+    public WpsLogManager() {
+    }
+
+    // ---------------------------------------------------------------- 写入
+
+    /** 追加一行（级别由内容推断，tag 从 {@code [tag]} 前缀取）。 */
     public void log(String line) {
         log(line, System.currentTimeMillis());
     }
 
     /** 追加一行（显式时间，便于测试）。 */
     public void log(String line, long atMs) {
-        String stamp = stamp(atMs);
-        synchronized (buf) {
+        String text = line == null ? "" : line;
+        append(new Entry(atMs, inferLevel(text), inferTag(text), text));
+    }
+
+    /** 追加一条结构化事件：{@code [tag] msg}，显式级别。 */
+    public void log(Level level, String tag, String msg) {
+        log(level, tag, msg, System.currentTimeMillis());
+    }
+
+    /** 追加一条结构化事件（显式时间，便于测试）。 */
+    public void log(Level level, String tag, String msg, long atMs) {
+        String t = tag == null ? "" : tag;
+        String body = (t.isEmpty() ? "" : "[" + t + "] ") + (msg == null ? "" : msg);
+        append(new Entry(atMs, level, t, body));
+    }
+
+    /** 结构化事件：{@code [tag] msg}（级别按内容推断）。 */
+    public void event(String tag, String msg) {
+        log(null, tag, msg);
+    }
+
+    private void append(Entry e) {
+        synchronized (entries) {
             seq++;
-            buf.append(stamp).append("  ").append(line == null ? "" : line).append('\n');
-            if (buf.length() > MAX_CHARS) {
-                int cut = buf.length() - KEEP_CHARS;
-                int nl = buf.indexOf("\n", cut);
-                if (nl < 0) nl = cut;
-                buf.delete(0, nl + 1);
-                dropped++;
+            entries.add(e);
+            chars += e.text.length() + 11;      // 8 位时间戳 + 2 空格 + 换行
+            if (chars > MAX_CHARS) {
+                int target = KEEP_CHARS;
+                int idx = 0;
+                while (idx < entries.size() && chars > target) {
+                    chars -= entries.get(idx).text.length() + 11;
+                    idx++;
+                    dropped++;
+                }
+                if (idx > 0) entries.subList(0, idx).clear();
             }
         }
     }
 
-    /** 结构化事件：{@code [tag] msg}。 */
-    public void event(String tag, String msg) {
-        log("[" + (tag == null ? "?" : tag) + "] " + (msg == null ? "" : msg));
+    // ---------------------------------------------------------------- 读取
+
+    /** 当前全文快照（全部级别）。 */
+    public String snapshot() {
+        synchronized (entries) {
+            StringBuilder sb = new StringBuilder(chars + 64);
+            for (Entry e : entries) sb.append(e.line()).append('\n');
+            return sb.toString();
+        }
     }
 
-    /** 当前全文快照。 */
-    public String snapshot() {
-        synchronized (buf) {
-            return buf.toString();
+    /** 按最低级别筛选后的文本（界面直接用）。 */
+    public String render(Level min) {
+        StringBuilder sb = new StringBuilder();
+        for (Entry e : entries(min)) sb.append(e.line()).append('\n');
+        return sb.toString();
+    }
+
+    /** 按最低级别筛选后的条目副本。 */
+    public List<Entry> entries(Level min) {
+        ArrayList<Entry> out = new ArrayList<>();
+        synchronized (entries) {
+            for (Entry e : entries) if (e.level.atLeast(min)) out.add(e);
         }
+        return out;
+    }
+
+    /** 全部条目副本。 */
+    public List<Entry> all() {
+        return entries(Level.DEBUG);
+    }
+
+    /** 达到某级别的条数（用于角标）。 */
+    public int count(Level min) {
+        int n = 0;
+        synchronized (entries) {
+            for (Entry e : entries) if (e.level.atLeast(min)) n++;
+        }
+        return n;
+    }
+
+    /** 某级别的条数（精确）。 */
+    public int countOf(Level exact) {
+        int n = 0;
+        synchronized (entries) {
+            for (Entry e : entries) if (e.level == exact) n++;
+        }
+        return n;
     }
 
     /** 是否为空。 */
     public boolean isEmpty() {
-        synchronized (buf) {
-            return buf.length() == 0;
+        synchronized (entries) {
+            return entries.isEmpty();
         }
     }
 
     /** 事件序号（每写一行 +1）。 */
     public long seq() {
-        synchronized (buf) {
+        synchronized (entries) {
             return seq;
         }
     }
 
     /** 因上限被裁掉的行数。 */
     public int droppedLines() {
-        synchronized (buf) {
+        synchronized (entries) {
             return dropped;
         }
     }
 
-    /** 清空（清空后写一行"已清空"由调用方决定）。 */
+    /** 清空（清空后写一行「已清空」由调用方决定）。 */
     public void clear() {
-        synchronized (buf) {
-            buf.setLength(0);
+        synchronized (entries) {
+            entries.clear();
+            chars = 0;
         }
     }
 
     /** 按行导出（保持插入顺序）。 */
     public List<String> lines() {
         List<String> out = new ArrayList<>();
-        String s = snapshot();
-        for (String l : s.split("\n")) {
+        for (String l : snapshot().split("\n")) {
             if (!l.isEmpty()) out.add(l);
         }
         return out;
@@ -108,12 +236,45 @@ public final class WpsLogManager {
      * 也不会把 Wi-Fi 明文口令写进日志，这里是双保险。
      */
     public String exportRedacted() {
-        String s = snapshot();
         StringBuilder sb = new StringBuilder();
-        for (String l : s.split("\n")) {
+        for (String l : snapshot().split("\n")) {
             sb.append(redactLine(l)).append('\n');
         }
         return sb.toString();
+    }
+
+    // ---------------------------------------------------------------- 推断
+
+    /**
+     * 从旧式一行内容推断级别（保守：只在有明确信号时升级）。
+     *
+     * <p>这是给 200+ 处老调用点的兼容垫片，不追求精确；
+     * 需要精确的地方请直接调 {@link #log(Level, String, String)}。
+     */
+    static Level inferLevel(String line) {
+        if (line == null || line.isEmpty()) return Level.INFO;
+        String s = line;
+        if (s.contains("[err]") || s.contains("[error]") || s.contains("异常")
+                || s.contains("Exception") || s.contains("失败")) {
+            return Level.ERR;
+        }
+        if (s.contains("[!]") || s.contains("不可用") || s.contains("无法")
+                || s.contains("跳过") || s.contains("受限") || s.contains("降级")) {
+            return Level.WARN;
+        }
+        if (s.contains("命中") || s.contains("成功") || s.contains("已恢复")
+                || s.contains("就绪") || s.contains("通过")) {
+            return Level.OK;
+        }
+        return Level.INFO;
+    }
+
+    /** 从 {@code [tag] } 前缀取标签（取不到返回空串）。 */
+    static String inferTag(String line) {
+        if (line == null || line.isEmpty() || line.charAt(0) != '[') return "";
+        int close = line.indexOf(']');
+        if (close <= 1 || close > 12) return "";
+        return line.substring(1, close);
     }
 
     private static String redactLine(String l) {

@@ -8,16 +8,27 @@ import java.nio.file.Paths;
 import io.github.wlmosv_png.wpaforge.TestPaths;
 
 /**
- * 第二阶段 UI 接线守卫：**WPS 页必须真的用上新逻辑**。
+ * WPS 页接线守卫（1.9.106 按新设计重写）。
  *
- * <h3>为什么需要它</h3>
- * 底层逻辑已经由 WpsHitAttributionTest / WpsCursorAccountingTest /
- * WpsCheckpoint*Test 测到位，但那些测试管不到 {@code MainActivity}（13000 行，
- * 依赖 Android API，离线跑不起来）。历史上这块出过不止一次
- * 「逻辑修好了、页面没接线」和「接线回退到旧写法」的事故。
+ * <h3>为什么是「扫源码」而不是跑 UI</h3>
+ * {@code MainActivity} 依赖 Android API，离线跑不起来。历史上这块出过多次
+ * 「逻辑修好了、页面没接线」和「接线被回退」的事故，所以直接扫源码文本。
  *
- * <p>所以这里照 {@code P3ResumeWiringTest} 的做法，**直接扫源码文本**：
- * 老 bug 的形状出现即判红，新逻辑的接线缺失也判红。
+ * <h3>本轮的契约变了（1.9.106）</h3>
+ * 上一版这里钉的是「断点续跑 / 阶段 2 前缀守卫 / 重置确认 / 拆半游标记账」。
+ * 拆半攻击已从产品移除（本机读不到前后两轮可比的协议日志，且 11000 次 × 8~30 秒
+ * = 24~92 小时），随之一并移除的还有断点、续跑、重置、阶段分母 ——
+ * 这些断言的对象不存在了。
+ *
+ * <p>现在钉的是**新设计**的接线：
+ * <ol>
+ *   <li>计划是唯一决策点，且显示与执行同源（{@code wpsCurrentPlan}）；</li>
+ *   <li>拆半不能偷偷回来；</li>
+ *   <li>接管自动启用、恢复在网络恢复在 finally 最前面；</li>
+ *   <li>协议仪表盘真的接线（以前只定义、没人调）；</li>
+ *   <li>日志按级别筛选，不再按文案子串猜；</li>
+ *   <li>台账与「命中≠已验证」的口径不变。</li>
+ * </ol>
  */
 public final class WpsUiWiringTest {
 
@@ -36,87 +47,77 @@ public final class WpsUiWiringTest {
     }
 
     public static void main(String[] args) throws Exception {
-        System.out.println("=== WPS 页接线守卫（第二阶段）===");
+        System.out.println("=== WPS 页接线守卫（1.9.106）===");
         String ma = read("io/github/wlmosv_png/wpaforge/MainActivity.java");
 
-        // ---------------------------------------------------------- 1 游标记账
-        info("① 游标不得再按请求数推进");
-        ok("老的 halfCursor += pins.size() 已消失",
-                !ma.contains("halfCursor += pins.size()"), "仍然存在按请求数推进的写法");
-        ok("完整枚举也不再按 chunk.size() 推进",
-                !ma.contains("wpsEnumCursor += chunk.size()"), "仍存在");
-        ok("拆半主循环用 WpsBatchPlan.account", ma.contains("WpsBatchPlan.account(pins, rs)"),
-                "未接线");
-        // 2026-11-08：完整枚举已从生产移除（10^7 不可行 + 内存风险）
-        ok("完整枚举已移除", !ma.contains("wpsMode == 4"), "完整枚举入口仍存在");
-        ok("完整枚举不在模式数组", !ma.contains("Full enumeration (10M)"), "模式数组仍含完整枚举");
-        ok("完整枚举不在策略描述", !ma.contains("1000 万种按序穷举"), "策略描述仍含完整枚举");
-        // 2026-11-10：状态卡由「三段长文」压成三行，断言同步到新形态。
-        // 注意这里是**源码文本扫描**，所以要断言代码里真的还有这些行，
-        // 而不是断言某句注释 —— 注释不改也能假绿，那正是「卡改了测试还绿」。
-        ok("能力与通道状态卡存在（三行值列已接线）",
-                ma.contains("wpsCapValue") && ma.contains("wpsEnvValue")
-                        && ma.contains("wpsTryValue"), "未接线状态卡");
-        ok("三行标签齐备（目标宣告 / 本机通道 / 实际尝试）",
-                ma.contains("目标宣告") && ma.contains("本机通道")
-                        && ma.contains("实际尝试"), "标签缺失");
-        ok("三行由同一个 helper 构建（summaryRow）",
-                ma.contains("private TextView summaryRow("), "缺 helper");
-        ok("旧的「两列网格长文」卡已不在",
-                !ma.contains("wpsCapCardText") && !ma.contains("wpsEnvCardText"), "旧卡仍在");
-        ok("runWpsBatch 返回实际处理结果",
-                ma.contains("private java.util.List<io.github.wlmosv_png.wpaforge.wps."
-                        + "WpsController.Result> runWpsBatch("), "签名未改");
+        // ---------------------------------------------------------- 1 计划唯一决策点
+        info("① 计划是唯一决策点，显示与执行同源");
+        ok("存在 wpsCurrentPlan 单点", ma.contains("private io.github.wlmosv_png.wpaforge.wps.WpsPlan.Plan wpsCurrentPlan("),
+                "两处各自算候选数 → 界面说 68 条、实跑 65 条");
+        ok("界面渲染用它", ma.contains("WpsPlan.Plan plan = wpsCurrentPlan(t)"), "渲染未接线");
+        ok("执行链也用它", ma.contains("wpsCurrentPlan(wpsTargetMgr.selected())"), "执行未接线");
+        ok("启动前有计划闸门（不跑注定无效的尝试）",
+                ma.contains("!plan.runnable || plan.totalCount <= 0"), "缺闸门");
+        ok("闸门会解释理由而不是静默退出",
+                ma.contains("plan.headline(zhUi())"), "没说理由");
 
-        // ---------------------------------------------------------- 2 阶段守卫
-        info("② 阶段 2 不接受空前缀");
-        ok("阶段 2 入口有前缀长度守卫",
-                ma.contains("wpsSession.halfPrefix.length() != 4"), "缺守卫");
+        // ---------------------------------------------------------- 2 拆半彻底移除
+        info("② 拆半攻击不得回来（UI / 执行 / 文案全无）");
+        ok("没有拆半主循环", !ma.contains("runHalfAttack"), "仍有 runHalfAttack");
+        ok("没有阶段 2 前缀守卫", !ma.contains("halfPrefix.length() != 4"), "仍有守卫");
+        ok("没有阶段分母", !ma.contains("phaseTotal("), "仍有阶段分母");
+        ok("没有 WpsBatchPlan 调用", !ma.contains("WpsBatchPlan.account("), "仍有拆半记账");
+        ok("没有拆半确认框", !ma.contains("halfDlg.setPositive("), "仍有确认框");
+        ok("模式数组不含拆半", !ma.contains("拆半攻击（先前 4 位"), "仍列拆半");
+        ok("不再出现「11000」这类次数承诺", !ma.contains("11000 次"), "仍承诺 11000 次");
+        ok("WpsPlan 侧也不产生 HALF 步骤（见 WpsPlanTest 全组合扫描）",
+                !read("io/github/wlmosv_png/wpaforge/wps/WpsPlan.java").contains("\"HALF\""),
+                "Plan 仍输出 HALF");
 
-        // ---------------------------------------------------------- 3 断点存储
-        info("③ 断点走 schema 化存储（commit + 备份 + 目标校验）");
-        ok("用 WpsCheckpointStore", ma.contains("wpsCpStore()"), "未接线");
-        ok("写入用 commit()（apply 拿不到结果）", ma.contains(".commit();"), "仍在用 apply()");
-        ok("不再用老 5 个 key 直接读写",
-                !ma.contains("putInt(\"wpsHalfPhase\"") && !ma.contains("remove(\"wpsHalfBssid\")"),
-                "仍有旧写法");
-        ok("loadHalfState 返回可读原因",
-                ma.contains("private String loadHalfState()"), "签名未改");
-        ok("不能续跑时明确告知原因",
-                ma.contains("不能续跑"), "缺提示");
-        ok("断点写入失败会提示", ma.contains("断点写入失败"), "缺提示");
+        // ---------------------------------------------------------- 3 接管
+        info("③ 接管：自动启用 + 恢复永远是第一件事");
+        ok("开始前自动启用接管",
+                ma.contains("wpsTakeoverEnabled = true;"), "未自动启用");
+        ok("自动启用前检查可行性", ma.contains("WpsNative.canTakeOver(this)"), "未检查");
+        ok("恢复标记写在停网之前（在 WpsNative 里，见 WpsTakeoverWiringTest）",
+                ma.contains("WpsNative.stop(this);"), "缺恢复调用");
+        ok("恢复按钮是逃生舱", ma.contains("onForceRestoreNetwork()"), "无兜底入口");
+        ok("恢复后刷新引擎状态行", ma.contains("renderWpsEngineLine();"), "界面不更新");
 
-        // ---------------------------------------------------------- 4 恢复按钮
-        info("④ 「继续」只在真能续跑时出现");
-        ok("按钮判据用 wpsResumeReady", ma.contains("boolean canResume = wpsResumeReady();"),
-                "未接线");
-        // 2026-11-09（WPS 架构升级）：选中目标改由 WpsTargetManager 持有，
-        // wpsPicked → wpsTargetMgr.selected()。断言本意（续跑校验口径一致）不变。
-        ok("wpsResumeReady 用同一套 loadFor 校验",
-                ma.contains("loadFor(wpsTargetMgr.selected().bssid, wpsTargetSsidForMatch(), wpsMode)"),
-                "校验口径不一致");
-        ok("老 hasWpsCheckpoint 已移除", !ma.contains("hasWpsCheckpoint()"), "仍有残留");
-        ok("存在断点状态行 wpsResumeLine", ma.contains("wpsResumeLine"), "无");
+        // ---------------------------------------------------------- 4 协议仪表盘接线
+        info("④ 协议仪表盘必须真的接线（以前只定义、没人调）");
+        {
+            int def = ma.indexOf("private void renderWpsProtoCard(");
+            int call = ma.lastIndexOf("runOnUiThread(() -> renderWpsProtoCard(");
+            ok("renderWpsProtoCard 有调用点", def > 0 && call > def,
+                    "定义了却没接线 → 永远停在「等待任务…」");
+            ok("新任务会清零仪表盘", ma.contains("renderWpsProtoCard(\"\", 0, 0, false, false, false, -1, -1)"),
+                    "上一轮的结论会残留");
+            ok("字段级事实（E-Hash1/2）来自 WpsController.Result",
+                    ma.contains("final int fH1 = r.hash1"), "没接 hash1");
+        }
 
-        // ---------------------------------------------------------- 5 重置安全
-        info("⑤ 重置：二次确认 + 只清断点 + 不删历史");
-        ok("重置按钮走确认流程", ma.contains("setOnClickListener(v -> confirmResetWps())"),
-                "未接线");
-        ok("确认对话框存在", ma.contains("重置 WPS 进度？"), "无");
-        // 2026-11-09（架构升级）：断点清理收敛到 WpsTaskManager，语义不变
-        ok("只清断点", ma.contains("wpsTaskMgr().clearCheckpoint()"), "无");
-        ok("不删台账（doResetWps 里没有 deleteTask）",
-                !ma.contains("deleteTask"), "出现了删除历史调用");
-        ok("老 resetHalfState（会清空整个 prefs）已删除",
-                !ma.contains("resetHalfState"), "仍存在（有清空用户数据风险）");
-        ok("确认框写明「不清历史」", ma.contains("不会清除：历史任务与命中记录"), "缺说明");
+        // ---------------------------------------------------------- 5 日志
+        info("⑤ 日志：按级别筛选，不再按文案子串猜");
+        ok("写入仍走 WpsLogManager", ma.contains("wpsLogMgr.log("), "未接线");
+        ok("有显式级别的写法", ma.contains("wpsLogAt(io.github.wlmosv_png.wpaforge.wps.WpsLogManager.Level."),
+                "新代码无法给级别");
+        ok("界面按级别取条目", ma.contains("wpsLogMgr.entries(wpsLogMin)"), "仍在扫字符串");
+        ok("三档筛选胶囊接线",
+                ma.contains("setWpsLogLevel(") && ma.contains("WpsLogManager.Level.WARN"),
+                "没有分级筛选");
+        ok("不再用子串匹配判重要性", !ma.contains("private static boolean isWpsKeyLine("),
+                "旧的 isWpsKeyLine 仍在");
+        ok("级别上色", ma.contains("ForegroundColorSpan(wpsLogColor(e.level))"), "日志仍是单色");
+        ok("日志同时进 logcat（可取证）", ma.contains("\"WPAForgeWPS\""), "无系统日志埋点");
 
         // ---------------------------------------------------------- 6 台账
         info("⑥ 台账：开任务 / 同步 / 收尾都接线");
         ok("开任务", ma.contains("wpsTaskStart(wpsTargetMgr.selected().bssid"), "未接线");
-        ok("同步进度与最近一条", ma.contains("wpsTaskSync(") , "未接线");
+        ok("同步进度", ma.contains("wpsTaskSync("), "未接线");
         ok("收尾写状态与原因", ma.contains("wpsTaskFinish("), "未接线");
-        ok("命中时写证据到台账", ma.contains("WpsEngine.evidenceSummary(wpsSession)"), "未接线");
+        ok("命中时写证据到台账",
+                ma.contains("WpsEngine.evidenceSummary(wpsSession)"), "未接线");
         ok("终止原因区分暂停/异常/命中",
                 ma.contains("WpsLedger.ST_PAUSED") && ma.contains("WpsLedger.ST_FAILED"),
                 "未区分");
@@ -124,31 +125,23 @@ public final class WpsUiWiringTest {
         ok("证据入口", ma.contains("showWpsEvidenceDialog"), "无");
 
         // ---------------------------------------------------------- 7 显示口径
-        info("⑦ 显示与执行口径一致");
-        ok("阶段分母来自 phaseTotal",
-                ma.contains("WpsCandidates.phaseTotal(s.halfPhase)"), "未接线");
-        ok("不再写死 1000/10000 三目",
-                !ma.contains("s.halfPhase == 2 ? 1000 : 10000"), "仍有写死分母");
+        info("⑦ 显示与执行口径一致（不许把「能力」读成「命中」）");
         ok("显示最近 PIN 与结果", ma.contains("s.lastPin"), "无");
         ok("能力声明与命中分开表述", ma.contains("AP 能力声明"), "无");
         ok("疑似/他网计数可见",
                 ma.contains("s.suspectCount") && ma.contains("s.notTargetCount"), "无");
         ok("命中时显示证据摘要", ma.contains("evidenceSummary(s)"), "无");
+        ok("进度分母来自计划（不是写死 10000）",
+                ma.contains("wpsPlanCount") && !ma.contains("s.halfPhase == 2 ? 1000 : 10000"),
+                "仍写死分母");
 
-        // ---------------------------------------------------------- 8 证据链接线
-        info("⑧ 命中证据链接线");
-        ok("批量调用带目标 SSID",
-                ma.contains("this, wpsTargetMgr.selected().bssid, wpsTargetSsidForMatch(), pins,"),
-                "未接线");
-        /* 2026-12-03 可信边界整改：日志不再写「已命中（协议确认）」——
-         * 那是把 helper 自述当成客观确认。现在写「helper 报命中，
-         * App 复核自洽，非独立验证」。 */
+        // ---------------------------------------------------------- 8 可信边界
+        info("⑧ 命中日志的可信边界没被放宽");
         ok("命中日志声明「非独立验证」",
                 ma.contains("helper 报命中") && ma.contains("非独立验证"), "无");
         ok("命中日志不再宣称「协议确认」",
                 !ma.contains("已命中（协议确认 + 目标归属成立）"), "旧文案仍在");
-        ok("命中日志建议用户自行验证",
-                ma.contains("亲自连一次"), "无");
+        ok("命中日志建议用户自行验证", ma.contains("亲自连一次"), "无");
         ok("疑似命中在日志里说明不判命中",
                 ma.contains("疑似命中（证据不足，已记录、不判命中）"), "无");
 

@@ -18,6 +18,94 @@ public final class WpsController {
 
     private static final String HELPER = "io.github.wlmosv_png.wpaforge.wps.WpsHelper";
 
+    /**
+     * 本机「能否读到 WPS 协议消息」的最近结论（1.9.102）。
+     *
+     * <p>取值 {@code READABLE} / {@code NOT_OBSERVED} / {@code UNKNOWN}。
+     * 只由实测结果更新：任何一次尝试观测到 WPS 事件即升级为 READABLE 并**保持**
+     * （本机是否转发事件是设备能力，不会一会儿有一会儿没）；
+     * 只有「跑过尝试但一条都没见到」才置 NOT_OBSERVED。
+     *
+     * <p>语义边界：NOT_OBSERVED 只说明「在这台机器上没观测到」，
+     * 不代表 AP 不支持 —— UI 必须这么写。
+     */
+    private static volatile String evReadability = "UNKNOWN";
+    /** 最近一次给出结论的时间（毫秒）。 */
+    private static volatile long evReadabilityAt = 0L;
+
+    public static String lastEvReadability() {
+        return evReadability;
+    }
+
+    public static long lastEvReadabilityAt() {
+        return evReadabilityAt;
+    }
+
+    /* ---- supplicant 命令能力（1.9.102，真机取证）----
+     *
+     * 真机实测（OnePlus PJX110 / ColorOS 15）：这个 supplicant 的 ctrl_iface
+     * 被厂商大幅裁剪 —— 只有 STATUS / WPS_PIN / BSS / SIGNAL_POLL 可用，
+     * WPS_CANCEL / WPS_PBC / DISCONNECT / SCAN / LIST_NETWORKS 全部回
+     * "UNKNOWN COMMAND"。
+     *
+     * 这件事必须让用户看得见：它解释了「为什么清理不了 WPS 状态」，
+     * 也解释了「为什么某些操作在这台机器上没有反应」。
+     */
+    private static volatile Boolean cancelCommandSupported = null;
+
+    /** 本机 supplicant 是否支持 WPS_CANCEL；null = 还没探测。 */
+    public static Boolean cancelCommandSupported() {
+        return cancelCommandSupported;
+    }
+
+    /**
+     * 探测 WPS_CANCEL 是否被本机 supplicant 识别（**安全**：只取消自己的
+     * WPS 状态，不接触任何 AP；本机的实现直接回 UNKNOWN COMMAND）。
+     *
+     * @return true/false；探测失败（通道不可用等）返回 null
+     */
+    public static Boolean probeCancelSupport(android.content.Context ctx) {
+        Boolean cached = cancelCommandSupported;
+        if (cached != null) return cached;
+        String out;
+        try {
+            out = run(ctx, 12, null, "raw", "WPS_CANCEL");
+        } catch (Throwable t) {
+            return null;
+        }
+        if (out == null || out.trim().isEmpty()) return null;
+        boolean sawReply = false;
+        for (String ln : out.split("\n")) {
+            String t = ln.trim();
+            if (!t.startsWith("REPLY=")) continue;
+            sawReply = true;
+            String v = t.substring("REPLY=".length());
+            if (v.startsWith("UNKNOWN COMMAND")) {
+                cancelCommandSupported = Boolean.FALSE;
+                return Boolean.FALSE;
+            }
+            if (v.startsWith("OK")) {
+                cancelCommandSupported = Boolean.TRUE;
+                return Boolean.TRUE;
+            }
+        }
+        return sawReply ? null : null;
+    }
+
+    /** 由结果更新可读性结论（READABLE 具有粘性）。 */
+    static void noteEvReadability(String v) {
+        if (v == null || v.isEmpty()) return;
+        String cur = evReadability;
+        if ("READABLE".equals(cur)) return;          // 已确认可读，不降级
+        if ("READABLE".equals(v)) {
+            evReadability = "READABLE";
+            evReadabilityAt = System.currentTimeMillis();
+        } else if ("NOT_OBSERVED".equals(v) && !"READABLE".equals(cur)) {
+            evReadability = "NOT_OBSERVED";
+            evReadabilityAt = System.currentTimeMillis();
+        }
+    }
+
     private WpsController() {
     }
 
@@ -89,6 +177,34 @@ public final class WpsController {
          * 它也不该被当成「密码错」：我们只是没拿到结论。
          */
         public boolean evidenceUnpaired;
+
+        /* ---- 事件流证据（1.9.102）----
+         * 本机 logcat 不含 WPS 协议日志（实测 0 行），事件通道是唯一可能
+         * 拿到 M2D / 终局 / FAIL 结构的地方。这些字段只作为**证据输入**，
+         * 判定仍由 WpsHitJudge 负责。 */
+        /** 事件流可读性：READABLE / NOT_OBSERVED / UNKNOWN。 */
+        public String evReadability = "UNKNOWN";
+        /** 本轮事件流里见过 WPS-M2D。 */
+        public boolean evM2D;
+        /** M2D 之后还有 WPS 消息（前 4 位被接受的直接证据）。 */
+        public boolean evAfterM2D;
+        /** 见过 WPS-SUCCESS / WPS-CRED-RECEIVED。 */
+        public boolean evTerminal;
+        /** 见过 WPS-FAIL（形如 m<msg>e<config_error>）。 */
+        public String evFail = "0";
+
+        /* ---- 接管模式的协议结论（1.9.103）----
+         * PROTO 是 WpsProtoLog.Verdict 名（权威判据），
+         * H1/H2 是 E-Hash 校验结论（+1 对 / -1 错 / 0 未做）。
+         * 空串 / 0 = 本次没用接管模式。 */
+        public String proto = "";
+        public int hash1 = 0;
+        /** 本次会话是否已明确失败（WPS-FAIL / EAP-Failure）。 */
+        public boolean protoFailed;
+        /** WPS-FAIL 的 msg= 与 config_error=（-1 = 没有）。 */
+        public int protoFailMsg = -1;
+        public int protoFailCfg = -1;
+        public int hash2 = 0;
 
         /**
          * helper 侧日志里**真的**出现了 WPS-SUCCESS / WPS-M8（2026-12-03）。
@@ -170,6 +286,14 @@ public final class WpsController {
                     return zh ? "无响应（未进配对）" : "no response (not pairing)";
                 case "CMD_FAIL":
                     return zh ? "命令被 supplicant 拒绝" : "command refused by supplicant";
+                /* 1.9.102：本机 supplicant 裁剪导致的两类新结果。
+                 * 必须给人话说清，不能让用户看到内部码。 */
+                case "CMD_UNSUPPORTED":
+                    return zh ? "本机 supplicant 不支持该命令（被厂商裁剪）"
+                              : "this supplicant does not support the command (OEM-trimmed)";
+                case "CMD_BUSY":
+                    return zh ? "WPS 忙（上一次流程未结束）"
+                              : "WPS busy (previous run still active)";
                 case "LINK_LOST":
                     return zh ? "控制接口断开（已自动退出本轮）" : "control interface lost";
                 case "TIMEOUT":
@@ -592,6 +716,9 @@ public final class WpsController {
             } else {
                 r.evidenceUnpaired = true;
             }
+            /* 1.9.102：把事件通道的可读性沉淀成设备级事实（页面据此决定
+             * 是否还能承诺「拆半」）。 */
+            noteEvReadability(r.evReadability);
             results.add(r);
             if (listener != null) listener.onResult(r);
         }
@@ -687,8 +814,21 @@ public final class WpsController {
 
     static String buildCommand(android.content.Context ctx, String... args) {
         StringBuilder sb = new StringBuilder();
+        /* 1.9.103：接管模式下把 ctrl 目录与协议日志路径传给 helper。
+         *
+         * 只在**真的接管中**才注入 —— 没接管时 helper 走系统 supplicant，
+         * 行为与旧版完全一致（无回归）。
+         * 用单引号包住路径：私有目录名可能含空格（各 ROM 不同）。 */
+        final String ctrl = WpsNative.ctrlDir();
+        final String proto = WpsNative.logFile();
         sb.append("CLASSPATH=").append(ctx.getPackageCodePath());
         sb.append(" app_process /system/bin ").append(HELPER);
+        /* 1.9.105：**用命令行参数**而不是环境变量传接管信息。
+         * 真机实测：app_process 起来之后 getenv 拿不到外面设的变量，
+         * 于是 helper 一直连系统 supplicant（SCAN 回 UNKNOWN COMMAND），
+         * 接管等于白接。参数是唯一可靠的通道。 */
+        if (!ctrl.isEmpty()) sb.append(" --ctrl-dir=").append(ctrl);
+        if (!proto.isEmpty()) sb.append(" --proto-log=").append(proto);
         for (String a : args) sb.append(' ').append(a);
         return sb.toString();
     }
@@ -950,6 +1090,18 @@ public final class WpsController {
                 case "LOG_KIND": r.logKind = v; break;
                 case "M2D_MS": r.m2dToEndMs = parseLong(v); break;
                 case "LOCKED": r.apLocked = (int) parseLong(v); break;
+                /* 1.9.102：事件流证据（见 WpsEventTap）。 */
+                case "EV_READ": r.evReadability = v; break;
+                case "EV_M2D": r.evM2D = "1".equals(v); break;
+                case "EV_AFTER": r.evAfterM2D = "1".equals(v); break;
+                case "EV_TERM": r.evTerminal = "1".equals(v); break;
+                case "EV_FAIL": r.evFail = v; break;
+                case "PROTO": r.proto = v; break;
+                case "H1": r.hash1 = (int) parseLong(v); break;
+                case "FAILED": r.protoFailed = parseLong(v) == 1; break;
+                case "FMSG": r.protoFailMsg = (int) parseLong(v); break;
+                case "FCFG": r.protoFailCfg = (int) parseLong(v); break;
+                case "H2": r.hash2 = (int) parseLong(v); break;
                 default: break;
             }
         }

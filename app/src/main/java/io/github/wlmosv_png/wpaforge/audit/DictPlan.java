@@ -193,10 +193,56 @@ public final class DictPlan {
             return execOffset >= 0 ? execOffset : Math.max(0, offset);
         }
 
+        /**
+         * **单点写入**两个游标（1.9.86）。
+         *
+         * <h3>为什么必须收敛成一个入口</h3>
+         * {@link #offset} 是「已证实错误的边界」（只由 DIRECT 推进），
+         * {@link #execOffset} 是「执行到哪」。两者语义不同、正常时前者 ≤ 后者。
+         * 但旧代码在 {@code reportToPlan} 里各写各的，一旦某一轮全是 TIMEOUT，
+         * 就会写成 {@code offset=0, execOffset=44} —— 而恢复路径只读 {@code offset}
+         * （或只读 execOffset），两边各取一半，用户看到「已试 45 条」却从头跑。
+         *
+         * <p>现在规定：
+         * <ul>
+         *   <li>{@code offset} 只前进不后退（DIRECT 边界是单调的）；</li>
+         *   <li>{@code execOffset} 取「本次执行位置」与「已有执行位置」的较大值；</li>
+         *   <li>任何调用方都不许直接给这两个字段赋值，一律走这里。</li>
+         * </ul>
+         */
+        public void setCursor(int directBoundary, int executed) {
+            int b = Math.max(0, directBoundary);
+            int e = executed < 0 ? -1 : Math.max(0, executed);
+            if (b > offset) offset = b;
+            if (e >= 0 && e > execOffset) execOffset = e;
+            /* 一致性护栏：执行位置不可能小于已证实边界。
+             * 若出现这种数据（旧文件/跨版本），以较大的那个为准 ——
+             * 宁可少跑一条也不要拿着错位的游标去对候选。 */
+            if (execOffset >= 0 && execOffset < offset) execOffset = offset;
+        }
+
+        /**
+         * 反序列化后的**一致性归一**（1.9.86）。
+         *
+         * <p>旧计划文件里可能存在 {@code execOffset < offset}、或
+         * {@code execOffset > dictSize}、或 {@code offset > dictSize} 的组合。
+         * 这些都不可能由正常流程产生，说明文件被换过或写坏了 ——
+         * 保留它们会让「续跑从哪开始」变成一个不可预测的值。
+         */
+        public void normalizeCursor() {
+            if (dictSize > 0) {
+                if (offset > dictSize) offset = 0;
+                if (execOffset > dictSize) execOffset = -1;
+            }
+            if (offset < 0) offset = 0;
+            if (execOffset >= 0 && execOffset < offset) execOffset = offset;
+        }
+
         public float progress() {
             if (dictSize <= 0) return 0f;
             return Math.min(1f, (float) resumeStart() / dictSize);
         }
+
     }
 
     // ================================================================ 数据
@@ -356,6 +402,101 @@ public final class DictPlan {
     }
 
     /**
+     * 「接管这份计划并开始跑」时，顶层状态应当是什么（1.9.98 新增，P0 回归修复）。
+     *
+     * <h3>它替代了什么写法</h3>
+     * 旧调用点（{@code CrackService.loadPlanForRun}）是两句手写代码：
+     * <pre>
+     *   if (p.state.isResumable()) p.state = RUNNING;
+     *   p.recoverInPlace();          // ← 顺序写反
+     * </pre>
+     * 第二句的语义是「把上个进程死在执行中的 RUNNING 归一为 PAUSED」，
+     * 排在置 RUNNING 之后就把刚设好的 RUNNING 立刻打回 PAUSED。后果是
+     * 多字典计划一点开始就结束：{@code runQueue} 的第一道守卫
+     * （{@code plan.state != RUNNING}）直接 break，一条候选都不执行。
+     *
+     * <p>1.9.86 引入、1.9.97 才被用户撞出来 —— 因为两句话各自都对，
+     * 只有先后关系错，读代码时极难发现。所以现在把「归一 + 置运行态」
+     * 收敛成**一个纯函数**：调用方拿不到中间态，也就没法把顺序写反。
+     *
+     * <p>顺序由 {@code DictPlanResumeStateTest} 钉死：
+     * 输入 {@link State#RUNNING}（上个进程死在执行中）必须输出
+     * {@link State#RUNNING}（接管后继续跑），不是 {@code PAUSED}。
+     *
+     * @param onDisk 盘上/内存里的当前状态（可为 null）
+     * @return 接管后应当写入的状态；终态原样返回（不接管终态计划）
+     */
+    public static State runningForResume(State onDisk) {
+        State s = recover(onDisk);          // 必须先归一：RUNNING → PAUSED
+        return s.isResumable() ? State.RUNNING : s;
+    }
+
+    /**
+     * **就地**归一（1.9.86）。与 {@link #recover(State)} 的差别：它同时修正
+     * 当前条目的 {@link Item#local}。
+     *
+     * <h3>为什么必须一起改</h3>
+     * 旧实现只把顶层 {@code state} 从 RUNNING 改成 PAUSED，
+     * {@code Item.local} 仍停在上一次写下的值。而
+     * {@code PlanRecovery.decide} 的推进判据是 <b>{@code cur.local}</b>：
+     * 上一轮若死在 {@code apply()} 之后、{@code save()} 之前，
+     * {@code local} 可能是 {@code DONE_MISS}，于是恢复时会把
+     * <b>一本根本没跑完的字典当成已完成推进</b> —— 直接漏跑一本。
+     *
+     * <p>所以归一必须成对：顶层状态与条目状态要么都是 RUNNING，要么都是 PAUSED。
+     * 只改一边就会制造「状态自相矛盾」的计划文件。
+     *
+     * @return 归一后的顶层状态（便于调用方串起来落盘）
+     */
+    public State recoverInPlace() {
+        if (state == State.RUNNING) {
+            state = State.PAUSED;
+            Item it = current();
+            if (it != null && it.local == State.RUNNING) it.local = State.PAUSED;
+        } else if (state == null) {
+            state = State.IDLE;
+        }
+        return state;
+    }
+
+    /**
+     * **终态收敛**：把所有还停在 RUNNING / PAUSED 的成员一并收敛为 STOPPED。
+     *
+     * <h3>为什么必须有它（1.9.115 真机）</h3>
+     * 管理页出现过这样一屏：
+     * <pre>
+     *   本目标的计划已结束（已停止）      ← 整体是终态
+     *   1. 01 内置弱口令常用   已暂停     ← 成员还停在 PAUSED
+     * </pre>
+     * 用户合理地以为「第一本还能继续跑」。
+     *
+     * <p>成因是两道「终态即返回」把收敛这一步吞掉了：
+     * <ul>
+     *   <li>{@link #apply} 开头 {@code if (state.isTerminal()) return;} ——
+     *       一旦顶层先变成终态，后面那条 {@code Outcome.STOPPED} 再也不更新成员；</li>
+     *   <li>{@code CrackService.planStop()} 同样在 {@code state.isTerminal()} 时
+     *       直接 return，于是「先暂停、再停止」的历史残留永远修不掉。</li>
+     * </ul>
+     *
+     * <p>根治法：把「进入终态」当成一次**收敛事件**而不是一个标志位 ——
+     * apply 每次进终态都收敛一遍，planStop 即使已终态也收敛一遍（幂等、便宜）。
+     * 于是「整体终结 + 成员还活着」在结构上不可能出现。
+     *
+     * @return 被收敛的成员数
+     */
+    public int settleMembers() {
+        int n = 0;
+        for (Item it : items) {
+            if (it == null) continue;
+            if (it.local == State.RUNNING || it.local == State.PAUSED) {
+                it.local = State.STOPPED;
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
      * 就地套用一步转移。
      *
      * <p><b>终态是绝对的</b>：一旦 {@link State#isTerminal()} 为真
@@ -365,6 +506,9 @@ public final class DictPlan {
      */
     public Step apply(Outcome out) {
         if (state.isTerminal() || items.isEmpty()) {
+            /* 已经是终态：不再接受新结论，但**必须顺带收敛成员**。
+             * 否则「先暂停 → 再停止」留下的 PAUSED 成员会永远挂在终态计划上。 */
+            settleMembers();
             return new Step(state, index, false, state.isTerminal(),
                     "终态/空计划：不再接受新的结论");
         }
@@ -385,6 +529,9 @@ public final class DictPlan {
         }
         state = s.state;
         index = s.index;
+        /* 这一步刚把计划推进到终态（命中 / 用户停止 / 全部跑完）——
+         * 立刻收敛成员，别等下一个调用者。 */
+        if (state.isTerminal()) settleMembers();
         return s;
     }
 
@@ -456,6 +603,41 @@ public final class DictPlan {
         return true;
     }
 
+    /**
+     * 按**文件路径**移除计划成员（1.9.116）。
+     *
+     * <h3>为什么不能沿用「渲染时的下标」</h3>
+     * 界面上的「计划 #N」徽标与行菜单里的「从计划移除」原本用同一个
+     * {@code planOrderByPath} 快照取下标，再调 {@link #removeAt(int)}。
+     * 快照是**上一次渲染时**的，一旦磁盘上的计划被别处改过
+     * （破解页的管理弹窗、服务端推进、或用户在两个页面之间来回切），
+     * 下标就对不上：
+     * <pre>
+     *   界面记得「07 是第 4 项」→ removeAt(3)
+     *   盘上其实只剩 3 项       → 越界 → return false
+     *   → 什么都不做，也不给任何提示
+     * </pre>
+     * 用户点「从计划移除」，界面毫无反应，再点还是一样 —— 而计划其实没变过。
+     *
+     * <p>按路径查是幂等的：只要那本还在计划里，无论它在第几位都能删对；
+     * 真的不在计划里则返回 false，调用方据此如实说明，而不是静默。
+     *
+     * @return 被移除的条目数（同名重复条目会一起移除，正常情况是 1）
+     */
+    public int removeByPath(String path) {
+        if (path == null || path.isEmpty()) return 0;
+        int n = 0;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Item it = items.get(i);
+            if (it != null && path.equals(it.path)) {
+                items.remove(i);
+                n++;
+            }
+        }
+        if (n > 0) clampIndex();
+        return n;
+    }
+
     /** 上移 / 下移（交换顺序，进度与身份跟着条目走）。 */
     public boolean move(int i, int delta) {
         int j = i + delta;
@@ -491,6 +673,102 @@ public final class DictPlan {
 
     /** 「第 i+1 / 共 n 本」这类文案用的序号（1 起）。 */
     public int displayIndex() { return items.isEmpty() ? 0 : index + 1; }
+
+    /**
+     * **计划整体进度快照**（1.9.87）。
+     *
+     * <h3>为什么必须单独一个对象</h3>
+     * 旧实现只有一个 {@code progress()} 浮点数，而且算法是
+     * {@code (index + 当前本进度) / 总本数} —— 它把「被跳过的本」算成完成，
+     * 把「失败的」也算成完成，还把「还没回填 dictSize 的当前本」算成 0。
+     * 界面上只能显示一个百分比，用户看不出「跳过 3 本」和「跑完 3 本」的区别。
+     *
+     * <p>任务书要求：跳过不得计为成功，且必须分别展示已完成 / 已跳过 / 失败 /
+     * 等待 / 执行中。所以这里给出结构化计数，百分比只作为辅助。
+     *
+     * <h3>百分比口径（明确写死，不虚构精度）</h3>
+     * <pre>
+     *   整体进度 = (已完成 + 已跳过 + 已失败) / 总本数
+     * </pre>
+     * 即「已得出结论的本数占比」。当前本**不**按内部条数折算进整体进度 ——
+     * 不同字典的条数差几十倍，折算出来的百分比没有可比性（任务书：
+     * 「如果字典之间无法使用统一的执行量衡量，就不要虚构精确百分比」）。
+     * 当前本自己的进度单独展示。
+     */
+    public static final class Progress {
+        /** 计划内字典总数。 */
+        public int total;
+        /** 已得出结论：跑完且未命中（local == DONE_MISS）。 */
+        public int done;
+        /** 其中**因为不可用被跳过**的条数（skipped > 0 且没真正执行）。 */
+        public int skipped;
+        /** 执行出错（local == ERROR / BLOCKED）。 */
+        public int failed;
+        /** 命中（local == DONE_HIT）。 */
+        public int hit;
+        /** 用户已停止的本数。 */
+        public int stopped;
+        /** 还在等待执行（local == IDLE）。 */
+        public int waiting;
+        /** 正在执行（local == RUNNING）。 */
+        public int running;
+        /** 整体百分比 0..100（只按「已得出结论的本数」算）。 */
+        public int percent;
+        /** 当前是第几本（1 起）。 */
+        public int currentIndex;
+        /** 当前本的名称。 */
+        public String currentName = "";
+        /** 当前本内部进度 0..100（独立于整体进度）。 */
+        public int currentPercent;
+
+        public String labelZh() {
+            return "第 " + currentIndex + "/" + total + " 本 · 完成 " + done
+                    + " · 跳过 " + skipped + " · 失败 " + failed
+                    + " · 剩余 " + (waiting + running)
+                    + " · 整体 " + percent + "%";
+        }
+
+        public String labelEn() {
+            return "#" + currentIndex + "/" + total + " · done " + done
+                    + " · skipped " + skipped + " · failed " + failed
+                    + " · left " + (waiting + running)
+                    + " · " + percent + "% overall";
+        }
+    }
+
+    /** 计算整体进度快照（纯函数，可穷举测试）。 */
+    public Progress snapshot() {
+        Progress r = new Progress();
+        r.total = items.size();
+        if (items.isEmpty()) return r;
+        r.currentIndex = displayIndex();
+        Item cur = current();
+        if (cur != null) {
+            r.currentName = cur.name == null ? "" : cur.name;
+            r.currentPercent = Math.round(cur.progress() * 100);
+        }
+        for (Item it : items) {
+            if (it == null) continue;
+            switch (it.local) {
+                case DONE_HIT:  r.hit++;    break;
+                case DONE_MISS:
+                    r.done++;
+                    /* 明确区分「跑完没命中」与「根本没跑（不可用被跳过）」。
+                     * 判据是 skipReason 非空 —— 那是准入拒绝时写的唯一标记。 */
+                    if (it.skipReason != null && !it.skipReason.isEmpty()) r.skipped++;
+                    break;
+                case ERROR:
+                case BLOCKED:   r.failed++; break;
+                case STOPPED:   r.stopped++; break;
+                case RUNNING:   r.running++; break;
+                default:        r.waiting++; break;
+            }
+        }
+        int concluded = r.done + r.failed + r.stopped + r.hit;
+        r.percent = r.total <= 0 ? 0
+                : Math.min(100, Math.round(concluded * 100f / r.total));
+        return r;
+    }
 
     // ================================================================ 落盘
 
@@ -558,7 +836,12 @@ public final class DictPlan {
                 arr.put(e);
             }
             o.put("items", arr);
-        } catch (Exception ignored) { }
+        } catch (Exception ex) {
+            /* 1.9.86：序列化出问题必须**显式标记**，由 save() 拒绝写盘。
+             * 旧代码只吞异常，于是可能写出「可解析但缺字段」的 JSON，
+             * 下次启动读回来就是一本没有 local/offset 的字典 —— 静默丢进度。 */
+            lastSerializeFailed = true;
+        }
         return o.toString();
     }
 
@@ -606,9 +889,11 @@ public final class DictPlan {
                     } catch (Exception ex) { it.local = State.IDLE; }
                     it.skipped = Math.max(0, e.optInt("skipped", 0));
                     it.skipReason = e.optString("skipReason", "");
-                    // offset 不能超过字典长度：越界说明文件被换过或写坏了，
-                    // 保守归零（重跑这本），不要留下一个越界的死状态。
-                    if (it.dictSize > 0 && it.offset > it.dictSize) it.offset = 0;
+                    /* 1.9.86：游标一致性归一收敛到 Item 自己身上。
+                     * 旧代码只处理「offset 越界」，没管 execOffset ——
+                     * 而恢复路径优先读 execOffset，于是越界的 execOffset
+                     * （文件被换过/写坏）会被当成有效起点，直接跳过整本。 */
+                    it.normalizeCursor();
                     p.items.add(it);
                 }
             }
@@ -622,32 +907,100 @@ public final class DictPlan {
     /**
      * 原子落盘：写 {@code .tmp} → {@code rename} 覆盖。
      *
-     * <p>成功时 {@link #rev} 自增。**失败不改内存里的 rev**，
-     * 这样调用方可以据此判断「盘上还是上一版」，而不是假装写成功了。
+     * <h3>1.9.86：失败必须**回滚内存**</h3>
+     * 旧实现的语义漏洞：调用方先 {@code apply(...)} 改内存，再 {@code save(...)}；
+     * 一旦 {@code save} 失败（磁盘满 / SELinux / 目录被删），代码只打一行日志，
+     * **内存仍是新状态、盘上还是旧状态**。此后：
+     * <ul>
+     *   <li>{@code planForDisplay()} 让界面显示新状态（其实没落盘）；</li>
+     *   <li>{@code planStop()} 又以这份内存为基准再写一次 —— 若第二次侥幸成功，
+     *       盘上就出现「rev 只 +1 但内容跨了两步」的跳跃。</li>
+     * </ul>
+     * 现在：成功时把落盘文本记进 {@link #lastSavedJson}；失败时用它把内存**原样恢复**，
+     * 保证「内存 == 盘上」这条不变式在任何分支都成立。
+     *
+     * <p>另外 {@link #toJsonString()} 内部吞异常会产出**可解析但缺字段**的 JSON，
+     * 旧代码把它当成功写盘。现在用 {@link #lastSerializeFailed} 标记，
+     * 序列化出问题就拒绝写盘。
      */
     public boolean save(File f) {
         if (f == null) return false;
         try {
             File dir = f.getParentFile();
             if (dir != null && !dir.exists() && !dir.mkdirs()) return false;
+            lastSerializeFailed = false;
+            /* rev 必须在**序列化之前**自增：否则写出去的文本里还是旧 rev，
+             * 而内存已经是新 rev —— 读回来「修订号 +1」这条断言立刻红，
+             * 更要紧的是「盘上 rev 只前进」这条故障注入依据被破坏。 */
             rev = rev + 1;
+            String payload = toJsonString();
+            if (lastSerializeFailed || payload == null || payload.isEmpty()) {
+                rev = rev - 1;
+                return false;      // 残缺 JSON 绝不写盘（宁可这次不保存）
+            }
             File tmp = new File(f.getAbsolutePath() + ".tmp");
             try (OutputStreamWriter w = new OutputStreamWriter(
                     new FileOutputStream(tmp), java.nio.charset.StandardCharsets.UTF_8)) {
-                w.write(toJsonString());
+                w.write(payload);
                 w.flush();
             }
             // 原子替换：**绝不先删目标**（旧写法失败即丢整个计划）。
             if (!AtomicFileOp.moveAtomic(tmp, f)) {
                 tmp.delete();
                 rev = rev - 1;          // 没写成功就不装作写成功了
+                restoreFromLastSaved(); // 内存回滚：不许内存与盘分叉
                 return false;
             }
+            lastSavedJson = payload;    // 成功才更新基准
             return true;
         } catch (Throwable t) {
+            restoreFromLastSaved();
             return false;
         }
     }
+
+    /** 最近一次**成功**落盘的文本；用于失败回滚。空串 = 还没成功过。 */
+    private String lastSavedJson = "";
+
+    /** {@link #toJsonString()} 本次是否发生过序列化异常（残缺 JSON 标记）。 */
+    private transient boolean lastSerializeFailed = false;
+
+    /**
+     * 把内存恢复成「上一次成功落盘」的样子。
+     *
+     * <p>没有基准（第一次就没写成功）时**不动内存** —— 此时内存里的东西是
+     * 唯一的一份，丢掉它比留着更糟。
+     */
+    private void restoreFromLastSaved() {
+        if (lastSavedJson == null || lastSavedJson.isEmpty()) return;
+        try {
+            DictPlan back = fromJsonString(lastSavedJson);
+            if (back.items.isEmpty() && !items.isEmpty()) return;   // 解析不出可信内容就不动
+            this.rev = back.rev;
+            this.planId = back.planId;
+            this.state = back.state;
+            this.index = back.index;
+            this.autoAdvance = back.autoAdvance;
+            this.skipPolicyId = back.skipPolicyId;
+            this.forceRerun = back.forceRerun;
+            this.targetKey = back.targetKey;
+            this.targetSsid = back.targetSsid;
+            this.targetBssid = back.targetBssid;
+            this.targetRssi = back.targetRssi;
+            this.targetFreq = back.targetFreq;
+            this.targetSec = back.targetSec;
+            this.items.clear();
+            this.items.addAll(back.items);
+        } catch (Throwable ignored) {
+            // 回滚本身失败也只能放着 —— 但绝不假装成功
+        }
+    }
+
+    /** 载入成功后把盘上文本记为回滚基准（由 {@link #load} 调用）。 */
+    private void adoptAsSaved(String raw) {
+        lastSavedJson = raw == null ? "" : raw;
+    }
+
 
     public static DictPlan load(File f) {
         if (f == null || !f.isFile() || f.length() <= 0 || f.length() > (1 << 20)) {
@@ -658,8 +1011,14 @@ public final class DictPlan {
             byte[] buf = new byte[1 << 14];
             int r;
             while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
-            return fromJsonString(new String(bo.toByteArray(),
-                    java.nio.charset.StandardCharsets.UTF_8));
+            String raw = new String(bo.toByteArray(),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            DictPlan p = fromJsonString(raw);
+            /* 1.9.86：载入成功即把这份文本记为回滚基准。
+             * 之后任何一次 save 失败，都能把内存恢复到「盘上真实的样子」，
+             * 而不是留着一份只在内存里存在的新状态。 */
+            if (p != null && !p.items.isEmpty()) p.adoptAsSaved(raw);
+            return p;
         } catch (Throwable t) {
             return new DictPlan();
         }
@@ -684,6 +1043,14 @@ public final class DictPlan {
         state = State.IDLE;
         for (Item it : items) {
             it.offset = 0;
+            /*
+             * 1.9.86 修复（P1）：必须同时把执行游标归零。
+             *
+             * 旧实现漏了 execOffset，于是「重置进度」后 resumeStart() 仍返回
+             * 上次的执行位置（例如 44）→ 用户点了重置，计划却从第 45 条开始跑。
+             * 语义（「回到未开始」）被破坏，而且从界面上完全看不出来。
+             */
+            it.execOffset = -1;
             it.dictSize = 0;
             it.local = State.IDLE;
             it.skipped = 0;
@@ -744,18 +1111,28 @@ public final class DictPlan {
      * <p>界面与通知栏只出现这些词；{@code RUNNING} / {@code DONE_MISS}
      * 这类枚举名是内部词汇，不该出现在用户面前。
      */
+    /**
+     * 状态的界面名 —— **双语**（1.9.116）。
+     *
+     * <p>旧实现是硬编码中文，而调用点全都在 {@code L.s(...)} 的双语串里拼它，
+     * 于是英文界面会出现「plan finished (已停止)」这种半中半英。
+     * 8 个调用点共享这里，改一处即全部修好 —— 这正是它该待在模型层的原因。
+     *
+     * <p>注意不能用 {@code static final} 常量缓存：{@code L.s} 的结果取决于
+     * 运行时的语言设置，类加载时求值会锁死在当时的语言上。
+     */
     public static String stateLabel(State s) {
-        if (s == null) return "未开始";
+        if (s == null) return L.s("未开始", "not started");
         switch (s) {
-            case IDLE:      return "未开始";
-            case RUNNING:   return "进行中";
-            case PAUSED:    return "已暂停";
-            case STOPPED:   return "已停止";
-            case DONE_MISS: return "全部跑完，未命中";
-            case DONE_HIT:  return "已命中";
-            case BLOCKED:   return "被阻塞（环境不可用）";
-            case ERROR:     return "出错";
-            default:        return "未知";
+            case IDLE:      return L.s("未开始", "not started");
+            case RUNNING:   return L.s("进行中", "running");
+            case PAUSED:    return L.s("已暂停", "paused");
+            case STOPPED:   return L.s("已停止", "stopped");
+            case DONE_MISS: return L.s("全部跑完，未命中", "exhausted, no hit");
+            case DONE_HIT:  return L.s("已命中", "hit");
+            case BLOCKED:   return L.s("被阻塞（环境不可用）", "blocked (environment)");
+            case ERROR:     return L.s("出错", "error");
+            default:        return L.s("未知", "unknown");
         }
     }
 

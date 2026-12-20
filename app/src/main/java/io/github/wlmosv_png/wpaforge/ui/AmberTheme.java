@@ -220,11 +220,12 @@ public final class AmberTheme {
     // ---------------------------------------------------------------- 建视图小工具
 
     /** 一张标准卡片：竖排、圆角、统一内边距。
+     *  1.9.97 起为冰晶玻璃质感：半透明渐变底 + 背景模糊 + 高光描边。
      *  @param density 屏幕密度（调用方传它自己的 dp 倍率），换算一律四舍五入到像素 */
     public static LinearLayout card(Context c, float density, float radiusDp) {
         LinearLayout v = new LinearLayout(c);
         v.setOrientation(LinearLayout.VERTICAL);
-        v.setBackground(UiKit.roundStroked(CARD, EDGE, radiusDp * density, Math.max(1f, density * 0.8f)));
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.glassifyDp(v, radiusDp, 0.9f);
         int ph = Math.round(PAD_H * density), pv = Math.round(PAD_V * density);
         v.setPadding(ph, pv, ph, pv);
         return v;
@@ -237,6 +238,7 @@ public final class AmberTheme {
         t.setTextSize(FS_LABEL);
         t.setTextColor(TEXT_DIM);
         t.setLetterSpacing(0.12f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -247,6 +249,7 @@ public final class AmberTheme {
         t.setTextColor(TEXT);
         t.setTypeface(Typeface.MONOSPACE);
         t.setSingleLine(true);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -272,12 +275,14 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
     /** 卡片/列表行的统一底色：卡片色 + 一条极淡描边（分组靠它立住）。 */
     public static Drawable rowBg(Context c, float density, float radiusDp) {
-        return UiKit.roundStroked(CARD, EDGE, radiusDp * density, Math.max(1f, density * 0.8f));
+        return io.github.wlmosv_png.wpaforge.ui.GlassKit
+                .glassStroked(radiusDp * density, Math.max(1f, density * 0.8f));
     }
 
     /** 列表行：横向、卡片底、统一内边距（各页共用，行高才不会一处一个样）。 */
@@ -307,6 +312,7 @@ public final class AmberTheme {
         t.setTextColor(TEXT_DIM);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setLetterSpacing(0.02f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -319,7 +325,8 @@ public final class AmberTheme {
     public static LinearLayout emptyBox(Context c, float density, String title, String hint) {
         LinearLayout v = new LinearLayout(c);
         v.setOrientation(LinearLayout.VERTICAL);
-        v.setBackground(UiKit.round(CARD_2, Math.round(12 * density)));
+        v.setBackground(io.github.wlmosv_png.wpaforge.ui.GlassKit
+                .glassFill(Math.round(12 * density)));
         int p = Math.round(14 * density);
         v.setPadding(p, p, p, p);
         TextView t = new TextView(c);
@@ -327,6 +334,7 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setGravity(Gravity.CENTER);
+        t.setIncludeFontPadding(false);
         v.addView(t);
         if (hint != null && !hint.isEmpty()) {
             TextView h = new TextView(c);
@@ -379,10 +387,12 @@ public final class AmberTheme {
             case BTN_PRIMARY:
                 b.setTextColor(ON_ACCENT);
                 b.setBackground(UiKit.ripple(ACCENT, r));
+                b.setElevation(3f * density);   // 主操作微微抬升，立体感
                 break;
             case BTN_DANGER:
                 b.setTextColor(DANGER);
                 b.setBackground(UiKit.rippleStroked(DANGER_SOFT_BG, DANGER_EDGE, r, 0.8f * density));
+                b.setElevation(3f * density);
                 break;
             case BTN_NEUTRAL:
                 b.setTextColor(TEXT);
@@ -394,6 +404,8 @@ public final class AmberTheme {
                 break;
         }
         UiKit.enableTapHaptic(b);
+        // 1.9.97：按压弹性 —— 按下微缩、松开过冲回弹，按钮有「韧性」。
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.pressLift(b);
         return b;
     }
 
@@ -403,7 +415,7 @@ public final class AmberTheme {
     public static LinearLayout dialogPanel(Context c, float density) {
         LinearLayout v = new LinearLayout(c);
         v.setOrientation(LinearLayout.VERTICAL);
-        v.setBackground(UiKit.round(CARD, Math.round(RADIUS_CARD * density)));
+        io.github.wlmosv_png.wpaforge.ui.GlassKit.glassifyDp(v, RADIUS_CARD, 0.8f);   // 1.9.97：对话框面板同为冰晶玻璃
         int ph = Math.round(18 * density), pv = Math.round(16 * density);
         v.setPadding(ph, pv, ph, pv);
         return v;
@@ -416,6 +428,7 @@ public final class AmberTheme {
         t.setTextSize(FS_TITLE);
         t.setTextColor(TEXT);
         t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -426,6 +439,7 @@ public final class AmberTheme {
         t.setTextSize(FS_BODY);
         t.setTextColor(TEXT_DIM);
         t.setLineSpacing(Math.round(4 * c.getResources().getDisplayMetrics().density), 1f);
+        t.setIncludeFontPadding(false);
         return t;
     }
 

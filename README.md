@@ -14,7 +14,7 @@
 
 <br>
 
-**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 1.9 MB · Android 11+ · 需 Root
+**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · 需 Root
 
 <img src="docs/qr-dl.png" alt="扫码安装" width="104">
 
@@ -78,6 +78,7 @@
   `.cap` / `.pcap` **不能直接导入** —— 需先用 `hcxpcapngtool` 转成 22000 格式
 - 字典能搜能合并能编辑（包含 / 前缀 / 后缀 / 正则），大字典编辑不再丢数据
 - 锁屏继续跑；被系统杀掉也能续上（进度节流落盘）
+- **漏洞利用台**：内置三个公开 CVE 的管理面利用模块（ASUS 提权 → root / GL.iNet WebDAV 越权 / TP-Link 管理员凭据恢复），与路由器同网段时可在利用台直接运行
 
 ## 两种执行方式
 
@@ -249,26 +250,22 @@ netId 只当**归属证据**：只有本条尝试与状态两侧都拿到非零 
 
 ## 界面预览
 
-<img src="docs/shots/v122/ui-overview-v122.gif" alt="WPAForge 界面速览" width="100%">
+<img src="docs/shots/v197/ui-overview.gif" alt="WPAForge 界面速览" width="100%">
 
-<sub>界面速览 —— 观测 → 破解 → 命中 → 字典管理，四步（每张停 2 秒）</sub>
-
-> **说明**：下列截图为 v1.9.22 时的界面。字典管理页、多字典计划卡片与回收站是之后的
-> 新增能力，截图尚未重拍 —— 这里不放置示意或合成图。
+<sub>界面速览 —— 观测 → 破解 → 审计 → 漏洞利用，七页轮播（每张停约 1 秒）</sub>
 
 <p align="center">
-  <img src="docs/shots/v122/01-observe.png" width="23%">
-  <img src="docs/shots/v122/02-crack.png" width="23%">
-  <img src="docs/shots/v122/03-found.png" width="23%">
-  <img src="docs/shots/v122/04-dicts.png" width="23%">
+  <img src="docs/shots/v197/01-observe.png" width="24%">
+  <img src="docs/shots/v197/02-crack.png" width="24%">
+  <img src="docs/shots/v197/03-audit.png" width="24%">
+  <img src="docs/shots/v197/04-vuln.png" width="24%">
 </p>
 <p align="center">
-  <img src="docs/shots/v122/05-lan.png" width="23%">
-  <img src="docs/shots/v122/06-channels.png" width="23%">
-  <img src="docs/shots/v122/07-audit.png" width="23%">
-  <img src="docs/shots/v122/08-settings.png" width="23%">
+  <img src="docs/shots/v197/05-dicts.png" width="32%">
+  <img src="docs/shots/v197/06-lan.png" width="32%">
+  <img src="docs/shots/v197/07-settings.png" width="32%">
 </p>
-<p align="center"><sub>① 观测（频谱雷达）· ② 破解（进度与速率）· ③ 命中（口令 + 一键复制）· ④ 字典管理（按命中率排序 + 历史战绩）<br>⑤ 网络侦察（设备与开放端口）· ⑥ 信号分布与信道推荐 · ⑦ 审计（恢复状态 / 字典 / 强度 / 离线校验）· ⑧ 设置（权限与保活）</sub></p>
+<p align="center"><sub>① 观测（频谱雷达与信道）· ② 破解（进度与速率）· ③ 审计（离线校验与恢复状态）· ④ 漏洞利用（模块台）<br>⑤ 字典管理（按命中率排序）· ⑥ 网络侦察（设备与开放端口）· ⑦ 设置（权限与保活）</sub></p>
 
 ## 和别的做法比
 
@@ -333,7 +330,7 @@ WPAForge 会在 WPS 页直接说明这一点，不会静默显示成「没问题
 不依赖 Gradle，两段式手工链：
 
 ```sh
-WP_VERSION_CODE=181 WP_VERSION_NAME=1.9.85 sh 1-aapt2.sh  # 设备侧：aapt2 编译资源（版本号在这一步写入）
+WP_VERSION_CODE=211 WP_VERSION_NAME=1.9.116 sh 1-aapt2.sh  # 设备侧：aapt2 编译资源（版本号在这一步写入）
 sh 2-build-dex.sh                                       # 桌面侧：javac + d8 + 签名（需 WP_FORGE_KS* 变量）
 ```
 

@@ -138,13 +138,31 @@ public final class ConnectNoticeAndLogScrollTest {
                         && ma.contains("private LinearLayout footRowView;"), "未提升");
         ok("⑥ 有空态判定 hasData",
                 ma.contains("boolean hasData = st == TaskQueue.State.RUNNING"), "缺失");
-        ok("⑥ 空态收起统计行", ma.contains("statRowView.setVisibility(hasData ? View.VISIBLE : View.GONE)"),
+        ok("⑥ 无结论分布时收起统计行（避免三个「—」）",
+                ma.contains("statRowView.setVisibility(hasTally ? View.VISIBLE : View.GONE)")
+                        && ma.contains("boolean hasTally = lastTallyConfirmed > 0"),
                 "未收起");
-        ok("⑥ 空态收起速率行", ma.contains("footRowView.setVisibility(hasData ? View.VISIBLE : View.GONE)"),
+        /* 1.9.100 规格**加强**：速率/剩余行不再只看 hasData ——
+         * 暂停态与准备中没有实时速率，旧条件会让「速率 待测 / 剩余 待估」
+         * 常驻在屏幕上（用户读成「还没准备好」，实际是「停了」）。
+         * 现在必须同时排除 PAUSED / PENDING，且仍受 hasData 约束。 */
+        ok("⑥ 空态收起速率行（且暂停/准备中一并收起）",
+                ma.contains("footRowView.setVisibility(footUseful ? View.VISIBLE : View.GONE)")
+                        && ma.contains("boolean footUseful = hasData")
+                        && ma.contains("st != TaskQueue.State.PAUSED")
+                        && ma.contains("st != TaskQueue.State.PENDING"),
                 "未收起");
         ok("⑥ 空态收起右上角完成度数字",
                 ma.contains("statPctView.setVisibility(hasData ? View.VISIBLE : View.GONE)"),
                 "未收起");
+
+        /* ---- ⑦ 提示行与按钮可用性必须一致（1.9.100）----
+         * 旧条件把 PAUSED 算成「可以开始」，而按钮在 paused 时是禁用的 ——
+         * 真机同屏「可以开始…」+ 灰色开始按钮。 */
+        ok("⑦ 暂停态提示指向「继续/停止」，不再说「可以开始」",
+                ma.contains("点「继续」接着跑，或点「停止」结束这一条")
+                        && ma.contains("boolean canStart = st == null;"),
+                "提示与按钮仍不一致");
 
         System.out.println();
         System.out.println("=== 提示条/滚动/按钮: " + pass + " 通过, " + fail + " 失败 ===");

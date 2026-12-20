@@ -127,6 +127,10 @@ public class UiTextI18nGateTest {
         {"io/github/wlmosv_png/wpaforge/wps/WpsLogManager.java",
          "级别推断用的关键词表（异常/失败/跳过…）是**匹配日志内容**的字面量，"
                  + "不是界面文案；它们出现在这里正是为了识别中文日志"},
+        {"io/github/wlmosv_png/wpaforge/audit/PhoneDictPlan.java",
+         "计划步骤自带 zh/en 两份理由（whyZh 与 whyEn 成对，字段 no. Step.why(zh)），"
+                 + "与 WpsPlan 同一模式：文案必须两份同时存在才能按调用方语言二选一，"
+                 + "不能用全局 L.s 覆盖"},
     };
 
     private static int pass = 0;

@@ -1,7 +1,7 @@
 <!-- GitHub Release 正文。标题填：WPAForge 1.9.107 · 命中链路已验证 -->
-<!-- tag: v1.9.109   target: main -->
+<!-- tag: v1.9.110   target: main -->
 
-# WPAForge 1.9.109 (204)
+# WPAForge 1.9.110 (205)
 
 > 接管模式收官：补上真机必需的**预扫描**，并把「附近 AP 全部不收外部 PIN」
 > 这个环境事实变成界面上的明确风险提示。

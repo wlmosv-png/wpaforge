@@ -49,6 +49,8 @@ import io.github.wlmosv_png.wpaforge.audit.DictTrash;
 import io.github.wlmosv_png.wpaforge.audit.AttemptLedger;
 import io.github.wlmosv_png.wpaforge.audit.TriedSet;
 import io.github.wlmosv_png.wpaforge.audit.PlanFilterStats;
+import io.github.wlmosv_png.wpaforge.audit.PhoneDictPlan;
+import io.github.wlmosv_png.wpaforge.audit.RateModel;
 import io.github.wlmosv_png.wpaforge.audit.PhoneSegs;
 import io.github.wlmosv_png.wpaforge.audit.TaskQueue;
 import io.github.wlmosv_png.wpaforge.audit.SourceRank;
@@ -869,8 +871,8 @@ public class DictActivity extends Activity {
                 dd -> showOnlineSources());
 
         d.addHint(L.s("自己造一本", "Build one yourself"));
-        d.addItem(L.s("按手机号段生成字典", "Generate from mobile segments"),
-                dd -> dialogNewPhoneDict());
+        d.addItem(L.s("手机号字典（智能向导）", "Mobile-number dictionary (guided)"),
+                dd -> showPhoneDictWizard());
         d.addItem(L.s("生成精华包（内置去重合并）", "Build essential pack (de-duplicated)"),
                 dd -> buildEssentialPack());
         d.addItem(L.s("手写一张表", "Hand-write a list"),
@@ -3195,6 +3197,399 @@ public class DictActivity extends Activity {
         }, "wpaforge-merge").start();
     }
 
+    // ================================================================ 手机号字典向导（1.9.110）
+
+    /** 向导里用户筛出的全国 3 位号段（跨对话框保留，避免每次重选）。 */
+    private final java.util.LinkedHashSet<String> phoneNatPicked =
+            new java.util.LinkedHashSet<>();
+
+    /** 上次向导选中的预算档（秒），默认 1 小时。 */
+    private long phoneBudget = PhoneDictPlan.BUDGET_1H;
+
+    /**
+     * 手机号字典向导：只问三件事。
+     *
+     * <h3>为什么重做</h3>
+     * 旧对话框是「填号段 / 填年龄 / 勾高频尾号」三件器械，用户勾完不知道自己
+     * 承诺了 16 小时还是 139 天 —— 而这两个数字差 200 倍。
+     *
+     * <p>现在改成：<b>号段从哪来 → 愿意等多久 → 看计划</b>。
+     * 中间所有取舍（尾号族、段数、能不能在线跑）由 {@link PhoneDictPlan} 算，
+     * 界面只负责把「条数 / 耗时 / 为什么这么排」如实摆出来。
+     *
+     * <h3>不动的部分</h3>
+     * 旧的 {@link #dialogNewPhoneDict()} 保留为「高级：手动填号段」，
+     * 所以现有调用点与既有测试断言不受影响。
+     */
+    private void showPhoneDictWizard() {
+        final int nowYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+
+        NetDialog dlg = new NetDialog(this,
+                L.s("手机号字典", "Mobile-number dictionary"),
+                L.s("先说一件事：这只有在「WiFi 口令 = 屋主手机号」时才有用。"
+                                + "公开统计里 11 位纯数字约占家用口令 13.9%，而其中多数是手机号。",
+                        "This only helps when the Wi-Fi password is the owner's mobile "
+                                + "number (11-digit numbers are ~13.9% of home passwords)."));
+
+        // ── ① 号段来源 ────────────────────────────────────────────
+        dlg.addHint(L.s("① 号段从哪来（两路可叠加）",
+                "1) Where do the segments come from (both can combine)"));
+
+        EditText segEt = dlg.addField(
+                L.s("本地号段：粘贴你/家人的号码，只取前 7 位",
+                        "Local segments: paste numbers you own (only first 7 digits kept)"),
+                "");
+        segEt.setInputType(InputType.TYPE_CLASS_TEXT);
+
+        EditText ageEt = dlg.addField(
+                L.s("屋主的年龄（可空，用来猜老号段）", "Owner's age (optional)"),
+                "");
+        ageEt.setInputType(InputType.TYPE_CLASS_NUMBER);
+
+        // ── ② 全国号段筛选 ────────────────────────────────────────
+        dlg.addHint(L.s("② 全国号段筛选（不知道归属地时用）",
+                "2) National segment filter (when the region is unknown)"));
+
+        LinearLayout natRow = new LinearLayout(this);
+        natRow.setOrientation(LinearLayout.VERTICAL);
+
+        final TextView natState = new TextView(this);
+        natState.setTextSize(AmberTheme.FS_MICRO);
+        natState.setLineSpacing(px(3), 1f);
+        natState.setPadding(px(2), px(4), px(2), px(6));
+        natState.setTextColor(AmberTheme.TEXT_DIM);
+
+        /* 三个筛选维度：运营商 / 启用年代 / 手动勾段。
+         * 每颗胶囊都是"再筛一层"，点开就是一个多选列表 —— 不放输入框，
+         * 因为用户不可能记住 54 个号段前缀。 */
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView opChip = wizardChip(L.s("按运营商", "By carrier"), false);
+        opChip.setOnClickListener(v -> pickNationalByCarrier(natState));
+        chipRow.addView(opChip, wizardChipLp(8));
+
+        TextView eraChip = wizardChip(L.s("按年代", "By era"), false);
+        eraChip.setOnClickListener(v -> pickNationalByEra(natState));
+        chipRow.addView(eraChip, wizardChipLp(8));
+
+        TextView allChip = wizardChip(L.s("全选/清空", "All / none"), false);
+        allChip.setOnClickListener(v -> {
+            if (phoneNatPicked.isEmpty()) {
+                for (PhoneSegs.Seg s : PhoneSegs.all()) phoneNatPicked.add(s.p3);
+            } else {
+                phoneNatPicked.clear();
+            }
+            renderNatState(natState);
+            refreshWizardCost();
+        });
+        chipRow.addView(allChip, wizardChipLp(0));
+
+        natRow.addView(chipRow);
+        natRow.addView(natState);
+        dlg.addView(natRow);
+
+        // ── ③ 预算 ────────────────────────────────────────────────
+        dlg.addHint(L.s("③ 我愿意等多久", "3) How long am I willing to wait"));
+
+        LinearLayout budRow = new LinearLayout(this);
+        budRow.setOrientation(LinearLayout.HORIZONTAL);
+        final java.util.List<TextView> budChips = new java.util.ArrayList<>();
+        final long[] budgets = PhoneDictPlan.budgets();
+        for (long b : budgets) {
+            final long fb = b;
+            TextView chip = wizardChip(PhoneDictPlan.budgetLabel(b, L.s("a", "b").equals("a")), b == phoneBudget);
+            chip.setOnClickListener(v -> {
+                phoneBudget = fb;
+                for (int i = 0; i < budgets.length; i++) {
+                    styleWizardChip(budChips.get(i), budgets[i] == phoneBudget);
+                }
+                refreshWizardCost();
+            });
+            budChips.add(chip);
+            budRow.addView(chip, wizardChipLp(budgets[budgets.length - 1] == b ? 0 : 6));
+        }
+        dlg.addView(budRow);
+
+        // ── ④ 实时计划预览 ────────────────────────────────────────
+        final TextView preview = new TextView(this);
+        preview.setTextSize(AmberTheme.FS_SMALL);
+        preview.setLineSpacing(px(4), 1f);
+        preview.setPadding(px(6), px(10), px(6), px(6));
+        preview.setBackground(roundBgStroked(AmberTheme.SUNKEN, AmberTheme.EDGE,
+                AmberTheme.RADIUS_CHIP, 0.8f));
+        dlg.addView(preview);
+
+        /* 预览与生成必须同源：都走 wizardPlan()，否则会出现「预览 1 万、建出 1 亿」。 */
+        this.wizardPreview = preview;
+        this.wizardSegEt = segEt;
+        this.wizardAgeEt = ageEt;
+        this.wizardNowYear = nowYear;
+        this.wizardNatState = natState;
+
+        android.text.TextWatcher w = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            public void afterTextChanged(android.text.Editable e) { refreshWizardCost(); }
+        };
+        segEt.addTextChangedListener(w);
+        ageEt.addTextChangedListener(w);
+
+        renderNatState(natState);
+        refreshWizardCost();
+
+        dlg.setNegative(L.s("取消", "Cancel"), null);
+        dlg.setNeutral(L.s("高级", "Advanced"), dd -> dialogNewPhoneDict());
+        dlg.setPositive(L.s("建这本字典", "Create"), dd -> {
+            PhoneDictPlan.Plan p = wizardPlan();
+            if (p == null || !p.hasOnline()) {
+                Toast.makeText(this, L.s(
+                                "当前条件下没有能在预算内跑完的组合 —— 缩小号段、延长时间，或导出全量",
+                                "Nothing fits the budget - narrow segments, add time, or export"),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            createFromPlan(p, L.s("手机号字典", "phone dict"));
+        });
+        dlg.show();
+    }
+
+    /** 向导控件的临时引用（对话框关闭即失效，不参与持久状态）。 */
+    private TextView wizardPreview;
+    private EditText wizardSegEt;
+    private EditText wizardAgeEt;
+    private TextView wizardNatState;
+    private int wizardNowYear;
+
+    /** 按运营商挑全国号段。 */
+    private void pickNationalByCarrier(TextView natState) {
+        int[] ops = {PhoneSegs.OP_MOBILE, PhoneSegs.OP_UNICOM,
+                PhoneSegs.OP_TELECOM, PhoneSegs.OP_BROADNET, PhoneSegs.OP_MVNO};
+        NetDialog d = new NetDialog(this, L.s("按运营商筛号段", "Filter by carrier"), null);
+        for (int op : ops) {
+            int n = PhoneSegs.byOperator(op).size();
+            d.addItem(PhoneSegs.opName(op) + L.s("（" + n + " 个号段）", " (" + n + " segs)"),
+                    dd -> {
+                        phoneNatPicked.clear();
+                        for (PhoneSegs.Seg s : PhoneSegs.byOperator(op)) phoneNatPicked.add(s.p3);
+                        renderNatState(natState);
+                        refreshWizardCost();
+                    });
+        }
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
+    }
+
+    /** 按启用年代挑全国号段（对应「某个年龄段的人当年办的卡」）。 */
+    private void pickNationalByEra(TextView natState) {
+        NetDialog d = new NetDialog(this, L.s("按启用年代筛号段", "Filter by era"), null);
+        d.addHint(L.s("号段的启用年份是公开信息，不是个人信息 —— 一个号段覆盖上万人。",
+                "Segment launch years are public - one segment covers tens of thousands."));
+        final int[][] eras = {
+                {1994, 2000}, {2001, 2007}, {2008, 2013}, {2014, 2019}, {2020, 2030}};
+        for (int[] e : eras) {
+            final int y1 = e[0], y2 = e[1];
+            int n = 0;
+            for (PhoneSegs.Seg s : PhoneSegs.all()) {
+                if (s.year >= y1 && s.year <= y2) n++;
+            }
+            d.addItem(y1 + "–" + y2 + L.s("（" + n + " 个号段）", " (" + n + " segs)"),
+                    dd -> {
+                        phoneNatPicked.clear();
+                        for (PhoneSegs.Seg s : PhoneSegs.all()) {
+                            if (s.year >= y1 && s.year <= y2) phoneNatPicked.add(s.p3);
+                        }
+                        renderNatState(natState);
+                        refreshWizardCost();
+                    });
+        }
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.show();
+    }
+
+    /** 刷新「已筛出几个全国段」。 */
+    private void renderNatState(TextView natState) {
+        if (natState == null) return;
+        if (phoneNatPicked.isEmpty()) {
+            natState.setText(L.s("未筛选 —— 将用全国 54 个号段广撒网（命中率低于本地段）",
+                    "No filter - all 54 segments (wide net, lower hit rate)"));
+            natState.setTextColor(AmberTheme.TEXT_FAINT);
+        } else {
+            StringBuilder sb = new StringBuilder();
+            sb.append(L.s("已筛出 " + phoneNatPicked.size() + " 个号段：",
+                    phoneNatPicked.size() + " segments: "));
+            int i = 0;
+            for (String p : phoneNatPicked) {
+                if (i++ >= 12) { sb.append("…"); break; }
+                sb.append(p).append(' ');
+            }
+            natState.setText(sb.toString().trim());
+            natState.setTextColor(ACCENT);
+        }
+    }
+
+    /** 当前输入 → 计划（预览与创建的唯一来源）。 */
+    private PhoneDictPlan.Plan wizardPlan() {
+        if (wizardSegEt == null) return null;
+        java.util.List<String> local = new java.util.ArrayList<>(
+                PhoneSegs.extractSeg7(wizardSegEt.getText().toString()));
+
+        // 没填本地段时，用年龄猜（与旧对话框一致的口径）
+        if (local.isEmpty() && wizardAgeEt != null) {
+            int age = 0;
+            try {
+                age = Integer.parseInt(wizardAgeEt.getText().toString().trim());
+            } catch (Exception ignored) {
+            }
+            if (age > 0) {
+                for (PhoneSegs.Seg s : PhoneSegs.forAge(age, wizardNowYear)) {
+                    if (local.size() >= 3) break;
+                    local.add(s.p3);
+                }
+            }
+        }
+        return PhoneDictPlan.decide(local, new java.util.ArrayList<>(phoneNatPicked),
+                phoneBudget, wizardNowYear);
+    }
+
+    /** 刷新预览（条数 / 耗时 / 为什么这么排）。 */
+    private void refreshWizardCost() {
+        if (wizardPreview == null) return;
+        final boolean zh = L.s("a", "b").equals("a");
+        PhoneDictPlan.Plan p = wizardPlan();
+        if (p == null) {
+            wizardPreview.setText("");
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(p.headline(zh));
+
+        /* 每步一行，紧凑：段数 × 尾号族 → 条数 · 耗时。
+         * 不再在每一步下面挂 why —— 两行 why 就会把预览撑出可视区，
+         * 用户看到的是「只有第一步」（实测截图确认）。排序原则统一在下面说一句。 */
+        for (PhoneDictPlan.Step s : p.steps) {
+            sb.append('\n').append("· ").append(s.summary(zh))
+                    .append(" → ").append(DictRule.formatCount(s.entries))
+                    .append(zh ? " 条" : " entries")
+                    .append(" · ").append(RateModel.textOfSeconds(s.seconds));
+        }
+        if (p.steps.size() > 1) {
+            sb.append('\n').append(L.s(
+                    "排序原则：先覆盖更多号段（段猜错就全错），再加深尾号",
+                    "Order: cover more segments first (a wrong segment is a total miss), "
+                            + "then deepen the tails"));
+        }
+        // 备选：覆盖优先策略下没被选中的更深档，让用户自己决定
+        if (!p.alternatives.isEmpty()) {
+            sb.append('\n').append(L.s("也可以选：", "Alternatives: "));
+            boolean first = true;
+            for (PhoneDictPlan.Step s : p.alternatives) {
+                if (!first) sb.append(zh ? "、" : ", ");
+                first = false;
+                sb.append(s.summary(zh)).append(" ")
+                        .append(RateModel.textOfSeconds(s.seconds));
+            }
+        }
+        if (!p.exportOnly.isEmpty()) {
+            PhoneDictPlan.Step e = p.exportOnly.get(0);
+            sb.append('\n').append(L.s("只能导出：", "Export only: "))
+                    .append(e.summary(zh)).append(" ")
+                    .append(DictRule.formatCount(e.entries)).append(zh ? " 条" : " entries")
+                    .append(zh ? "（手机上跑不完，用 PC 显卡）" : " (PC GPU only)");
+        }
+        if (!p.hasOnline() && !p.exportOnly.isEmpty()) {
+            sb.append('\n').append(L.s("现在是「只能导出」状态 —— 想在线跑就延长时间或缩小号段。",
+                    "Currently export-only - add time or narrow segments to run online."));
+        }
+        wizardPreview.setText(sb.toString());
+        wizardPreview.setTextColor(p.hasOnline() ? TEXT : AmberTheme.WARN);
+    }
+
+    /** 按计划落盘（预览与生成同源）。 */
+    private void createFromPlan(PhoneDictPlan.Plan p, String name) {
+        final java.util.List<PhoneDictPlan.Step> steps = new java.util.ArrayList<>(p.steps);
+        final int yr = wizardNowYear;
+        final String fn = (name == null || name.trim().isEmpty())
+                ? L.s("手机号字典", "phone dict") : name.trim();
+
+        ui.post(() -> Toast.makeText(this,
+                L.s("正在生成 " + DictRule.formatCount(p.totalEntries) + " 条…",
+                        "Generating " + DictRule.formatCount(p.totalEntries) + " entries…"),
+                Toast.LENGTH_SHORT).show());
+
+        new Thread(() -> {
+            /* 多步时合并成一个文件：先把每一步的候选/规则算出来，再统一落盘。
+             * 注意 steps 之间在「号段」维度上互不重叠（本地段 vs 全国段），
+             * 所以不会重复；同号段集合内的 T1/T2/T3 是包含关系，已由
+             * PhoneDictPlan.pickLargest 保证只取一档。 */
+            java.util.LinkedHashSet<String> lines = new java.util.LinkedHashSet<>();
+            DictRule singleRule = null;
+            long est = 0;
+
+            for (PhoneDictPlan.Step s : steps) {
+                est += s.entries;
+                if (s.tier.sampled()) {
+                    int limit = (int) Math.min(s.entries + 16, 2_000_000L);
+                    lines.addAll(PhoneDictPlan.expandOf(s, yr, limit));
+                } else {
+                    // 全排列族：没法在内存里展开，只能存规则
+                    DictRule r = PhoneDictPlan.ruleOf(s);
+                    if (r != null && steps.size() == 1) singleRule = r;
+                }
+            }
+
+            boolean ok;
+            File f = new File(DictStore.defaultDir(this), fn + ".txt");
+            if (singleRule != null && lines.isEmpty()) {
+                ok = DictStore.saveRule(f, singleRule);
+            } else {
+                ok = DictStore.save(f, new java.util.ArrayList<>(lines));
+            }
+
+            final boolean tok = ok;
+            final long en = lines.isEmpty() ? est : lines.size();
+            ui.post(() -> {
+                String msg = tok
+                        ? L.s("已创建 " + fn + "（" + DictRule.formatCount(en) + " 条，"
+                                        + RateModel.textOfSeconds(DictSources.estimateSeconds(en)) + "）",
+                                "Created " + fn + " (" + DictRule.formatCount(en) + " entries, "
+                                        + RateModel.textOfSeconds(DictSources.estimateSeconds(en)) + ")")
+                        : L.s("创建失败", "Create failed");
+                Toast.makeText(this, msg, tok ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                if (tok) refresh();
+            });
+        }, "phone-dict-gen").start();
+    }
+
+    // ---------------------------------------------------------------- 胶囊小工具
+
+    /** 向导里的小胶囊（与 WPS 页日志筛选同一套观感）。 */
+    private TextView wizardChip(String label, boolean on) {
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextSize(AmberTheme.FS_MICRO);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(px(10), px(7), px(10), px(7));
+        t.setClickable(true);
+        t.setFocusable(true);
+        styleWizardChip(t, on);
+        return t;
+    }
+
+    private void styleWizardChip(TextView t, boolean on) {
+        if (t == null) return;
+        t.setTextColor(on ? AmberTheme.ON_ACCENT : AmberTheme.TEXT_DIM);
+        t.setBackground(roundBg(on ? ACCENT : AmberTheme.CARD_3, AmberTheme.RADIUS_CHIP));
+    }
+
+    private LinearLayout.LayoutParams wizardChipLp(int gapDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = px(gapDp);
+        return lp;
+    }
+
     /**
      * 按手机号段生成字典（2026-11-14 新增）。
      *
@@ -3605,8 +4000,9 @@ public class DictActivity extends Activity {
             TextView n = new TextView(this);
             n.setText(src.name + "   " + src.sizeHint
                     + (src.entries > 0 ? " · " + DictSources.estimateText(src.entries) : "")
-                    + (src.entries > DictSources.HUGE_ENTRIES
-                    ? L.s("  ⚠ 太大，在线跑不完", "  ! too large to finish online") : ""));
+                    + (!DictSources.onlineFeasible(src.entries) && src.entries > 0
+                    ? L.s("  ⚠ 太大，在线跑不完（建议导出给 PC）",
+                          "  ! too large online (export for a PC)") : ""));
             n.setTextSize(AmberTheme.FS_ACTION);
             n.setTextColor(TEXT);
             item.addView(n);

@@ -293,6 +293,91 @@ public final class PhoneSegs {
     }
 
     /**
+     * 尾号族 T1：全同 + 顺子 + ABAB（{@link #tailPatterns} 的前三族）。
+     *
+     * <p><b>为什么单独拆出来</b>：全国 54 个号段 × T1(34) 只有 1836 条 ≈ 3 小时 ——
+     * 这是手机上真正能跑完的最大覆盖面。如果只有「全量 103 条」这一个档，
+     * 全国路线就是 5562 条 ≈ 9 小时，很多人会直接放弃。
+     *
+     * <p>纯逻辑、与 {@link #tailPatterns(int)} 同源（T1 ⊂ T2 ⊂ T3 且并集等于它），
+     * 由 {@code PhoneDictPlanTest} 钉死。
+     */
+    public static List<String> tailTier1() {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        // 全同
+        for (int d = 0; d <= 9; d++) out.add("" + d + d + d + d);
+        // 顺子（升 6 组 + 降 6 组）
+        String asc = "0123456789";
+        for (int i = 0; i + 4 <= 10; i++) out.add(asc.substring(i, i + 4));
+        for (int i = 10; i - 4 >= 0; i--) {
+            out.add(new StringBuilder(asc.substring(i - 4, i)).reverse().toString());
+        }
+        // ABAB
+        String[] ab = {"10", "12", "13", "18", "20", "21", "23", "25", "52", "66", "68", "89"};
+        for (String p : ab) out.add(p + p);
+        return new ArrayList<>(out);
+    }
+
+    /** 尾号族 T2：T1 + 出生年。 */
+    public static List<String> tailTier2(int nowYear) {
+        LinkedHashSet<String> out = new LinkedHashSet<>(tailTier1());
+        if (nowYear > 1990) {
+            for (int y = nowYear - 60; y <= nowYear - 8; y++) {
+                out.add(String.valueOf(y));
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** 尾号族 T3：T2 + 月日 / 谐音（等于 {@link #tailPatterns(int)}）。 */
+    public static List<String> tailTier3(int nowYear) {
+        LinkedHashSet<String> out = new LinkedHashSet<>(tailTier2(nowYear));
+        String[] common = {"0101", "0214", "0308", "0501", "0504", "0512", "0601",
+                "0701", "0801", "0901", "1001", "1225", "1314", "0520", "0521", "1688"};
+        Collections.addAll(out, common);
+        return new ArrayList<>(out);
+    }
+
+    /**
+     * 8 位结构尾号（配 3 位全国号段用）。
+     *
+     * <p><b>为什么必须是 8 位</b>：WPA 口令最短 8 位，而 3 位号段 + 4 位尾号 = 7 位，
+     * 是非法口令，{@link #expandTails} 会全部过滤掉 —— 若界面按「段数 × 4 位尾号数」
+     * 报条数，就会出现「预览 1836 条、实际生成 0 条」的假条数。
+     * 所以全国路线必须配 8 位尾号。
+     *
+     * <p><b>命中率要说实话</b>：手机号后 8 位由运营商连号分配，用户基本选不到，
+     * 所以这一族的真实命中率**远低于**本地 7 位段 + 后 4 位（后者覆盖了用户的选号偏好）。
+     * 它的价值只有一个：<b>不知道目标归属地时的广撒网</b>，成本约 2 小时。
+     * 界面必须这样写，不能吹成"全国精准"。
+     */
+    public static List<String> tailTier1Len8() {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        // 全同 8 位（靓号里最常见的一类）
+        for (int d = 0; d <= 9; d++) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append((char) ('0' + d));
+            out.add(sb.toString());
+        }
+        // 8 位顺子：升 3 组 + 降 3 组
+        String asc = "0123456789";
+        for (int i = 0; i + 8 <= 10; i++) out.add(asc.substring(i, i + 8));
+        for (int i = 10; i - 8 >= 0; i--) {
+            out.add(new StringBuilder(asc.substring(i - 8, i)).reverse().toString());
+        }
+        // AB 重复（12121212 型）
+        String[] ab = {"10", "12", "13", "18", "20", "52", "68"};
+        for (String p : ab) out.add(p + p + p + p);
+        // ABAB 对半（11223344 型）+ 双段重复（12341234 型）
+        String[] pairs = {"1122", "3344", "5566", "7788", "1234", "5678", "1680", "0000"};
+        for (String p : pairs) out.add(p + p);
+        // 谐音与常见记忆号
+        Collections.addAll(out, "16816816", "13145201", "52052052", "88889999",
+                "66668888", "13801380");
+        return new ArrayList<>(out);
+    }
+
+    /**
      * 展开成明文候选（号段 × 尾号），最多 {@code max} 条。
      *
      * <p>给 A 档用：几千条级别，适合干脆生成一个普通字典文件在线跑。
@@ -365,11 +450,12 @@ public final class PhoneSegs {
     /**
      * 在线跑不跑得完。
      *
-     * <p>阈值直接用 {@link DictSources#HUGE_ENTRIES}（10 万条 ≈ 18 小时）——
-     * 一套阈值，界面上不会出现两处口径不一致。
+     * <p><b>按预估秒数判断，不按条数。</b>委托 {@link DictSources#onlineFeasible(long)}，
+     * 全 App 一个口径 —— 曾有「10 万条算可在线」的旧阈值（配 0.67 秒/条），
+     * 速率改成 6 秒/条后那等于 6.9 天，界面会把一周的任务说成当晚能跑完。
      */
     public static boolean onlineFeasible(long entries) {
-        return entries > 0 && entries <= DictSources.HUGE_ENTRIES;
+        return DictSources.onlineFeasible(entries);
     }
 
     /** 条数 → 「约 N 分钟 / 小时 / 天 / 年」。与 {@link DictSources#estimateText} 同一口径。 */

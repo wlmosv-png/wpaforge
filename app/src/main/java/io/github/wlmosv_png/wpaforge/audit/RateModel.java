@@ -58,8 +58,31 @@ public final class RateModel {
      * @param entries 候选条数；{@code <= 0} 返回空串（不显示假数字）
      */
     public static String estimateText(long entries) {
+        // 注意：入参是**条数**。已算好的秒数请用 textOfSeconds（否则会乘两次）。
         if (entries <= 0) return "";
         long sec = (long) (entries * SEC_PER_CANDIDATE);
+        if (sec < 60) return L.s("约 " + sec + " 秒", "~" + sec + " s");
+        if (sec < 3600) return L.s("约 " + (sec / 60) + " 分钟", "~" + (sec / 60) + " min");
+        if (sec < 86400) return L.s("约 " + (sec / 3600) + " 小时", "~" + (sec / 3600) + " h");
+        if (sec < 86400L * 365) {
+            return L.s("约 " + (sec / 86400) + " 天", "~" + (sec / 86400) + " d");
+        }
+        return L.s("约 " + (sec / (86400L * 365)) + " 年", "~" + (sec / (86400L * 365)) + " y");
+    }
+
+    /**
+     * **秒数** → 「约 N 分钟 / 小时 / 天」。
+     *
+     * <p>与 {@link #estimateText(long)} 的区别：那个收的是**条数**，内部会乘
+     * {@link #SEC_PER_CANDIDATE}；这个收的是**已经算好的秒数**，不再乘。
+     *
+     * <p>为什么必须有它：2026-12-20 在手机号字典计划里踩了坑 —— 把「秒数」
+     * 传给了 {@code estimateText}，结果 630 秒（10.5 分钟）被显示成「约 1 小时」，
+     * 21 小时被显示成「约 5 天」，全都夸大 6 倍。两个语义相近的方法必须名字不同、
+     * 文档互相指认，否则迟早再错一次。
+     */
+    public static String textOfSeconds(long sec) {
+        if (sec <= 0) return "";
         if (sec < 60) return L.s("约 " + sec + " 秒", "~" + sec + " s");
         if (sec < 3600) return L.s("约 " + (sec / 60) + " 分钟", "~" + (sec / 60) + " min");
         if (sec < 86400) return L.s("约 " + (sec / 3600) + " 小时", "~" + (sec / 3600) + " h");

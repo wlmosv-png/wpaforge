@@ -169,8 +169,13 @@ public final class WpsChainWiringTest {
                 ma.contains("WpsController.lastEvReadability()")
                         && ma.contains("WPS_PER_TRY_SEC)"),
                 "页面没把实测事实传给 readiness");
+        /* 1.9.106：策略选择器（含「受限」态的策略行）已移除，三态改由
+         * 「引擎能不能用 / 计划能不能跑」表达：
+         *   引擎不可用 → 「引擎受限」，计划不可跑 → 「这个目标打不了」，
+         *   否则 → 「可以打 · N 次」。这里钉住「受限」这一档没被抹掉。 */
         ok("E2b 页面三态显示（受限 ≠ 可用）",
-                ma.contains("mrd.degraded") && ma.contains("L.s(\"受限\", \"limited\")"),
+                ma.contains("引擎受限") && ma.contains("这个目标打不了")
+                        && ma.contains("可以打"),
                 "缺少「受限」态");
 
         // ── E3：数字诚实 ────────────────────────────────────────────────

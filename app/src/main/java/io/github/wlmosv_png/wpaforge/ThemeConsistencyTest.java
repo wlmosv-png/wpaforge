@@ -210,7 +210,7 @@ public class ThemeConsistencyTest {
         // 断言本意「每块区域都是一张分组卡」不变。
         for (String card : new String[]{"radarCard", "barsCard", "chanCard", "adviceBoxRef",
                 "matCard", "dictCard", "runCard", "resultCard", "logCard",
-                "checkCard", "targetCard", "wpsModeCard", "progCard"}) {
+                "checkCard", "targetCard", "planCard", "progCard"}) {
             ok("MainActivity 有分组卡 " + card, maFull != null && maFull.contains(card));
         }
         ok("筛选片有选中态刷新（renderFilterChips）",

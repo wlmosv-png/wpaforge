@@ -254,8 +254,22 @@ public final class WpsNative {
 
             File rd = runDir(ctx);
             WpsBundled.deleteRecursive(rd);
+            /* 1.9.106 真机修复：这个目录里的东西是 **root 进程**写的
+             *（supplicant.log / wpa.conf / pid 全是 root 建的），
+             * 所以应用自己删不掉它 —— deleteRecursive 会静默失败，
+             * 目录留着 root 属主 755，接着写 wpa.conf 就是 EACCES。
+             *
+             * 现象很难查：日志只说「写配置文件失败」，看不出是权限问题。
+             * 现在删不掉就用 root 删（反正 supplicant 本来就要 root 起）。 */
+            if (rd.exists() && !rd.canWrite()) {
+                su("rm -rf '" + rd.getAbsolutePath() + "'", 10);
+            }
             if (!rd.mkdirs() && !rd.isDirectory()) {
                 return fail(L.s("无法创建运行目录", "cannot create the run directory"));
+            }
+            if (!rd.canWrite()) {
+                return fail(L.s("运行目录不可写（属主可能是 root，尝试用 root 清理）",
+                        "run directory is not writable (owner may be root)"));
             }
 
             File conf = new File(rd, "wpa.conf");
@@ -268,7 +282,20 @@ public final class WpsNative {
                         + "ap_scan=1\n").getBytes("UTF-8"));
                 os.close();
             } catch (Throwable t) {
-                return fail(L.s("写配置文件失败：" + t, "failed to write the config: " + t));
+                /* 1.9.106：把「为什么写不进去」现场取证。
+                 *
+                 * 真机踩到过：应用私有目录被 root 操作过后（属主或 SELinux
+                 * 类别变掉），open() 只回一个 EACCES，看不出是谁不给权限。
+                 * 这里把路径、是否存在、是否可写、uid 一起带进错误 --
+                 * 这类问题靠猜是猜不出来的。 */
+                String diag = L.s(
+                        "（目录 " + rd.getAbsolutePath() + " 存在=" + rd.exists()
+                                + " 是目录=" + rd.isDirectory() + " 可写=" + rd.canWrite()
+                                + " uid=" + android.os.Process.myUid() + "）",
+                        " (dir " + rd.getAbsolutePath() + " exists=" + rd.exists()
+                                + " isDir=" + rd.isDirectory() + " writable=" + rd.canWrite()
+                                + " uid=" + android.os.Process.myUid() + ")");
+                return fail(L.s("写配置文件失败：" + t, "failed to write the config: " + t) + diag);
             }
 
             /* ① 先写恢复标记，再动系统网络 —— 顺序不能反。

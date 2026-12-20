@@ -816,14 +816,14 @@ public final class WpsController {
          * 用单引号包住路径：私有目录名可能含空格（各 ROM 不同）。 */
         final String ctrl = WpsNative.ctrlDir();
         final String proto = WpsNative.logFile();
-        if (!ctrl.isEmpty()) {
-            sb.append("WPS_CTRL_DIR='").append(ctrl).append("' ");
-        }
-        if (!proto.isEmpty()) {
-            sb.append("WPS_PROTO_LOG='").append(proto).append("' ");
-        }
         sb.append("CLASSPATH=").append(ctx.getPackageCodePath());
         sb.append(" app_process /system/bin ").append(HELPER);
+        /* 1.9.105：**用命令行参数**而不是环境变量传接管信息。
+         * 真机实测：app_process 起来之后 getenv 拿不到外面设的变量，
+         * 于是 helper 一直连系统 supplicant（SCAN 回 UNKNOWN COMMAND），
+         * 接管等于白接。参数是唯一可靠的通道。 */
+        if (!ctrl.isEmpty()) sb.append(" --ctrl-dir=").append(ctrl);
+        if (!proto.isEmpty()) sb.append(" --proto-log=").append(proto);
         for (String a : args) sb.append(' ').append(a);
         return sb.toString();
     }

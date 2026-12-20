@@ -165,8 +165,11 @@ public final class WpsTakeoverWiringTest {
 
         // ── ⑨ 主线程不做 17MB 解压 ─────────────────────────────────────
         {
+            /* 1.9.106：界面上的「启用接管」开关已删除（接管由「开始」自动完成），
+             * 解压改由 WpsNative.start 在攻击线程里做 —— 那条线程由
+             * MainActivity 的 new Thread(..., "wps-attack") 起，不在主线程。 */
             ok("⑨ 组件解压在后台线程执行（不在主线程）",
-                    man.contains("wps-extract") && man.contains("WpsBundled.ensure("),
+                    nat.contains("WpsBundled.ensure(") && man.contains("\"wps-attack\""),
                     "可能在主线程解压 → ANR");
         }
 

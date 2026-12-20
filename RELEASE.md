@@ -1,7 +1,7 @@
-<!-- GitHub Release 正文。标题填：WPAForge 1.9.104 · WPS 接管模式 + 预扫描 -->
-<!-- tag: v1.9.104   target: main -->
+<!-- GitHub Release 正文。标题填：WPAForge 1.9.106 · WPS PIN 页重做 -->
+<!-- tag: v1.9.106   target: main -->
 
-# WPAForge 1.9.104 (200)
+# WPAForge 1.9.106 (201)
 
 > 接管模式收官：补上真机必需的**预扫描**，并把「附近 AP 全部不收外部 PIN」
 > 这个环境事实变成界面上的明确风险提示。

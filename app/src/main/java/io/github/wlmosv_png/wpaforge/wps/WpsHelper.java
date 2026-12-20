@@ -288,7 +288,15 @@ public final class WpsHelper {
      */
     static final String ENV_PROTO_LOG = "WPS_PROTO_LOG";
 
+    /* 1.9.105：环境变量在 app_process 里**不可靠**（真机实测 getenv 拿不到），
+     * 所以改成命令行参数优先：`--ctrl-dir=/path` / `--proto-log=/path`。
+     * 环境变量保留为回退，兼容旧调用。 */
+    private static volatile String argCtrlDir = "";
+    private static volatile String argProtoLog = "";
+
     static String overrideCtrlDir() {
+        String a = argCtrlDir;
+        if (a != null && !a.isEmpty()) return a;
         try {
             String v = System.getenv(ENV_CTRL_DIR);
             return v == null ? "" : v.trim();
@@ -298,12 +306,31 @@ public final class WpsHelper {
     }
 
     static String protoLogPath() {
+        String a = argProtoLog;
+        if (a != null && !a.isEmpty()) return a;
         try {
             String v = System.getenv(ENV_PROTO_LOG);
             return v == null ? "" : v.trim();
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /** 从 argv 里抽走 `--ctrl-dir=` / `--proto-log=`，返回剩余参数。 */
+    static String[] consumeGlobalArgs(String[] args) {
+        if (args == null) return new String[0];
+        java.util.List<String> keep = new java.util.ArrayList<>();
+        for (String a : args) {
+            if (a == null) continue;
+            if (a.startsWith("--ctrl-dir=")) {
+                argCtrlDir = a.substring("--ctrl-dir=".length()).trim();
+            } else if (a.startsWith("--proto-log=")) {
+                argProtoLog = a.substring("--proto-log=".length()).trim();
+            } else {
+                keep.add(a);
+            }
+        }
+        return keep.toArray(new String[0]);
     }
 
     static final String[] SOCK_DIRS = {
@@ -329,8 +356,9 @@ public final class WpsHelper {
     private WpsHelper() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] rawArgs) {
         try {
+            String[] args = consumeGlobalArgs(rawArgs);
             String action = args.length > 0 ? args[0] : "status";
             switch (action) {
                 case "selinux":

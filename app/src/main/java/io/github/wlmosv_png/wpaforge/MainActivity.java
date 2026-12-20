@@ -2741,8 +2741,14 @@ public class MainActivity extends Activity {
                     ? (zh ? "（msg=" + failMsg + " config_error=" + failCfg + "）"
                           : " (msg=" + failMsg + " config_error=" + failCfg + ")")
                     : "";
+            /* 两种「失败」必须分开说：有 E-Hash 才叫 PIN 被判错；
+             * 没有 E-Hash 说明 AP 在 M2D 就中止、PIN 从没被校验过。 */
+            final boolean pinChecked = hash1 != 0 || hash2 != 0;
             sb.append('\n').append(two(zh ? "本次" : "this try",
-                    zh ? "整条 PIN 被 AP 判错" + f : "rejected" + f));
+                    pinChecked
+                            ? (zh ? "整条 PIN 被 AP 判错" + f : "PIN rejected" + f)
+                            : (zh ? "会话被 AP 中止（PIN 未被校验）" + f
+                                  : "session aborted by AP (PIN never checked)" + f)));
         }
         if (verdict != null && !verdict.isEmpty()) {
             String text;

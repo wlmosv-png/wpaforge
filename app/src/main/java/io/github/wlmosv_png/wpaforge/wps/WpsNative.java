@@ -184,6 +184,102 @@ public final class WpsNative {
 
     // ------------------------------------------------------------------ 执行
 
+    /** 协议日志留存目录（每次运行一份，只留最近若干份）。 */
+    public static File logArchiveDir(android.content.Context ctx) {
+        return new File(ctx.getFilesDir(), "wps-logs");
+    }
+
+    /** 留存份数上限：够复核，又不会把用户存储塞满。 */
+    private static final int LOG_ARCHIVE_KEEP = 20;
+
+    /**
+     * 把本轮 supplicant 的完整协议日志抄到 {@code files/wps-logs/}。
+     *
+     * <p>命名带时间戳与目标 BSSID（能从日志里认出来的话），便于事后对照某一次尝试。
+     * 失败一律静默——留存是附属功能，不能影响恢复网络这条主链路。
+     */
+    static void preserveProtocolLog(android.content.Context ctx) {
+        try {
+            String src = S.logFile;
+            if (src == null || src.isEmpty()) return;
+            File from = new File(src);
+            if (!from.isFile() || from.length() <= 0) return;
+
+            File dir = logArchiveDir(ctx);
+            if (!dir.isDirectory() && !dir.mkdirs()) return;
+
+            String bssid = "";
+            try {
+                String head = readHead(from, 4096);
+                int i = head.indexOf("associate with ");
+                if (i >= 0) {
+                    String rest = head.substring(i + "associate with ".length()).trim();
+                    int sp = rest.indexOf(' ');
+                    if (sp > 0) bssid = rest.substring(0, sp).replace(":", "");
+                }
+            } catch (Throwable ignored) {
+            }
+
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
+                    java.util.Locale.US).format(new java.util.Date());
+            File dst = new File(dir, stamp
+                    + (bssid.isEmpty() ? "" : "-" + bssid) + ".log");
+
+            /* 关键：日志是 **root 进程**写的（supplicant 由 su 启动），
+             * 属主 root、权限 640 —— app 自己 FileInputStream 打不开。
+             * 2026-12-20 实测：直接读会静默失败，目录建了但是空的。
+             * 所以走 root 复制，并把属主改回 app，否则用户/别的组件读不到。 */
+            int uid = android.os.Process.myUid();
+            boolean ok = false;
+            if (!from.canRead()) {
+                su("cp '" + from.getAbsolutePath() + "' '" + dst.getAbsolutePath() + "'"
+                        + " && chown " + uid + ":" + uid + " '" + dst.getAbsolutePath() + "'"
+                        + " && chmod 600 '" + dst.getAbsolutePath() + "'", 15);
+                ok = dst.isFile() && dst.length() > 0;
+            }
+            if (!ok) {
+                java.io.InputStream in = new java.io.FileInputStream(from);
+                java.io.OutputStream out = new java.io.FileOutputStream(dst);
+                try {
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    ok = true;
+                } finally {
+                    try { in.close(); } catch (Throwable ignored) { }
+                    try { out.close(); } catch (Throwable ignored) { }
+                }
+            }
+            if (!ok) return;
+
+            // 只保留最近 N 份（按文件名排序即时间序）
+            File[] all = dir.listFiles();
+            if (all != null && all.length > LOG_ARCHIVE_KEEP) {
+                java.util.Arrays.sort(all, (a, b) -> a.getName().compareTo(b.getName()));
+                for (int i = 0; i < all.length - LOG_ARCHIVE_KEEP; i++) {
+                    //noinspection ResultOfMethodCallIgnored
+                    all[i].delete();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 读文件开头若干字节（用于从日志里认目标 BSSID）。 */
+    private static String readHead(File f, int max) {
+        java.io.InputStream in = null;
+        try {
+            in = new java.io.FileInputStream(f);
+            byte[] buf = new byte[max];
+            int n = in.read(buf);
+            return n <= 0 ? "" : new String(buf, 0, n, "UTF-8");
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignored) { }
+        }
+    }
+
     private static String su(String cmd, int timeoutSec) {
         try {
             Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
@@ -490,7 +586,13 @@ public final class WpsNative {
                 SystemClock.sleep(700);
             }
 
-            // ④ 清标记 + 清运行目录
+            /* ④ 先留存协议日志，再清标记 + 清运行目录。
+             *
+             * 2026-12-20 实测踩到：deleteRecursive 一删，本轮所有 WPS 协议证据就没了。
+             * 用户报「跑了没结果」时没有任何原始记录可核对，连作者自己也查不了
+             *（那次想复核「贵常发艺」为什么中止，日志已经被上一步删掉了）。
+             * 所以删之前先抄一份到 files/wps-logs/。 */
+            preserveProtocolLog(ctx);
             setNeedRestore(ctx, false);
             WpsBundled.deleteRecursive(rd);
 

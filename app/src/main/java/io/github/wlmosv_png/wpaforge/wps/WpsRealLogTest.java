@@ -116,6 +116,39 @@ public final class WpsRealLogTest {
                     r.verdict == WpsProtoLog.Verdict.PREFIX_OK, r.verdict.name());
         }
 
+        // ── 2b. 真机实测：M2D 中止的 AP（PIN 从未被校验）─────────────
+        /* 夹具来自 2026-12-20 真机：Honor HLB-600（SSID 贵常发艺）。
+         * 它收到 M1 后回 M2D（只有版本与 nonce，没有 Encrypted Settings），
+         * 我们回 WSC_ACK，它立刻 EAP-Failure。整场没有 M3/M4/M5/M6，也没有 E-Hash。 */
+        {
+            String log = "WPS: Processing received message (len=206 op_code=4)\n"
+                    + "WPS: Received WSC_MSG\n"
+                    + "WPS: Received M2D\n"
+                    + "WPS: Manufacturer - hexdump_ascii(len=20): 48 6f 6e 6f 72\n"
+                    + "wlan0: WPS-M2D dev_password_id=0 config_error=0\n"
+                    + "WPS: Building Message WSC_ACK\n"
+                    + "EAP: Received EAP-Failure\n";
+            WpsProtoLog.Result r = WpsProtoLog.parse(log);
+            ok("M2D 中止：判为 ABORT_AFTER_M2D",
+                    r.verdict == WpsProtoLog.Verdict.ABORT_AFTER_M2D, r.verdict.name());
+            ok("M2D 中止：PIN 明确是「未被校验」", !r.pinEvaluated,
+                    "pinEvaluated=true 会让界面说成「PIN 被判错」——那是编造原因");
+            ok("M2D 中止：hash1/hash2 都为 0", r.hash1 == 0 && r.hash2 == 0, "");
+            ok("M2D 中止：文案写明 PIN 未被校验",
+                    WpsProtoLog.verdictText(r.verdict, true).contains("PIN 未被校验"),
+                    WpsProtoLog.verdictText(r.verdict, true));
+            ok("M2D 中止：文案不再说「不接受外部 PIN 注册」这种含糊说法",
+                    !WpsProtoLog.verdictText(r.verdict, true).contains("不接受外部 PIN 注册"),
+                    WpsProtoLog.verdictText(r.verdict, true));
+        }
+
+        // ── 2c. 对照：真的校验过 PIN 的失败必须标记为「已校验」──────
+        {
+            WpsProtoLog.Result r = WpsProtoLog.parse(LOG_PIN_WRONG);
+            ok("错 PIN（有 E-Hash）：pinEvaluated 为真", r.pinEvaluated,
+                    "把「校验过」说成「没校验」同样不诚实");
+        }
+
         // ── 3. 文案不得再承诺已移除的「第 2 阶段」 ────────────────────
         {
             String t = WpsProtoLog.verdictText(WpsProtoLog.Verdict.PREFIX_OK, true);

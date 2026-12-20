@@ -84,6 +84,14 @@ public final class WpsProtoLog {
          * 但整条 PIN 仍被判错」的情况（实测 config_error=18），
          * 界面必须能同时表达这两件事。 */
         public boolean failed;
+        /**
+         * PIN 到底被校验过没有。
+         *
+         * <p>WPS 的 PIN 校验发生在 M3/M5（用 E-Hash1/E-Hash2 证明）。
+         * 一次会话里连 E-Hash 都没出现过，说明 AP 从头到尾**没有校验过 PIN** ——
+         * 「PIN 被拒」实际与 PIN 无关，换任何 PIN 结果都一样（Honor HLB-600 实测如此）。
+         */
+        public boolean pinEvaluated;
         /** WPS-FAIL 的 msg / config_error（-1 = 没解析到）。 */
         public int failMsg = -1;
         public int failConfigError = -1;
@@ -206,6 +214,7 @@ public final class WpsProtoLog {
             }
         }
         r.excerpt = ex.toString();
+        r.pinEvaluated = r.hash1 != 0 || r.hash2 != 0;
         r.verdict = decide(r);
         return r;
     }
@@ -266,8 +275,9 @@ public final class WpsProtoLog {
                 return zh ? "AP 没有进入 WPS 配对（多半不在配对窗口，或已关闭 WPS）"
                           : "AP never entered WPS pairing (not in pairing window / WPS off)";
             case ABORT_AFTER_M2D:
-                return zh ? "该 AP 不接受外部 PIN 注册：收到 M2D 后立即中止"
-                          : "this AP refuses external PIN enrolment (aborts right after M2D)";
+                return zh ? "该 AP 不做 PIN 注册：收到 M2D 后直接中止（全程无 M3/M5，PIN 未被校验）"
+                          : "this AP does not do PIN enrolment: aborts right after M2D "
+                                  + "(no M3/M5 at all, so the PIN was never checked)";
             case PREFIX_WRONG:
                 return zh ? "前 4 位错误（E-Hash1 校验不匹配）" : "first 4 digits wrong (E-Hash1 mismatch)";
             case PREFIX_OK:

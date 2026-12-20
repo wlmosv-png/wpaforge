@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.9.107] - 2026-12-20
+
+> ### 命中链路真机验证：真实 WSC 会话跑通，并修掉判据里的一个致命 bug
+
+- **实跑了一次完整 WPS PIN 攻击**（不是单测、不是合成日志）：
+  本机 Debian 6.12 + `mac80211_hwsim` 虚拟 802.11 链路，AP=hostapd(WPS, registrar)、
+  客户端=与 app 同版本 wpa_supplicant 2.10(enrollee)。
+  - PIN `12345670`（正确）：`Received M4` → *Registrar proved knowledge of the first half*
+    → `Received M6` → *…second half* → `Received M8` → **拿到加密凭证，落盘 `psk`** →
+    用该口令完成 WPA2 四次握手（`wpa_state=COMPLETED`, PTK=CCMP）。
+    AP 侧：`WPS: PIN completed using internal Registrar` / `Negotiation completed successfully`。
+  - PIN `12345678`（前 4 位相同、后 4 位不同）：`M2` → E-Hash1/2 → `M4`
+    → *proved knowledge of the first half* → `M6` → **`WPS-FAIL msg=10 config_error=18`**
+    → `EAP-Failure`；AP 侧 `Full PIN information revealed and negotiation failed`。
+- **修掉判据 bug（由真实日志暴露）**：`WpsProtoLog` 只认
+  `Enrollee proved knowledge of the first half`，而 app 打 AP 时客户端是 enrollee 角色，
+  实际打印的是 `Registrar proved knowledge of the first half`。后果是
+  `hash1/hash2` **在真机上永远为 0**，「前 4 位正确 / PIN 完整正确」这两个结论从未被触发。
+  现在改用角色无关子串 `proved knowledge of the first half|second half`。
+- `PREFIX_OK` 文案不再承诺「继续后 3 位」（折半已移除）；真实场景里
+  「E-Hash1 通过 + 整条 PIN 被判错」是并存的，协议卡现在同时显示
+  「前 4 位正确」与「本次整条 PIN 被 AP 判错（msg=10 config_error=18）」。
+- 新增 `WpsRealLogTest`：夹具是上面两次真实会话的原始日志行，
+  钉住「命中判 SUCCESS / 错 PIN 绝不判 SUCCESS / 前 4 位与后 4 位必须拆开」。
+- 界面「依据」卡新增一行**命中验证**，如实标注：命中链路已在真实 WSC 会话上跑通，
+  但**尚未在外部实体 AP 上验证**（本机单射频无法自环：同信道自己的 STA 收不到自己的信标，
+  实测确认；附近唯一声明可收 PIN 的是他人设备，不在授权范围）。
+
 ## [1.9.106] - 2026-12-20
 
 > ### WPS PIN 页重做：只留有胜算的路径

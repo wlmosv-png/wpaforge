@@ -78,6 +78,12 @@ public final class WpsProtoLog {
         public int hash2 = 0;
         /** 是否见过 EAP-FAILURE。 */
         public boolean sawEapFailure;
+        /** 本次会话是否已明确失败（WPS-FAIL 或 EAP-Failure）。
+         *
+         * <p>与 {@link #hash1} 正交：真实日志里存在「E-Hash1 通过（前 4 位对）
+         * 但整条 PIN 仍被判错」的情况（实测 config_error=18），
+         * 界面必须能同时表达这两件事。 */
+        public boolean failed;
         /** WPS-FAIL 的 msg / config_error（-1 = 没解析到）。 */
         public int failMsg = -1;
         public int failConfigError = -1;
@@ -126,9 +132,22 @@ public final class WpsProtoLog {
     static final String K_M8 = "WPS: Received M8";
     static final String K_SUCCESS = "WPS-SUCCESS";
     static final String K_CRED = "WPS-CRED-RECEIVED";
-    /** 前缀正确（registrar 侧校验通过）。 */
-    static final String K_H1_OK = "Enrollee proved knowledge of the first half";
-    static final String K_H2_OK = "Enrollee proved knowledge of the second half";
+    /**
+     * 前缀 / 整条 PIN 正确。
+     *
+     * <p><b>必须用「角色无关」的子串。</b>这两个字符串在同一套 WSC 里因角色不同而不同：
+     * <ul>
+     *   <li>registrar 侧（hostapd 作 AP）打印 {@code Enrollee proved knowledge of the first half}；</li>
+     *   <li>enrollee 侧（本 app 的 wpa_supplicant 用 WPS_PIN 打 AP）打印
+     *       {@code Registrar proved knowledge of the first half}。</li>
+     * </ul>
+     *
+     * <p>1.9.106 之前只认前者，而 app 打 AP 时永远是后者 —— 于是 {@code hash1/hash2}
+     * 在真机上永远为 0，「前 4 位正确 / PIN 完整正确」这两个结论从来没被触发过。
+     * 这是用真实 WSC 会话日志（{@code WpsRealLogTest}）才暴露出来的。
+     */
+    static final String K_H1_OK = "proved knowledge of the first half";
+    static final String K_H2_OK = "proved knowledge of the second half";
     /** 前缀错误。 */
     static final String K_H1_BAD = "E-Hash1 derived from E-S1 does not match";
     static final String K_H2_BAD = "E-Hash2 derived from E-S2 does not match";
@@ -168,8 +187,12 @@ public final class WpsProtoLog {
                 r.sawTerminal = true;
             }
             if (line.contains(K_AP_LOCKED) || line.contains(K_AP_LOCKED2)) r.sawApLocked = true;
-            if (line.contains(K_EAP_FAIL) || line.contains(K_EAP_FAIL2)) r.sawEapFailure = true;
+            if (line.contains(K_EAP_FAIL) || line.contains(K_EAP_FAIL2)) {
+                r.sawEapFailure = true;
+                r.failed = true;
+            }
             if (line.contains(K_WPS_FAIL)) {
+                r.failed = true;
                 int m = intField(line, "msg=");
                 int c = intField(line, "config_error=");
                 if (m >= 0) r.failMsg = m;
@@ -248,7 +271,10 @@ public final class WpsProtoLog {
             case PREFIX_WRONG:
                 return zh ? "前 4 位错误（E-Hash1 校验不匹配）" : "first 4 digits wrong (E-Hash1 mismatch)";
             case PREFIX_OK:
-                return zh ? "前 4 位正确（E-Hash1 校验通过），继续后 3 位"
+                /* 1.9.106：折半攻击已移除，这里不再承诺「继续后 3 位」；
+                 * 而且真实日志里 E-Hash1 通过、整条 PIN 仍会被 AP 判错
+                 *（实测 config_error=18），所以只陈述「前 4 位对」这一事实。 */
+                return zh ? "前 4 位正确（E-Hash1 校验通过）"
                           : "first 4 digits correct (E-Hash1 verified)";
             case PIN_OK:
                 return zh ? "PIN 完整正确（E-Hash1/2 均通过）" : "full PIN correct (both E-Hashes verified)";

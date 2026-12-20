@@ -199,6 +199,11 @@ public final class WpsController {
          * 空串 / 0 = 本次没用接管模式。 */
         public String proto = "";
         public int hash1 = 0;
+        /** 本次会话是否已明确失败（WPS-FAIL / EAP-Failure）。 */
+        public boolean protoFailed;
+        /** WPS-FAIL 的 msg= 与 config_error=（-1 = 没有）。 */
+        public int protoFailMsg = -1;
+        public int protoFailCfg = -1;
         public int hash2 = 0;
 
         /**
@@ -1093,6 +1098,9 @@ public final class WpsController {
                 case "EV_FAIL": r.evFail = v; break;
                 case "PROTO": r.proto = v; break;
                 case "H1": r.hash1 = (int) parseLong(v); break;
+                case "FAILED": r.protoFailed = parseLong(v) == 1; break;
+                case "FMSG": r.protoFailMsg = (int) parseLong(v); break;
+                case "FCFG": r.protoFailCfg = (int) parseLong(v); break;
                 case "H2": r.hash2 = (int) parseLong(v); break;
                 default: break;
             }

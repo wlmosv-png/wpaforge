@@ -1528,6 +1528,8 @@ public class MainActivity extends Activity {
     private TextView wpsLogFilterBtn;      /** 筛选胶囊 */
     private LinearLayout wpsLogCard;       /** 日志卡容器（折叠用） */
     private boolean wpsLogOpen = false;
+    /** 「命中验证」行的值：如实说明命中链路验证到了哪一步。 */
+    private TextView wpsProofValue;
     private TextView wpsEnvValue;
     private TextView wpsTryValue;
     /* ---- 1.9.106 新界面字段 ---- */
@@ -2109,6 +2111,7 @@ public class MainActivity extends Activity {
         wpsCapValue = summaryRow(wpsSummaryCard, L.s("目标宣告", "AP declares"), 8);
         wpsEnvValue = summaryRow(wpsSummaryCard, L.s("本机通道", "Local channel"), 6);
         wpsTryValue = summaryRow(wpsSummaryCard, L.s("实际尝试", "Attempts"), 6);
+        wpsProofValue = summaryRow(wpsSummaryCard, L.s("命中验证", "Hit proof"), 6);
         pageWps.addView(wpsSummaryCard, sectionGap());
 
         /* ================= F. 动作卡 ================= */
@@ -2711,7 +2714,8 @@ public class MainActivity extends Activity {
      * M2D 是否收到、E-Hash1/2 校验结果、EAP 是否失败。
      */
     private void renderWpsProtoCard(String verdict, int hash1, int hash2,
-                                    boolean sawM2d, boolean sawAfter) {
+                                    boolean sawM2d, boolean sawAfter,
+                                    boolean failed, int failMsg, int failCfg) {
         if (wpsProtoView == null) return;
         final boolean zh = zhUi();
 
@@ -2729,6 +2733,16 @@ public class MainActivity extends Activity {
             sb.append('\n').append(two("E-Hash2", hash2 > 0
                     ? (zh ? "通过 → 后 3 位正确" : "match (suffix OK)")
                     : (zh ? "不匹配 → 后 3 位错误" : "mismatch (suffix wrong)")));
+        }
+        if (failed) {
+            /* 真实日志里存在这种组合：E-Hash1 通过（前 4 位对）、E-Hash2 未过、
+             * AP 回 WPS-FAIL config_error=18。只写「前 4 位正确」会让人以为有进展。 */
+            String f = (failMsg >= 0 || failCfg >= 0)
+                    ? (zh ? "（msg=" + failMsg + " config_error=" + failCfg + "）"
+                          : " (msg=" + failMsg + " config_error=" + failCfg + ")")
+                    : "";
+            sb.append('\n').append(two(zh ? "本次" : "this try",
+                    zh ? "整条 PIN 被 AP 判错" + f : "rejected" + f));
         }
         if (verdict != null && !verdict.isEmpty()) {
             String text;
@@ -3670,6 +3684,23 @@ public class MainActivity extends Activity {
             wpsTryValue.setText(human);
             wpsTryValue.setTextColor(color);
         }
+
+        /* 「命中验证」——如实标注这条链路到底验证到哪一步。
+         *
+         * 2026-12-20：本机实跑过一次完整 WSC 会话（Debian 6.12 + mac80211_hwsim
+         * 虚拟 802.11 链路；AP=hostapd+WPS 当 registrar，客户端=同版本 wpa_supplicant
+         * 当 enrollee），正确 PIN 拿到 M8 与加密凭证、落盘 psk 并完成 WPA2 握手；
+         * 错 PIN 被 config_error=18 拒绝。**但没有在外部实体 AP 上打出过命中** ——
+         * 本机单射频无法自环（同信道自己的 STA 收不到自己的信标，实测确认），
+         * 附近唯一声明可收 PIN 的是他人设备，不在授权范围内。
+         * 所以这里既不能写「已验证」，也不能写「未验证」，要写清是哪一种。 */
+        if (wpsProofValue != null) {
+            wpsProofValue.setText(L.s(
+                    "命中链路已跑通（真实 WSC 会话：M8+凭证+口令）· 尚未在外部实体 AP 上验证",
+                    "hit path proven on a real WSC session (M8 + credential + passphrase) · "
+                            + "not yet on an external physical AP"));
+            wpsProofValue.setTextColor(AmberTheme.TEXT_DIM);
+        }
     }
 
     /**
@@ -4105,7 +4136,7 @@ public class MainActivity extends Activity {
         wpsBackoffReset();
         wpsLogMgr.clear();
         wpsSession = new io.github.wlmosv_png.wpaforge.wps.WpsEngine.Session();
-        renderWpsProtoCard("", 0, 0, false, false);   // 新任务：仪表盘归零
+        renderWpsProtoCard("", 0, 0, false, false, false, -1, -1);   // 新任务：仪表盘归零
         /* 2026-12-03（全链路仿真）：把用户选中的目标写进 Session。
          *
          * 为什么必须在这里写：App 侧的证据复核需要一个**独立于 helper** 的
@@ -4898,8 +4929,10 @@ public class MainActivity extends Activity {
                                     final String fProto = r.proto;
                                     final int fH1 = r.hash1, fH2 = r.hash2;
                                     final boolean fM2d = r.evM2D, fAfter = r.evAfterM2D;
+                                    final int fFm = r.protoFailMsg, fFc = r.protoFailCfg;
+                                    final boolean fFail = r.protoFailed;
                                     runOnUiThread(() -> renderWpsProtoCard(
-                                            fProto, fH1, fH2, fM2d, fAfter));
+                                            fProto, fH1, fH2, fM2d, fAfter, fFail, fFm, fFc));
                                 }
                                 // 统计：每次结果实时累计并原子落盘（跨进程可恢复）
                                 wpsStatsAdd(r.status, r.hitVerdict, r.elapsedMs, r.pin);

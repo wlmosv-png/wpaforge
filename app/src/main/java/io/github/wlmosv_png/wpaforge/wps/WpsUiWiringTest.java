@@ -91,7 +91,7 @@ public final class WpsUiWiringTest {
             int call = ma.lastIndexOf("runOnUiThread(() -> renderWpsProtoCard(");
             ok("renderWpsProtoCard 有调用点", def > 0 && call > def,
                     "定义了却没接线 → 永远停在「等待任务…」");
-            ok("新任务会清零仪表盘", ma.contains("renderWpsProtoCard(\"\", 0, 0, false, false)"),
+            ok("新任务会清零仪表盘", ma.contains("renderWpsProtoCard(\"\", 0, 0, false, false, false, -1, -1)"),
                     "上一轮的结论会残留");
             ok("字段级事实（E-Hash1/2）来自 WpsController.Result",
                     ma.contains("final int fH1 = r.hash1"), "没接 hash1");

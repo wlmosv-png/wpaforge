@@ -1143,7 +1143,9 @@ public final class WpsHelper {
                          * H1/H2 是 E-Hash 校验结论（+1 对 / -1 错 / 0 未做）。 */
                         + (st.protoVerdict.isEmpty() ? ""
                            : " PROTO=" + st.protoVerdict
-                             + " H1=" + st.protoHash1 + " H2=" + st.protoHash2));
+                             + " H1=" + st.protoHash1 + " H2=" + st.protoHash2
+                             + " FAILED=" + (st.protoFailed ? 1 : 0)
+                             + " FMSG=" + st.protoFailMsg + " FCFG=" + st.protoFailCfg));
                 /* 2026-12-03（P0 修复）：证据行**无条件输出**。
                  *
                  * 旧写法是 `if (!st.hitVerdict.isEmpty())`，于是 SUCCESS 但判词
@@ -1234,6 +1236,11 @@ public final class WpsHelper {
         int protoHash1 = 0;
         /** 后 3 位校验结论。 */
         int protoHash2 = 0;
+        /** 本次会话是否已明确失败（WPS-FAIL / EAP-Failure）。 */
+        boolean protoFailed;
+        /** WPS-FAIL 的 msg= 与 config_error=（-1 = 没有）。 */
+        int protoFailMsg = -1;
+        int protoFailCfg = -1;
         /** 本轮 WPS 相关日志正文（已压平） */
         String logText = "";
         /**
@@ -2000,6 +2007,9 @@ public final class WpsHelper {
                 st.protoTerminal = pr.terminal();
                 st.protoHash1 = pr.hash1;
                 st.protoHash2 = pr.hash2;
+                st.protoFailed = pr.failed;
+                st.protoFailMsg = pr.failMsg;
+                st.protoFailCfg = pr.failConfigError;
                 if (pr.sawM2D) st.evM2D = true;
                 if (pr.sawMessageExchange) st.evAfterM2D = true;
                 if (pr.sawTerminal) st.sawWpsTerminalSuccess = true;

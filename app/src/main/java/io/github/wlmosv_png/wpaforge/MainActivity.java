@@ -1207,6 +1207,107 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * **换成单字典跑法** —— 「用户换了一本字典」的统一收口（1.9.114）。
+     *
+     * <h3>它回答的问题</h3>
+     * 用户原话：「跑了一会不想跑了，直接暂停，然后换成派生或者别的字典类型，
+     * 该怎么设计呀？难道只有停止才管用吗？」
+     *
+     * <p>旧实现只有「停止」这一条路能真正结束旧跑法。换字典只是把
+     * {@code usePlanMode} 置 false —— 队列里那条 PAUSED 计划任务原样留着，
+     * 于是同一个目标上并存两种跑法：
+     * <pre>
+     *   「继续」→ 接着跑旧的计划任务（旧字典）
+     *   「开始」→ 按新字典另起一条
+     * </pre>
+     * 两个按钮两个含义，用户必须猜。而且「暂停」本来就意味着「我还想接着跑这个」，
+     * 一旦换了字典，这个前提就不成立了。
+     *
+     * <h3>现在的语义</h3>
+     * 把「换字典」当成一次**交接**，而不是一次「模式开关」：
+     * <ol>
+     *   <li>声明下次跑什么（{@code usePlanMode=false}）；</li>
+     *   <li>旧跑法在本目标的待办**作废**（RUNNING 先让引擎收尾）；</li>
+     *   <li>把作废了什么、保留了什么**说出来**；</li>
+     *   <li>四个界面刷新点一起刷，不留半截状态。</li>
+     * </ol>
+     *
+     * <h3>为什么进度不会白费</h3>
+     * 已试记录存在 {@link io.github.wlmosv_png.wpaforge.audit.TriedSet}，键是
+     * **目标**（不是字典）。换字典不碰它 —— 新字典里跑过的口令照样自动跳过，
+     * 条数会显示成「其中 N 条本目标跑过，将自动跳过」。
+     *
+     * @param newName 新字典名，仅用于说清「现在跑什么」；可为空
+     */
+    private void adoptSingleDictMode(String newName) {
+        final String key = currentTargetKey();
+        final TaskQueue.Task old = liveQueueTaskForTarget(key);
+
+        /* ① 声明：下次点开始走单字典分支。 */
+        setPlanModeFlag(false);
+        selectedPlan = null;
+
+        /* ② 交接：旧跑法的待办不再有意义。
+         *
+         * RUNNING 时必须先让引擎收尾 —— 直接改任务状态会与 worker 抢，
+         * 它下一条候选还会把状态写回去。stopAll() 内部已按 isLive 作废
+         * 全部活动任务，所以这里的第二次调用通常是 0 条（幂等兜底）。 */
+        int stopped = 0;
+        if (old != null) {
+            final int tried = old.completedCount();
+            final String oldName = old.dictName == null || old.dictName.isEmpty()
+                    ? L.s("上一份", "the previous one") : old.dictName;
+            final boolean wasRunning = old.state == TaskQueue.State.RUNNING;
+            if (wasRunning) {
+                CrackService svc = liveService();
+                if (svc != null) svc.stopAll();
+            }
+            stopped = TaskQueue.stopAllLiveTasksForTarget(this, key);
+
+            if (stopped > 0) {
+                /* 只说一次，而且只写日志流（1.9.114）。
+                 *
+                 * 调用方紧接着会弹「已换成「X」N 条」，两条 Toast 会互相覆盖 ——
+                 * 短的那条会盖掉这条更重要的。所以这里留给日志流，
+                 * 汇总成一句话的 Toast 由 {@link #applyUserDict} 负责。 */
+                appendStreamColored(L.f(
+                        "换跑法：已停下%s「%s」（已试 %d 条保留，新字典里跑过的会自动跳过）",
+                        "Switched: %s \"%s\" stopped (the %d tried entries are kept)",
+                        wasRunning ? L.s("正在跑的", "running") : L.s("暂停中的", "paused"),
+                        oldName, tried), ACCENT);
+            }
+        }
+
+        /* ③ 一次刷新到位。四个点各管一处显示，漏一个就会留下矛盾卡片。 */
+        reloadQueueAndRender();
+        updateDictStatus();
+        updateConnectDict();
+        refreshPlanLine();
+        updateConnectMode();
+        syncButtons();
+    }
+
+    /**
+     * **把队列从盘上重新读回内存缓存并重画**（1.9.114）。
+     *
+     * <h3>为什么交接之后必须调它</h3>
+     * 「换跑法」的第一步是 `TaskQueue.stopAllLiveTasksForTarget` —— 它改的是**盘**。
+     * 而界面判断「现在跑什么」用的是 `queueCache`（内存快照）。
+     * 两者不同步，就会出现真机实测到的这一幕：
+     * <pre>
+     *   管理页点「启用这份计划」→ 参数行已经变成「计划」
+     *   字典行却还是「已暂停 · 定向派生 · B213 8/81」   ← 内存里那条任务还没作废
+     * </pre>
+     * 同一屏两个跑法，正是这轮要根除的那类矛盾。
+     */
+    private void reloadQueueAndRender() {
+        queueCache.clear();
+        queueCache.addAll(TaskQueue.load(this));
+        renderQueue();
+        renderProgressCardState();
+    }
+
+    /**
      * **唯一**写 {@code usePlanMode} 的地方（1.9.113）。
      *
      * <p>写成字段 + 落盘两件事，且按 {@code currentTargetKey()} 分键 ——
@@ -9264,7 +9365,19 @@ public class MainActivity extends Activity {
                                 + stalePlan.items.size() + " dicts)")
                 : "";
 
-        if (usePlanMode) {
+        /* 「换跑法不用先停止」这句必须覆盖**两种**暂停态（1.9.114）。
+         *
+         * 第一版只加在单字典分支里，而计划暂停时走的是上面的计划分支 ——
+         * 恰恰是用户报的那个场景（多字典计划跑了一会暂停），提示没出现。
+         * 真机截图抓到的就是这一条。 */
+        final TaskQueue.Task liveNow = liveQueueTask();
+        final String switchHint = (liveNow != null
+                && liveNow.state == io.github.wlmosv_png.wpaforge.audit.TaskQueue.State.PAUSED)
+                ? L.s("\n想换跑法？直接点上面那行字典，不用先停止",
+                      "\nSwitch anytime \u2014 tap the dictionary line above, no Stop needed")
+                : "";
+
+        if (RUN_PLAN.equals(runningMode())) {
             io.github.wlmosv_png.wpaforge.audit.DictPlan lp = livePlan();
             if (lp != null && !lp.items.isEmpty()) {
                 if (lp.state.isTerminal()) {
@@ -9282,7 +9395,9 @@ public class MainActivity extends Activity {
                             (lp.autoAdvance ? "自动连跑" : "单本停")
                                     + " · 剩余 " + left + " 本未跑 · 命中即停",
                             (lp.autoAdvance ? "auto-advance" : "stop each")
-                                    + " · " + left + " left · stops on hit"));
+                                    + " · " + left + " left · stops on hit")
+                            + switchHint);
+                    dictStatus.setMaxLines(switchHint.isEmpty() ? 2 : 3);
                     /* 运行中才在这里收工；终态继续往下走单字典分支。 */
                     return;
                 }
@@ -9298,6 +9413,8 @@ public class MainActivity extends Activity {
         TaskQueue.Task liveT = liveQueueTask();
         if (liveT != null && liveT.dictName != null && !liveT.dictName.isEmpty()) {
             int total = liveT.dictSize > 0 ? liveT.dictSize : liveT.completedCount();
+            /* switchHint 在方法开头按「本目标是否有 PAUSED 任务」算好了，
+             * 两种跑法共用一份 —— 同一句话只写一次，不各写一版。 */
             /* 1.9.100：上一行（connectDictView）已经写了「已暂停 · 名称 12/2493」，
              * 这里再写一遍名字与进度纯属重复。改成**补充信息**：
              * 来源 + 剩余条数 + 会被自动跳过的条数。 */
@@ -9316,7 +9433,10 @@ public class MainActivity extends Activity {
              * 而这一行说的是**任务**那本字典（1.9.100 真机：换了通用表之后，
              * 这一行变成「计划任务 · 剩余 2474 条 · 其中 1 条跑过将跳过」——
              * 2474 来自旧字典、1 来自新字典，两个字典的数字混在一句话里）。 */
-            dictStatus.setText(sb.toString() + staleNote);
+            dictStatus.setText(sb.toString() + switchHint + staleNote);
+            /* 这行现在可能有三段（补充信息 / 换跑法提示 / 旧计划提示），放开到 3 行，
+             * 否则最后一段会被 END 省略号吃掉。 */
+            dictStatus.setMaxLines(switchHint.isEmpty() ? 2 : 3);
             return;
         }
         int n = dictCount();
@@ -9804,7 +9924,11 @@ public class MainActivity extends Activity {
      * 只存本机私有 SP，日志与界面一律走掩码。
      */
     private void showSeedDialog() {
-        setPlanModeFlag(false); selectedPlan = null;
+        /* 1.9.114：**打开对话框不改变跑法**。
+         *
+         * 旧实现在这里就把 usePlanMode 置 false —— 用户只是点开看看「线索」，
+         * 甚至什么都没填就关掉，跑法已经被切掉了，而队列里的计划任务还暂停着。
+         * 选择动作的副作用必须发生在**真正应用**那一刻（见 adoptSingleDictMode）。 */
         final String key = currentTargetKey();
         final io.github.wlmosv_png.wpaforge.audit.ProfileStore.Pick pick = profileForCurrentTarget();
         final io.github.wlmosv_png.wpaforge.audit.SeedModel cur = pick.seeds;
@@ -10173,7 +10297,8 @@ public class MainActivity extends Activity {
     }
 
     private void deriveFromTarget(final boolean toAudit) {
-        setPlanModeFlag(false); selectedPlan = null;
+        /* 1.9.114：开头不切跑法。派生可能失败、用户可能中途取消 ——
+         * 那时不该产生任何影响。交接统一在应用成功后做（见下方 epoch 判断）。 */
         if (targetNet == null) {
             Toast.makeText(this, L.s("请先选择目标网络",
                     "Select a target network first"), Toast.LENGTH_SHORT).show();
@@ -10296,7 +10421,7 @@ public class MainActivity extends Activity {
                                             + "result not applied"), "");
                     return;
                 }
-                applyDict(fresh, nm, path, SRC_PROFILE);
+                applyUserDict(fresh, nm, path, SRC_PROFILE);
                 dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.OK,
                         L.f("定向载荷就绪: %d 发", "Derived %d candidates", fresh.size()),
                         (skipN > 0
@@ -10322,7 +10447,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildGenericDict(final boolean toAudit) {
-        setPlanModeFlag(false); selectedPlan = null;
+        /* 1.9.114：开头不切跑法（生成在后台线程，可能失败/产出为空）。 */
         dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO,
                 L.s("正在编排通用载荷…", "Building built-in dictionary..."), null);
         new Thread(() -> {
@@ -10365,7 +10490,7 @@ public class MainActivity extends Activity {
                 return;
             }
             ui.post(() -> {
-                applyDict(list, nm, path, SRC_GENERIC);
+                applyUserDict(list, nm, path, SRC_GENERIC);
                 dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.OK,
                         L.f("载荷编排完成: %d 发", "Generated %d entries", list.size()), stats);
             });
@@ -10541,6 +10666,50 @@ public class MainActivity extends Activity {
     /** 统一入口：设为当前字典 + 刷新界面显示（来源代码见 SRC_*） */
     private void applyDict(java.util.List<Candidate> list, String name, String path) {
         applyDict(list, name, path, "");
+    }
+
+    /**
+     * **用户主动换字典**的唯一入口（1.9.114）。
+     *
+     * <p>与 {@link #applyDict} 的区别只有一件事，但它是关键的一件事：
+     * 应用成功后立刻完成**跑法交接**（{@link #adoptSingleDictMode}）——
+     * 把本目标旧跑法的待办作废，让「继续」不再指向另一本字典。
+     *
+     * <h3>为什么用 dictEpoch 判断成功，而不是改 applyDict 的签名</h3>
+     * {@code applyDict} 有 7 个调用点，其中恢复路径（重启后从快照还原）、
+     * 清空路径都**不是**用户的换字典动作，绝不能在那些路径上作废旧任务。
+     * 用「代际是否变化」判断，既不碰既有签名，也不会误伤非用户路径：
+     * 只有 {@code applyDict} 真正走进成功分支时 {@code dictEpoch} 才会自增。
+     */
+    private void applyUserDict(java.util.List<Candidate> list, String name, String path,
+                               String source) {
+        /* 顺序很重要：**先交接，再应用**。
+         *
+         * 反过来做的话，applyDict 会看到队列里还挂着 PAUSED 的旧任务，
+         * 于是弹「继续仍跑旧的」那句提示 —— 而紧接着我们就把旧任务作废了，
+         * 用户刚读到的信息立刻失效。先交接，applyDict 看到的就是干净状态。 */
+        final TaskQueue.Task old = liveQueueTaskForTarget(currentTargetKey());
+        final int oldTried = old == null ? 0 : old.completedCount();
+        final String oldName = (old == null || old.dictName == null) ? "" : old.dictName;
+
+        adoptSingleDictMode(name);
+
+        final long before = dictEpoch;
+        applyDict(list, name, path, source);
+        if (dictEpoch == before) return;   // 被拒（条数/指纹不自洽）—— 它自己已经报过
+
+        /* 一条 Toast 说清**换跑法的完整结果**：
+         *   ① 新的是哪本、多少条；
+         *   ② 旧的怎么了（停下了什么、进度有没有白费）。
+         * 分两条弹会互相覆盖，用户只能看到后一条。 */
+        final String msg = (old != null && !oldName.isEmpty())
+                ? L.f("已换成「%s」%d 条 · 旧的「%s」已停下，已试 %d 条保留",
+                      "Now \"%s\" (%d) \u00b7 \"%s\" stopped, %d tried kept",
+                      name, currentDict == null ? 0 : currentDict.size(), oldName, oldTried)
+                : L.f("已换成「%s」%d 条", "Now \"%s\" (%d)",
+                      name, currentDict == null ? 0 : currentDict.size());
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+        appendStreamColored(msg, ACCENT);
     }
 
     /**
@@ -10871,11 +11040,30 @@ public class MainActivity extends Activity {
                     .bindTask(this, targetNet);
             updateTargetLabel();
         }
+        /* 交接（1.9.114）：与 {@link #adoptSingleDictMode} 完全对称。
+         *
+         * 用户从单字典改跑计划时，那条单字典待办同样没有意义了 ——
+         * 留着它就会「下一本接管前先跑一条计划外的任务」，或者跑完计划又
+         * 冒出这条早已忘记的任务。选择即交接，不留孤儿。 */
+        final int plainStopped = TaskQueue.stopPlainTasksForTarget(this, currentTargetKey());
+
+        /* 队列缓存必须跟着盘走 —— 否则 liveQueueTaskForTarget() 还会从旧缓存里
+         * 读到那条已被作废的 PAUSED 任务，runningMode() 判成单字典，
+         * 字典行就停在「已暂停 · 旧字典」不动（真机实测）。 */
+        reloadQueueAndRender();
+
         refreshSkippedForCurrentDict();
         updateDictStatus();
         updateConnectDict();
         refreshPlanLine();
         syncButtons();
+        if (plainStopped > 0) {
+            appendStreamColored(L.f(
+                    "已作废本目标 %d 条单字典待办（改用多字典计划；已试记录不受影响）",
+                    "%d single-dictionary task(s) voided for this target "
+                            + "(switched to the plan; tried records untouched)",
+                    plainStopped), ACCENT);
+        }
         Toast.makeText(this, L.f(wasTerminal
                         ? "已启用多字典计划（%d 本，进度已重置）"
                         : "已启用多字典计划（%d 本）",
@@ -11133,7 +11321,8 @@ public class MainActivity extends Activity {
             }
         }
 
-        setPlanModeFlag(false); selectedPlan = null;
+        /* 1.9.114：不在这里切跑法 —— 读盘可能失败，而且用户选的可能就是
+         * 计划里正在用的那一本。交接在 applyDict 成功后做。 */
         appendLog(L.f("正在读取 %s ...", "Reading %s ...", e.name));
         new Thread(() -> {
             java.util.List<Candidate> list = null;
@@ -11209,7 +11398,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 // 统一走 applyDict：显示 + 工作台快照 + 持久化 一处收口。
-                applyDict(rl, e.name, e.file.getAbsolutePath(), SRC_FILE);
+                applyUserDict(rl, e.name, e.file.getAbsolutePath(), SRC_FILE);
                 if (rl.size() >= DICT_LOAD_LIMIT) {
                     dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.WARN, e.name,
                             L.f("注意: 已达上限 %d 条，后面的没读进来",
@@ -11848,8 +12037,7 @@ public class MainActivity extends Activity {
      */
     private void deriveForSsid(final String ssid) {
         if (ssid == null || ssid.isEmpty()) return;
-        setPlanModeFlag(false);
-        selectedPlan = null;
+        /* 1.9.114：开头不切跑法。 */
         // 线索在**点击那一刻**读一次并固定下来（与「按目标派生」同一条纪律）：
         // 线程里再读就可能与用户看到的状态不一致。
         final io.github.wlmosv_png.wpaforge.audit.SeedModel seeds = seedModelForSsid(ssid);
@@ -11901,7 +12089,7 @@ public class MainActivity extends Activity {
                             "Write failed; dictionary unchanged"), Toast.LENGTH_LONG).show();
                     return;
                 }
-                applyDict(fresh, nm, path, SRC_PROFILE);
+                applyUserDict(fresh, nm, path, SRC_PROFILE);
                 dictLine(io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.OK, nm,
                         L.f("已按「%s」派生 %d 条并替换当前字典（离线校验将使用这一本）",
                                 "Derived %d candidates from \"%s\"; the offline check will use "
@@ -14041,6 +14229,60 @@ public class MainActivity extends Activity {
     }
 
     /**
+     * 本目标的**活动任务**（RUNNING 优先，其次 PAUSED）。
+     *
+     * <p>与 {@link #liveQueueTask()} 的区别：那个不看目标，队列里只要有一条
+     * 别的网络在暂停，它就会返回那一条 —— 显示与「继续」都可能指到别的网络上
+     * （1.9.99 真机：顶部 6A:93、继续跑 92:93）。
+     *
+     * <p>本方法是「换跑法」判断的输入：只有**同一个目标**上还有活动任务，
+     * 才需要交接；别的目标的待办不归这次操作管。
+     */
+    private TaskQueue.Task liveQueueTaskForTarget(String key) {
+        if (key == null || key.isEmpty()) return null;
+        TaskQueue.Task paused = null;
+        for (TaskQueue.Task t : queueCache) {
+            if (t == null || !TaskQueue.isLive(t.state)) continue;
+            if (!key.equals(io.github.wlmosv_png.wpaforge.audit.TriedSet
+                    .targetKey(t.bssid, t.ssid))) continue;
+            if (t.state == TaskQueue.State.RUNNING) return t;
+            if (paused == null) paused = t;
+        }
+        return paused;
+    }
+
+    /** 本目标的执行方式：计划 / 单字典 / 未定。 */
+    private static final String RUN_PLAN = "PLAN";
+    private static final String RUN_SINGLE = "SINGLE";
+    private static final String RUN_NONE = "NONE";
+
+    /**
+     * **现在实际在跑什么** —— 显示专用判据（1.9.114）。
+     *
+     * <h3>为什么要和 {@link #planModeActive()} 分开</h3>
+     * 它们回答的是两个不同问题：
+     * <ul>
+     *   <li>{@code runningMode()}：<b>队列里那条活任务</b>是什么跑法 —— 由此决定
+     *       字典卡显示什么、「继续」会跑什么；</li>
+     *   <li>{@code planModeActive()}：<b>下次点开始</b>该走哪条分支 —— 由用户的选择
+     *       （{@code usePlanMode}）与计划是否终结决定。</li>
+     * </ul>
+     *
+     * <p>把两者混成一个判据，就会出现 2026-12-20 那一串事故：
+     * 显示说单字典、点开始跑计划；或者计划已结束仍霸占入口。
+     * 分开之后，两个问题各自有唯一答案，而「两者不一致」这种状态由
+     * {@link #adoptSingleDictMode} / {@link #activatePlan} 在切换时消除 ——
+     * 也就是说：**不一致不会长期存在，只在切换的那一瞬间存在**。
+     */
+    private String runningMode() {
+        TaskQueue.Task live = liveQueueTaskForTarget(currentTargetKey());
+        if (live != null) return live.fromPlan ? RUN_PLAN : RUN_SINGLE;
+        if (planModeActive()) return RUN_PLAN;
+        if (currentDict != null && !currentDict.isEmpty()) return RUN_SINGLE;
+        return RUN_NONE;
+    }
+
+    /**
      * 显示用的「活动任务」：正在跑的优先，其次队列里第一个 RUNNING/PAUSED。
      * <p>只用于重建显示；不改队列、不改任何状态。
      */
@@ -14155,8 +14397,12 @@ public class MainActivity extends Activity {
          *   ① 有**活着的**计划（未终态且服务端正在用）→ 显示计划第几本；
          *   ② 没有活计划，但队列里有正在跑/暂停的任务 → 显示**那条任务**的字典；
          *   ③ 都没有 → 回到单字典显示。
-         */
-        if (usePlanMode) {
+         *
+         * <p>1.9.114：入口判据从裸 {@code usePlanMode} 换成 {@link #runningMode()}。
+         * 前者是「用户下次想跑什么」，后者才是「现在跑什么」——
+         * 用户暂停计划、改选了单字典之后，这一行必须立刻改口说单字典，
+         * 否则他看到的还是那份已经不跑的计划。 */
+        if (RUN_PLAN.equals(runningMode())) {
             io.github.wlmosv_png.wpaforge.audit.DictPlan lp = livePlan();
             if (lp != null && !lp.items.isEmpty() && !lp.state.isTerminal()) {
                 io.github.wlmosv_png.wpaforge.audit.DictPlan.Item cur = lp.current();
@@ -15124,10 +15370,17 @@ public class MainActivity extends Activity {
 
         // 第二层：运行参数（目标 / 模式 / 过滤 / 待执行）—— 独立视图
         if (runMetaView != null) {
-            /* 这一行说的是「**实际在跑什么**」，所以必须用 planModeActive()。
-             * 裸 usePlanMode 在计划终结后仍为 true —— 于是单字典任务在跑，
-             * 参数行却写着「计划」。 */
-            String mode = planModeActive() ? L.s("计划", "Plan") : L.s("单字典", "Single");
+            /* 这一行说的是「**实际在跑什么**」，所以用 runningMode()（1.9.114）。
+             *
+             * 演变过程：
+             *   裸 usePlanMode   → 计划终结后仍写「计划」（1.9.112 修）
+             *   planModeActive() → 用户选择与队列仍可能不一致（1.9.114 再修）
+             * 后者在真机上表现为：队列里一条 PAUSED 单字典任务、prefs 却记着
+             * 启用过计划 → 字典行说「单字典」、这一行说「计划」，同屏两个跑法。
+             *
+             * 现在与字典行、计划行共用同一个判据，三处不可能再各说各话。 */
+            String mode = RUN_PLAN.equals(runningMode())
+                    ? L.s("计划", "Plan") : L.s("单字典", "Single");
             String pol = CrackService.lastSkipPolicyId() == 1
                     ? L.s("省时", "save-time") : L.s("保守", "conservative");
             int work = CrackService.lastWorkTotal();

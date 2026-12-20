@@ -1744,6 +1744,43 @@ public final class TaskQueue {
     }
 
     /**
+     * 作废**指定目标**的全部活动任务（计划任务 + 单字典任务都算）。
+     *
+     * <h3>为什么需要它（1.9.114）</h3>
+     * 用户跑着多字典计划，暂停，然后改选一本普通字典 —— 他表达的是
+     * 「这个跑法我不跑了」，而不是「请给我两个跑法」。
+     *
+     * <p>旧实现只会把 {@code usePlanMode} 置 false，队列里那条 PAUSED 计划任务
+     * 原样留着，于是同一个目标上同时存在两种跑法的待办：
+     * <ul>
+     *   <li>「继续」接着跑那条计划任务（旧字典）；</li>
+     *   <li>「开始」按新字典另起一条；</li>
+     * </ul>
+     * 用户必须在两个按钮之间猜哪个才是自己要的 —— 这就是「怎么只有停止才管用」。
+     *
+     * <p>本方法让「换跑法」成为一次**交接**：旧跑法的待办作废，新跑法接管。
+     * 已试记录（{@link TriedSet}，按目标键存）**一条不动** —— 换字典后
+     * 跑过的口令照样会被跳过，进度不会白费。
+     *
+     * <p>边界：只碰同一目标、只碰活动态、只置 STOPPED（不删条目，可追溯）。
+     *
+     * @return 被作废的条数
+     */
+    public static int stopAllLiveTasksForTarget(Context ctx, String targetKey) {
+        if (targetKey == null || targetKey.isEmpty()) return 0;
+        List<Task> list = load(ctx);
+        int n = 0;
+        for (Task t : list) {
+            if (t == null || !isLive(t.state)) continue;
+            if (!targetKey.equals(TriedSet.targetKey(t.bssid, t.ssid))) continue;
+            t.state = State.STOPPED;
+            n++;
+        }
+        if (n > 0) save(ctx, list);
+        return n;
+    }
+
+    /**
      * 取**指定目标**的下一条待办（1.9.99）。
      *
      * <h3>为什么必须有它</h3>

@@ -46,6 +46,12 @@ public class PlanModeMatrixTest {
         ok(name, cond, "");
     }
 
+    private static int countOf(String hay, String needle) {
+        int c = 0, i = 0;
+        while ((i = hay.indexOf(needle, i)) >= 0) { c++; i += needle.length(); }
+        return c;
+    }
+
     private static String read(String rel) {
         try {
             return new String(Files.readAllBytes(
@@ -147,9 +153,26 @@ public class PlanModeMatrixTest {
         ok("入队时取哪份计划也走 planModeActive",
                 ma.contains("planModeActive() ? filePlan() : null"),
                 "裸 usePlanMode → 停止后仍拿终态计划入队");
-        ok("运行参数行的模式标签走 planModeActive",
-                ma.contains("planModeActive() ? L.s(\"计划\", \"Plan\")"),
+        /* 1.9.114：参数行改走 runningMode()（队列真相）。
+         *
+         * 改法说明（这是本仓第 4 次踩同一个坑）：
+         * 前三条断言都钉了**具体函数名**，于是每次重构正确实现都要改测试 ——
+         * 而 1.9.111 那次更糟，断言钉住的正是错误实现，bug 出现了门禁却是绿的。
+         *
+         * 所以这里不再钉「必须调 planModeActive」，而是钉**语义**：
+         *   ① 参数行必须用「现在跑什么」那个判据；
+         *   ② 它不能自己另起一套（不许单独用 planModeActive / 裸 usePlanMode）。
+         * 换句话说：钉「几处必须说同一件事」，而不是「必须调哪个函数」。 */
+        ok("运行参数行用「现在跑什么」判据（runningMode）",
+                ma.contains("String mode = RUN_PLAN.equals(runningMode())"),
                 "单字典在跑，参数行却写着「计划」");
+        ok("参数行不另起一套判据",
+                !ma.contains("String mode = planModeActive()")
+                        && !ma.contains("String mode = usePlanMode ?"),
+                "三处各判一次 → 迟早各说各话");
+        ok("字典行 / 状态行 / 参数行共用同一个判据",
+                countOf(ma, "RUN_PLAN.equals(runningMode())") >= 3,
+                "少于 3 处说明还有一层自己判了一遍");
         ok("单字典可用性预检走 planModeActive",
                 ma.contains("!planModeActive() && currentDictPath != null"),
                 "终态计划时跳过预检 → 拿坏字典就开跑");

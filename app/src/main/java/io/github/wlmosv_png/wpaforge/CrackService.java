@@ -2914,7 +2914,21 @@ public class CrackService extends Service {
         if (p == null) {
             try { p = DictPlan.load(DictPlan.fileFor(this, key)); } catch (Throwable t) { return; }
         }
-        if (p == null || p.items.isEmpty() || p.state.isTerminal()) return;
+        if (p == null || p.items.isEmpty()) return;
+        if (p.state.isTerminal()) {
+            /* 1.9.115：已终态也得收敛成员。
+             *
+             * 旧实现这里直接 return，于是「先暂停、再停止」留下的
+             * local=PAUSED 永远修不掉 —— 管理页显示「计划已结束」+
+             * 「第 1 本 已暂停」，用户以为还能继续那一本。
+             * settleMembers() 幂等：没有残留时返回 0、不写盘。 */
+            if (p.settleMembers() > 0) {
+                p.save(DictPlan.fileFor(this, key));
+                log(L.s("计划已是终态，已把残留的活动成员收敛为已停止",
+                        "plan already terminal; leftover active members settled to stopped"));
+            }
+            return;
+        }
         p.apply(DictPlan.Outcome.STOPPED);
         if (!p.save(DictPlan.fileFor(this, key))) {
             /* 落盘失败必须说出来 —— 否则下次启动会「自动继续」一个用户以为已停的计划。 */

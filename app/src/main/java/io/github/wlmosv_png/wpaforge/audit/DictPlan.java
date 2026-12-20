@@ -460,6 +460,43 @@ public final class DictPlan {
     }
 
     /**
+     * **终态收敛**：把所有还停在 RUNNING / PAUSED 的成员一并收敛为 STOPPED。
+     *
+     * <h3>为什么必须有它（1.9.115 真机）</h3>
+     * 管理页出现过这样一屏：
+     * <pre>
+     *   本目标的计划已结束（已停止）      ← 整体是终态
+     *   1. 01 内置弱口令常用   已暂停     ← 成员还停在 PAUSED
+     * </pre>
+     * 用户合理地以为「第一本还能继续跑」。
+     *
+     * <p>成因是两道「终态即返回」把收敛这一步吞掉了：
+     * <ul>
+     *   <li>{@link #apply} 开头 {@code if (state.isTerminal()) return;} ——
+     *       一旦顶层先变成终态，后面那条 {@code Outcome.STOPPED} 再也不更新成员；</li>
+     *   <li>{@code CrackService.planStop()} 同样在 {@code state.isTerminal()} 时
+     *       直接 return，于是「先暂停、再停止」的历史残留永远修不掉。</li>
+     * </ul>
+     *
+     * <p>根治法：把「进入终态」当成一次**收敛事件**而不是一个标志位 ——
+     * apply 每次进终态都收敛一遍，planStop 即使已终态也收敛一遍（幂等、便宜）。
+     * 于是「整体终结 + 成员还活着」在结构上不可能出现。
+     *
+     * @return 被收敛的成员数
+     */
+    public int settleMembers() {
+        int n = 0;
+        for (Item it : items) {
+            if (it == null) continue;
+            if (it.local == State.RUNNING || it.local == State.PAUSED) {
+                it.local = State.STOPPED;
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
      * 就地套用一步转移。
      *
      * <p><b>终态是绝对的</b>：一旦 {@link State#isTerminal()} 为真
@@ -469,6 +506,9 @@ public final class DictPlan {
      */
     public Step apply(Outcome out) {
         if (state.isTerminal() || items.isEmpty()) {
+            /* 已经是终态：不再接受新结论，但**必须顺带收敛成员**。
+             * 否则「先暂停 → 再停止」留下的 PAUSED 成员会永远挂在终态计划上。 */
+            settleMembers();
             return new Step(state, index, false, state.isTerminal(),
                     "终态/空计划：不再接受新的结论");
         }
@@ -489,6 +529,9 @@ public final class DictPlan {
         }
         state = s.state;
         index = s.index;
+        /* 这一步刚把计划推进到终态（命中 / 用户停止 / 全部跑完）——
+         * 立刻收敛成员，别等下一个调用者。 */
+        if (state.isTerminal()) settleMembers();
         return s;
     }
 

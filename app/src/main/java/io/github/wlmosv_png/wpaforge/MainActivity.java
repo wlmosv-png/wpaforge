@@ -1363,18 +1363,31 @@ public class MainActivity extends Activity {
      * 之前两者会不一致，导致"显示已暂停但按钮还能点开始"这种矛盾。
      */
     private void syncButtons() {
-        boolean running = false;
-        boolean paused = false;
-        for (TaskQueue.Task t : queueCache) {
-            if (t.state == TaskQueue.State.RUNNING) running = true;
-            if (t.state == TaskQueue.State.PAUSED) paused = true;
-        }
-        boolean active = running || paused;
+        /* 判据收敛到**本目标**（1.9.115）。
+         *
+         * 旧实现遍历整条队列，只要别处有一条 PAUSED 就把「开始破解」永久禁用 ——
+         * 真机实测：队列里有 2 个网络的暂停任务时，当前网络什么都没在跑，
+         * 「开始」却是灰的，用户只能点「停止」再开始，正是他抱怨的那件事。
+         *
+         * 三个按钮的语义（与 runningMode()/交接语义自洽）：
+         *   · 开始 = 用当前目标+当前字典**新建**一条（本目标正在跑时才禁）；
+         *   · 继续/暂停 = 接着跑本目标那条 PAUSED（有活动任务才可用）；
+         *   · 停止 = 作废本目标的活动任务（有活动任务才可用）。
+         */
+        final TaskQueue.State ts = targetQueueState();
+        final boolean running = ts == TaskQueue.State.RUNNING;
+        final boolean paused = ts == TaskQueue.State.PAUSED;
+        final boolean active = running || paused || ts == TaskQueue.State.PENDING;
 
         // 1.9.68：禁用态不再整体 alpha 压暗（文字会灰到看不清），
         // 改为「底色不变、文字转次级色」，按钮尺寸与基线在所有状态下完全稳定。
         if (startBtn != null) {
-            setActionEnabled(startBtn, !active, ON_ACCENT);
+            /* 只有在**本目标正在跑**时才禁「开始」。
+             *
+             * 暂停时仍然可点：用户换了字典/跑法后点「开始」就是「用现在这本重新跑」，
+             * 入队前会先作废那条暂停任务（见 startConnectAfterGuards）。
+             * 这一条把「必须先停止」从界面上彻底去掉。 */
+            setActionEnabled(startBtn, !running, ON_ACCENT);
             startBtn.setText(L.s("开始破解", "Start"));
         }
         if (pauseBtn != null) {
@@ -9357,8 +9370,11 @@ public class MainActivity extends Activity {
         final io.github.wlmosv_png.wpaforge.audit.DictPlan stalePlan = planOnDisk();
         /* 提示只陈述事实，不再写「点此行处理」—— 那会引导用户点到计划管理里去，
          * 而他此刻想看的是字典。入口在字典页底部，那里有明确的名字。 */
+        /* 行首那个全角空格是历史排版 hack（当年这一行跟上一段挤在同一行）。
+         * 现在它前面可能还有 switchHint，拼出来就是「…不用先停止　\n上一份…」——
+         * 行尾挂一个看不见的空格。去掉。 */
         final String staleNote = (stalePlan != null && stalePlan.state.isTerminal())
-                ? L.s("　\n上一份多字典计划已结束（" + stalePlan.items.size()
+                ? L.s("\n上一份多字典计划已结束（" + stalePlan.items.size()
                                 + " 本 · " + io.github.wlmosv_png.wpaforge.audit.DictPlan
                                 .stateLabel(stalePlan.state) + "）",
                         "\nprevious multi-dictionary plan finished ("
@@ -12977,17 +12993,45 @@ public class MainActivity extends Activity {
      *
      * <p>现在两处都调本方法。
      */
-    private TaskQueue.State currentQueueState() {
-        // 运行/待处理优先（有任务在动就不是"暂停"）
+    /**
+     * **本目标**的队列状态 —— 全页唯一判据（1.9.115）。
+     *
+     * <h3>为什么必须按目标</h3>
+     * 旧实现（{@code currentQueueState}）和 {@code syncButtons} 都遍历**整个队列**，
+     * 于是只要队列里任何位置有一条 PAUSED —— 哪怕属于**另一个 Wi-Fi**、
+     * 哪怕是一周前的 —— 当前目标就会：
+     * <ul>
+     *   <li>「开始破解」永久禁用（用户换了目标、换了字典也点不动）；</li>
+     *   <li>日志区显示「已暂停 · 点继续接着跑」，可本目标一条任务都没有；</li>
+     *   <li>「继续」可点，但它跑的是**别的网络**的那条。</li>
+     * </ul>
+     * 真机实测（2026-12-20，队列里 7 条跨 2 个目标）：这就是用户说的
+     * 「难道只有停止才管用吗」的另一半 —— 连「开始」都不给点。
+     *
+     * <p>RUNNING / PENDING 优先于 PAUSED（有任务在动就不算暂停），
+     * 只在**同一目标**范围内比较。
+     */
+    private TaskQueue.State targetQueueState() {
+        final String key = currentTargetKey();
+        TaskQueue.State paused = null;
         for (TaskQueue.Task t : queueCache) {
-            if (t.state == TaskQueue.State.RUNNING || t.state == TaskQueue.State.PENDING) {
-                return t.state;
+            if (t == null) continue;
+            if (!key.isEmpty()
+                    && !key.equals(io.github.wlmosv_png.wpaforge.audit.TriedSet
+                            .targetKey(t.bssid, t.ssid))) continue;
+            if (t.state == TaskQueue.State.RUNNING) return TaskQueue.State.RUNNING;
+            if (t.state == TaskQueue.State.PENDING) {
+                if (paused == null) paused = TaskQueue.State.PENDING;
+                continue;
             }
+            if (t.state == TaskQueue.State.PAUSED && paused == null) paused = TaskQueue.State.PAUSED;
         }
-        for (TaskQueue.Task t : queueCache) {
-            if (t.state == TaskQueue.State.PAUSED) return TaskQueue.State.PAUSED;
-        }
-        return null;
+        return paused;
+    }
+
+    /** 兼容旧调用：语义已收敛到「本目标」。 */
+    private TaskQueue.State currentQueueState() {
+        return targetQueueState();
     }
 
     /**
@@ -13110,6 +13154,8 @@ public class MainActivity extends Activity {
 
     /** 进度模型当前对应的任务 id（用于判断是否需要从队列重新灌数）。 */
     private String pgSeedTaskId = "";
+    /** 进度模型当前归属的目标键 —— 换目标必须整体归零（1.9.115）。 */
+    private String pgModelTargetKey = "";
 
     private void renderProgressCardState() {
         String text;
@@ -13563,6 +13609,29 @@ public class MainActivity extends Activity {
 
     /** 从任务对象 + 引擎回调同步模型字段（纯赋值，不算数、不碰 View）。 */
     private void syncProgressModel(int liveTested) {
+        /* 模型必须绑定**目标**（1.9.115）。
+         *
+         * 这些 pg* 字段是整页共用的单例：换目标后如果不清，进度卡就把
+         * 上一个目标的「已执行 / 总数 / 排除」继续画在新目标名下
+         * （真机实测：切到一条任务都没有的网络，仍显示「已试 7 / 1,944」）。
+         *
+         * 判据只看「目标键变没变」：
+         *   · 变了 → 全部归零，等新目标自己的任务来灌；
+         *   · 没变 → 按任务走（含任务结束后的结论保留）。
+         */
+        final String key = currentTargetKey();
+        if (!key.equals(pgModelTargetKey)) {
+            pgModelTargetKey = key;
+            pgSeedTaskId = "";
+            pgDictSize = 0;
+            pgExec = 0;
+            pgExcluded = 0;
+            pgPhase = 1;
+            pgPhaseDone = 0;
+            pgPhaseTotal = 0;
+            pgRecheck = 0;
+            pgHit = 0;
+        }
         io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task t = runningTaskForProgress();
         if (t != null) {
             pgExec = Math.max(pgExec, t.completedCount());   // 只增不减，避免过期快照回退
@@ -13628,19 +13697,16 @@ public class MainActivity extends Activity {
      */
     private io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task runningTaskForProgress() {
         try {
-            if (queueCache != null) {
-                for (io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task t : queueCache) {
-                    if (t != null
-                            && (t.state == io.github.wlmosv_png.wpaforge.audit.TaskQueue.State.RUNNING
-                                || t.state == io.github.wlmosv_png.wpaforge.audit.TaskQueue.State.PAUSED)) {
-                        return t;
-                    }
-                }
-            }
+            /* 1.9.115：同样收敛到「本目标」。
+             *
+             * 旧实现遍历整条队列 —— 进度卡（百分比 / 已执行 / 总数）会显示
+             * **别的网络**那条任务的数字，而顶部写的是当前网络。
+             * 这是「同屏两组数字互相打架」的又一个来源。 */
+            return liveQueueTaskForTarget(currentTargetKey());
         } catch (Throwable ignored) {
             // 展示用辅助：任何异常都不该影响破解主流程
+            return null;
         }
-        return null;
     }
 
     private void hideResultCard() {
@@ -14309,12 +14375,21 @@ public class MainActivity extends Activity {
         connectEmptyHint.setVisibility(empty ? View.VISIBLE : View.GONE);
         if (empty) {
             if (!streamLines.isEmpty()) {
-                // 有日志、但当前级别把它们全筛掉了 —— 这跟「没有日志」是两回事，
-                // 不能让用户以为任务没在动。
-                connectEmptyHint.setText(L.s(
-                        "已按「关键」筛选\n共 " + streamLines.size() + " 行 · 点「全部」查看",
-                        "Filtered to Key\n" + streamLines.size()
-                                + " lines · tap “All” to view"));
+                /* 有日志、但当前筛选把它们全挡掉了 —— 跟「没有日志」是两回事。
+                 *
+                 * 旧实现把文案**写死**成「已按「关键」筛选 … 点「全部」查看」，
+                 * 于是真机出现死循环（2026-12-20 实测）：
+                 *   ① 那 2 行其实属于 DETAIL（诊断类）；
+                 *   ② 「全部」按设计**不含** DETAIL，点它页面毫无变化；
+                 *   ③ 提示却继续写着「点「全部」查看」……
+                 * 用户连点两次「全部」，屏幕上什么都不会发生。
+                 *
+                 * 现在文案由**当前筛选态**推导，永远指向真正该点的那一枚：
+                 *   · 关键态 → 内容里有非关键行 → 点「全部」
+                 *   · 全部态 → 剩下的都是诊断 → 点「详情」
+                 *   · 详情态 → 仍为空说明一行都渲染不出来 → 直说
+                 */
+                connectEmptyHint.setText(filterEmptyHint(streamLines.size()));
             } else {
                 boolean ready = targetNet != null && currentDict != null && !currentDict.isEmpty();
                 // U2：这里**必须**看队列状态，不能只看「有没有选目标」。
@@ -14342,6 +14417,49 @@ public class MainActivity extends Activity {
                                 "\n\nTap “?” at the top right to see how it works"));
             }
         }
+    }
+
+    /**
+     * 「有日志但一行都显示不出来」时该怎么说 —— 由**当前筛选态**推导。
+     *
+     * <p>与 {@code LogFilter.visible(kind, keyOnly, detail)} 是同一条规则的两面：
+     * 前者决定「显示什么」，这里决定「没显示时告诉用户下一步点哪」。
+     * 两者必须一起改，否则就会出现「提示让人点『全部』，而『全部』不显示那些行」。
+     *
+     * @param total 缓冲区里的总行数（{@code streamLines.size()}）
+     */
+    private String filterEmptyHint(int total) {
+        if (streamKeyOnly) {
+            /* 关键态还藏着东西：其中可能有非关键行。
+             * 判断一下「全部」态能不能多出东西，不能就直接指向「详情」。 */
+            final boolean allWouldShowMore = countVisible(false, streamDetailMode) > 0;
+            return allWouldShowMore
+                    ? L.s("已按「关键」筛选\n共 " + total + " 行 · 点「全部」查看更多",
+                          "Filtered to Key\n" + total + " lines · tap “All” for more")
+                    : L.s("已按「关键」筛选\n共 " + total + " 行都是诊断信息 · 点「详情」查看",
+                          "Filtered to Key\nall " + total
+                                  + " lines are diagnostics · tap “Detail”");
+        }
+        if (!streamDetailMode) {
+            /* 全部态仍为空：剩下的全是 DETAIL（诊断），只有「详情」能看到。 */
+            return L.s("共 " + total + " 行都是诊断信息\n点「详情」查看（自检 / 底层事件）",
+                    "All " + total + " lines are diagnostics\n"
+                            + "tap “Detail” (startup checks / low-level events)");
+        }
+        /* 详情态已经最宽了，还渲染不出来 —— 这是真异常，如实说，别继续指路。 */
+        return L.s("共有 " + total + " 行记录，但都渲染不出来\n请点「清空」后重试",
+                total + " lines recorded but none could be rendered\n"
+                        + "tap “Clear” and try again");
+    }
+
+    /** 在给定筛选态下会显示多少行（只数，不渲染）。 */
+    private int countVisible(boolean keyOnly, boolean detail) {
+        int n = 0;
+        for (LogLine l : streamLines) {
+            if (io.github.wlmosv_png.wpaforge.ui.LogFilter
+                    .visible(l.kind, keyOnly, detail)) n++;
+        }
+        return n;
     }
 
     /** 破解页显示当前模式 */
@@ -14465,13 +14583,17 @@ public class MainActivity extends Activity {
      * @return 正在 RUNNING 的任务；没有则返回第一条 PAUSED；都没有返回 null
      */
     private TaskQueue.Task liveQueueTask() {
-        TaskQueue.Task paused = null;
-        for (TaskQueue.Task t : queueCache) {
-            if (t == null) continue;
-            if (t.state == TaskQueue.State.RUNNING) return t;
-            if (t.state == TaskQueue.State.PAUSED && paused == null) paused = t;
-        }
-        return paused;
+        /* 1.9.115：**只看本目标**。
+         *
+         * 旧实现遍历整条队列、不看目标。真机实测（2026-12-20，队列里跨 2 个网络）：
+         * 切到一个**一条任务都没有**的网络后，字典行仍写着
+         * 「已暂停 · <另一个网络的字典> 7/1944」、进度卡仍显示那个网络的
+         * 0.36%、「继续」也还亮着 —— 整个破解页在展示别的网络的状态。
+         *
+         * 这里不再自己遍历：唯一实现是 {@link #liveQueueTaskForTarget(String)}，
+         * 本方法只是「当前目标」的简写。这样任何调用点都不可能再串目标
+         * ——比逐个替换调用点更可靠（后者会漏）。 */
+        return liveQueueTaskForTarget(currentTargetKey());
     }
 
     /**
@@ -15743,10 +15865,44 @@ public class MainActivity extends Activity {
             // 走唯一写入口（同步工作台 + 快照 + 两张卡），不手写 currentDict 字段
             applyDict(java.util.Collections.<Candidate>emptyList(), "", "", "");
         }
+        refreshAllTargetDependentUi();
+    }
+
+    /**
+     * **所有随目标变化的显示，一处列全、一处调用**（1.9.115）。
+     *
+     * <h3>为什么要收敛成一个方法</h3>
+     * 换目标原本是手写一串刷新，实测（2026-12-20 虚拟屏）漏了整整四项：
+     * <pre>
+     *   切到一条任务都没有的网络后：
+     *     顶部目标      → 新网络 ✓
+     *     字典行/状态行  → 新网络 ✓
+     *     进度卡大字     → 仍写「已暂停」        ✗ 没重画
+     *     百分比         → 仍是「0.36%」         ✗ 没重画
+     *     已试/总数      → 仍是「7 / 1,944」      ✗ 模型没清
+     *     计划行/按钮    → 仍是上一个目标的状态    ✗ 没重画
+     * </pre>
+     * 这就是「换目标后整个页面在展示别的网络」的真相：不是某一处算错，
+     * 而是<b>刷新清单散落在调用方</b>，谁加新显示就多一个漏点。
+     *
+     * <p>现在：凡是与目标有关的显示都必须在下面出现一次，
+     * 任何「换了目标」的路径只调这一个方法。加新显示时改这里，
+     * 不必再去每一条调用路径上补。
+     */
+    private void refreshAllTargetDependentUi() {
         updateTargetLabel();
-        refreshSkippedForCurrentDict();
         updateConnectDict();
         updateDictStatus();
+        refreshSkippedForCurrentDict();
+        refreshPlanLine();
+        updateConnectMode();
+        /* 进度卡：先让模型按新目标重新对齐（见 syncProgressModel），再统一渲染。
+         * 顺序不能反 —— renderProgressCardState 内部会 seed 一次，
+         * 但模型里如果还留着旧目标的任务 id，seed 会因为 id 相同而跳过。 */
+        syncProgressModel(0);
+        renderProgressCardState();
+        renderQueue();
+        syncButtons();
     }
 
     /**
@@ -16133,6 +16289,33 @@ public class MainActivity extends Activity {
      * 能在入队前完成——否则检测结果还没回来，任务就已经入队开跑了。
      */
     private void startConnectAfterGuards() {
+        /* 「开始」的语义是**用当前目标 + 当前字典重新开始**（1.9.115）。
+         *
+         * 所以入队前必须作废本目标上一条跑法的活动任务 —— 否则会同时存在
+         * 一条 PAUSED（旧的）和一条新的，「继续」与「开始」指向不同任务，
+         * 又回到「用户在两个按钮之间猜」的老问题。
+         *
+         * 这是 1.9.114 交接口径的补齐：换字典会交接，**直接点开始也要交接**。
+         * 计划模式例外 —— 那里由 applyPlanOverrides / loadPlanForRun 接管，
+         * 计划任务本身就是本次要跑的东西，不能作废。
+         */
+        if (!planModeActive()) {
+            final int dropped = TaskQueue
+                    .stopAllLiveTasksForTarget(this, currentTargetKey());
+            if (dropped > 0) {
+                appendStreamColored(L.f(
+                        "已作废本目标 %d 条未完任务（「开始」= 用当前字典重新跑；已试记录保留）",
+                        "%d unfinished task(s) voided for this target "
+                                + "(Start = run again with the current dictionary; "
+                                + "tried records kept)",
+                        dropped), ACCENT);
+                queueCache.clear();
+                queueCache.addAll(TaskQueue.load(this));
+                renderQueue();
+                renderProgressCardState();
+            }
+        }
+
         // 只有 Root 一条通道
         final int mode = Prefs.mode(this);
         RootProber.CheckResult chk = RootProber.check(this);

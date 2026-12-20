@@ -603,6 +603,41 @@ public final class DictPlan {
         return true;
     }
 
+    /**
+     * 按**文件路径**移除计划成员（1.9.116）。
+     *
+     * <h3>为什么不能沿用「渲染时的下标」</h3>
+     * 界面上的「计划 #N」徽标与行菜单里的「从计划移除」原本用同一个
+     * {@code planOrderByPath} 快照取下标，再调 {@link #removeAt(int)}。
+     * 快照是**上一次渲染时**的，一旦磁盘上的计划被别处改过
+     * （破解页的管理弹窗、服务端推进、或用户在两个页面之间来回切），
+     * 下标就对不上：
+     * <pre>
+     *   界面记得「07 是第 4 项」→ removeAt(3)
+     *   盘上其实只剩 3 项       → 越界 → return false
+     *   → 什么都不做，也不给任何提示
+     * </pre>
+     * 用户点「从计划移除」，界面毫无反应，再点还是一样 —— 而计划其实没变过。
+     *
+     * <p>按路径查是幂等的：只要那本还在计划里，无论它在第几位都能删对；
+     * 真的不在计划里则返回 false，调用方据此如实说明，而不是静默。
+     *
+     * @return 被移除的条目数（同名重复条目会一起移除，正常情况是 1）
+     */
+    public int removeByPath(String path) {
+        if (path == null || path.isEmpty()) return 0;
+        int n = 0;
+        for (int i = items.size() - 1; i >= 0; i--) {
+            Item it = items.get(i);
+            if (it != null && path.equals(it.path)) {
+                items.remove(i);
+                n++;
+            }
+        }
+        if (n > 0) clampIndex();
+        return n;
+    }
+
     /** 上移 / 下移（交换顺序，进度与身份跟着条目走）。 */
     public boolean move(int i, int delta) {
         int j = i + delta;
@@ -1076,18 +1111,28 @@ public final class DictPlan {
      * <p>界面与通知栏只出现这些词；{@code RUNNING} / {@code DONE_MISS}
      * 这类枚举名是内部词汇，不该出现在用户面前。
      */
+    /**
+     * 状态的界面名 —— **双语**（1.9.116）。
+     *
+     * <p>旧实现是硬编码中文，而调用点全都在 {@code L.s(...)} 的双语串里拼它，
+     * 于是英文界面会出现「plan finished (已停止)」这种半中半英。
+     * 8 个调用点共享这里，改一处即全部修好 —— 这正是它该待在模型层的原因。
+     *
+     * <p>注意不能用 {@code static final} 常量缓存：{@code L.s} 的结果取决于
+     * 运行时的语言设置，类加载时求值会锁死在当时的语言上。
+     */
     public static String stateLabel(State s) {
-        if (s == null) return "未开始";
+        if (s == null) return L.s("未开始", "not started");
         switch (s) {
-            case IDLE:      return "未开始";
-            case RUNNING:   return "进行中";
-            case PAUSED:    return "已暂停";
-            case STOPPED:   return "已停止";
-            case DONE_MISS: return "全部跑完，未命中";
-            case DONE_HIT:  return "已命中";
-            case BLOCKED:   return "被阻塞（环境不可用）";
-            case ERROR:     return "出错";
-            default:        return "未知";
+            case IDLE:      return L.s("未开始", "not started");
+            case RUNNING:   return L.s("进行中", "running");
+            case PAUSED:    return L.s("已暂停", "paused");
+            case STOPPED:   return L.s("已停止", "stopped");
+            case DONE_MISS: return L.s("全部跑完，未命中", "exhausted, no hit");
+            case DONE_HIT:  return L.s("已命中", "hit");
+            case BLOCKED:   return L.s("被阻塞（环境不可用）", "blocked (environment)");
+            case ERROR:     return L.s("出错", "error");
+            default:        return L.s("未知", "unknown");
         }
     }
 

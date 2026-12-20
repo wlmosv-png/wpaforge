@@ -11107,6 +11107,12 @@ public class MainActivity extends Activity {
             showPlanPicker();
             return;
         }
+        /* 与字典管理页同一套自愈（1.9.116）：终态计划的活动成员收敛为已停止。
+         * 两个页面都会显示成员状态，判据必须一致，否则同一份计划两处不同说法。 */
+        if (p.state.isTerminal() && p.settleMembers() > 0) {
+            p.save(io.github.wlmosv_png.wpaforge.audit.DictPlan
+                    .fileFor(this, currentTargetKey()));
+        }
         final io.github.wlmosv_png.wpaforge.audit.DictPlan running = livePlan();
         final boolean executing = running != null
                 && running.state == io.github.wlmosv_png.wpaforge.audit.DictPlan.State.RUNNING;

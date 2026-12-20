@@ -376,8 +376,94 @@ public class DictActivity extends Activity {
      * 这里只用用户能理解的说法：「多字典计划」「已证实错误」「没确定的」。
      * 不出现 L1/L2/L3、账本、候选、targetKey 这些内部术语。
      */
+    /**
+     * 计划卡片的摘要行（唯一构造点）。
+     *
+     * @see #renderPlanCard() 里关于「两页互斥暗示」的说明
+     */
+    private String planSummaryText(DictPlan p) {
+        final int pct = Math.round(p.progress() * 100);
+        final String policy = p.autoAdvance
+                ? L.s("自动连跑", "auto-advance") : L.s("单本停", "stop each");
+        final String count = L.f("%d 本", "%d dictionaries", p.items.size());
+
+        if (p.state.isTerminal()) {
+            /* 终态：说清「已结束 / 结论」，并指出还能做什么。
+             * 不写「当前第 K 本」—— 终止的计划没有当前。 */
+            final String label = DictPlan.stateLabel(p.state);
+            return L.f("%s · 已结束（%s）· 进度 %d%% · 想再跑请先重置进度",
+                    "%s · finished (%s) · %d%% · reset progress to run again",
+                    count, label, pct);
+        }
+        if (p.state == DictPlan.State.RUNNING) {
+            return L.f("%s · 正在跑第 %d 本 · 进度 %d%% · %s",
+                    "%s · running #%d · %d%% · %s",
+                    count, p.displayIndex(), pct, policy);
+        }
+        if (p.state == DictPlan.State.PAUSED) {
+            return L.f("%s · 已暂停在第 %d 本 · 进度 %d%% · %s",
+                    "%s · paused at #%d · %d%% · %s",
+                    count, p.displayIndex(), pct, policy);
+        }
+        /* IDLE / BLOCKED / ERROR：计划本身还没开跑（或跑不动）。 */
+        return L.f("%s · %s · 进度 %d%% · %s",
+                "%s · %s · %d%% · %s",
+                count, DictPlan.stateLabel(p.state), pct, policy);
+    }
+
+    /**
+     * 计划成员的条数自愈（1.9.116）。
+     *
+     * <h3>为什么必须自愈而不是只在加入时填</h3>
+     * {@code DictPlan.Item.dictSize} 只在 {@link #addEntriesToPlan} 里写一次。
+     * 旧版本加入的成员、或从别处（破解页、恢复路径）派生的成员，这个字段是 0，
+     * 于是计划卡片显示成「0/0」，而同一本字典在下方列表里明明写着
+     * 「20 万条」—— 同一屏两个数字打架。
+     *
+     * <p>更严重的是它不只是显示问题：{@code DictPlan.Item.progress()} 里
+     * {@code if (dictSize <= 0) return 0f}，于是整份计划的「进度」永远 0%，
+     * 摘要行也一直是「进度 0%」。
+     *
+     * <p>所以这里做一次**幂等回填**：文件还在就现场数一遍并落盘。
+     * 数条数走 {@code DictStore} 的缓存（key = 路径@大小），重复调用几乎零成本；
+     * 只有确实有变化时才 save，不会在每次刷新时写盘。
+     *
+     * @return 被回填的成员数
+     */
+    private int healPlanItemSizes(DictPlan p) {
+        if (p == null || p.items.isEmpty()) return 0;
+        /* 终态计划的活动成员必须在**读入时**也收敛（1.9.116）。
+         *
+         * 1.9.115 的 settleMembers() 只挂在 apply() 与 planStop() 两个**写入**路径上，
+         * 于是历史遗留修不掉：真机上 b6a937d41cc3b 这份计划顶层是 STOPPED、
+         * 第 1 本却还是 PAUSED，一直显示「计划已结束 + 第 1 本 已暂停」。
+         *
+         * 收敛是幂等的，且只有真的改了才落盘，所以放在读取路径上成本为零。
+         */
+        if (p.state.isTerminal() && p.settleMembers() > 0) {
+            p.save(DictPlan.fileFor(this, planKey()));
+        }
+        int healed = 0;
+        for (DictPlan.Item it : p.items) {
+            if (it == null) continue;
+            if (it.dictSize > 0) continue;
+            if (it.path == null || it.path.isEmpty()) continue;
+            java.io.File f = new java.io.File(it.path);
+            if (!f.isFile()) continue;
+            final long n = DictStore.count(f);
+            if (n <= 0) continue;
+            it.dictSize = (int) Math.min(Integer.MAX_VALUE, n);
+            healed++;
+        }
+        if (healed > 0) p.save(DictPlan.fileFor(this, planKey()));
+        return healed;
+    }
+
     private void renderPlanCard() {
         DictPlan p = DictPlan.load(DictPlan.fileFor(this, planKey()));
+        /* 先把缺的条数补齐再渲染 —— 否则「0/0」和下方列表的「20 万条」同屏打架
+         * （见 healPlanItemSizes 的说明）。 */
+        healPlanItemSizes(p);
 
         // 计划成员的绝对路径 -> 1 起顺序号（行内「计划 #N」徽标用）。
         // 路径即计划当前真实引用的文件；改名/移动会让计划引用失效，徽标也随之消失，
@@ -421,15 +507,24 @@ public class DictActivity extends Activity {
 
         // ── 摘要行：空计划给引导，有计划给「几本 / 当前第几本 / 进度」──
         TextView hint = new TextView(this);
+        /* 摘要行必须按**计划状态**说真话（1.9.116）。
+         *
+         * 旧实现只有两种说法：空计划给引导，非空一律「共 N 本 · 当前第 K 本 ·
+         * 进度 X%」。于是真机出现这句：
+         * <pre>
+         *   破解页： 上一份多字典计划已结束（3 本 · 已停止）
+         *   字典管理：共 3 本 · 当前第 1 本 · 进度 0% · 自动连跑     ← 像在等着跑
+         * </pre>
+         * 两页对同一份计划给出互斥的暗示：一边说结束了，一边说正在排队。
+         * 用户按后者去点「开始破解」，却被告知「计划已结束」。
+         *
+         * <p>现在按状态分支，并且终态计划**不说「当前第 K 本」** ——
+         * 终止的计划没有「当前」，只有「上次停在」。
+         */
         hint.setText(p.items.isEmpty()
                 ? L.s("还没有添加字典。长按下面的字典加入，或展开后点「加入选中」。",
                 "No dictionaries yet. Long-press one below, or expand and use \"Add selected\".")
-                : L.s("共 " + p.items.size() + " 本 · 当前第 " + p.displayIndex()
-                        + " 本 · 进度 " + Math.round(p.progress() * 100) + "%"
-                        + (p.autoAdvance ? " · 自动连跑" : " · 单本停"),
-                p.items.size() + " dictionaries · now #" + p.displayIndex()
-                        + " · " + Math.round(p.progress() * 100) + "%"
-                        + (p.autoAdvance ? " · auto-advance" : " · stop each")));
+                : planSummaryText(p));
         hint.setTextSize(AmberTheme.FS_SMALL);
         hint.setTextColor(TEXT_DIM);
         hint.setPadding(0, px(4), 0, px(8));
@@ -2225,6 +2320,26 @@ public class DictActivity extends Activity {
         return String.valueOf(n);
     }
 
+    /**
+     * 「条数 + 单位」的**唯一拼法**（1.9.116）。
+     *
+     * <h3>为什么不各拼各的</h3>
+     * 旧实现是 {@code fmtCount(n) + L.s(" 条", " entries")}：
+     * {@code fmtCount} 对上万条返回「20 万」（数字与「万」之间已有空格），
+     * 再拼「 条」就得到真机上的这句：
+     * <pre>
+     *   48 B · 20 万 条 · 区间规则 · 穷举
+     *              ^ 「万」和「条」之间多了一个空格
+     * </pre>
+     * 中文排版里「20 万条」不该在那里断，而「4800 条」需要那个空格 ——
+     * 所以空格归谁管必须只有一个答案：**单位归这里管**，
+     * 调用方只给数字。
+     */
+    private static String fmtCountUnit(int n) {
+        if (n >= 10000) return L.s(fmtCount(n) + "条", fmtCount(n) + " entries");
+        return n + L.s(" 条", " entries");
+    }
+
     /** 副行：大小 · 条数 · 上次使用（文件名不重复写，标题就是它） */
     private String metaLine(DictStore.Entry e) {
         StringBuilder sb = new StringBuilder(e.sizeLabel());
@@ -2234,9 +2349,7 @@ public class DictActivity extends Activity {
          * （配置行 4 / 区间 1 亿 / 展开 20 万），写哪个都是错的。
          * 现在只有 validCount 一个数字，规则字典也能如实显示。 */
         if (e.lineCount > 0) {
-            sb.append(" · ").append(e.lineCount >= 10000
-                            ? fmtCount(e.lineCount) + L.s(" 条", " entries")
-                            : e.lineCount + L.s(" 条", " entries"));
+            sb.append(" · ").append(fmtCountUnit(e.lineCount));
         } else if (e.isRule) {
             sb.append(L.s(" · 区间规则（暂无可用条目）",
                     " \u00b7 range rule (no usable entries)"));
@@ -2435,6 +2548,21 @@ public class DictActivity extends Activity {
         refresh();
     }
 
+    /**
+     * **退出多选**的唯一实现（1.9.116）。
+     *
+     * <h3>为什么必须成对</h3>
+     * 顶部汇总行的文案判的是 {@code selectMode}：
+     * <pre>
+     *   statLabel.setText(selectMode ? "已选 N 本" : "共 15 本 · 261 KB · 跑过 5 本")
+     * </pre>
+     * 而「加入计划」那条路径只做了 {@code selected.clear()}、忘了 {@code selectMode = false}，
+     * 于是真机出现「已选 0 本」——既不是多选（一本都没选），也不显示汇总，
+     * 用户读到的意思是「选中了 0 本」，而实际状态是「不在多选」。
+     *
+     * <p>把两件事绑在一个方法里，任何「退出多选」都只能走这里，
+     * 就不会再出现只归零一半的状态。
+     */
     private void exitSelectMode() {
         selectMode = false;
         selected.clear();
@@ -2470,14 +2598,12 @@ public class DictActivity extends Activity {
                 if (DictTrash.trash(e.file.getParentFile(), e.file) != null) ok++;
                 else bad++;
             }
-            selected.clear();
-            selectMode = false;
+            exitSelectMode();   // 已含 refresh()，不必再调一次
             Toast.makeText(this, L.s("已移入 " + ok + " 本"
                             + (bad > 0 ? "，" + bad + " 本失败（已保留）" : ""),
                     "Moved " + ok + " to trash"
                             + (bad > 0 ? ", " + bad + " failed (kept)" : "")),
                     Toast.LENGTH_SHORT).show();
-            refresh();
         });
         d.show();
     }
@@ -2520,17 +2646,23 @@ public class DictActivity extends Activity {
      * 「移除」走 {@link DictPlan#removeAt} 按下标删，不删字典文件。
      */
     private void togglePlanMembership(DictStore.Entry e) {
-        boolean inPlan = planOrderByPath.containsKey(e.file.getAbsolutePath());
-        if (inPlan) {
-            DictPlan q = planEdit();
-            Integer order = planOrderByPath.get(e.file.getAbsolutePath());
-            if (order != null && order >= 1 && order - 1 < q.items.size()) {
-                q.removeAt(order - 1);
-                planEditSave();
-                refresh();
-            }
+        /* 判「在不在计划里」和「移除哪一项」都用**实时读到的计划**（1.9.116）。
+         *
+         * 旧实现用 planOrderByPath（渲染快照）+ removeAt(下标)：
+         * 磁盘一变，下标就错位，越界时 removeAt 返回 false 而调用方不看返回值 —
+         * 用户点「从计划移除」界面毫无反应，计划也没变，且没有任何提示。
+         * 按路径查是幂等的，不会错位。 */
+        final String path = e.file.getAbsolutePath();
+        DictPlan live = DictPlan.load(DictPlan.fileFor(this, planKey()));
+        final int removed = live.removeByPath(path);
+        if (removed > 0) {
+            live.save(DictPlan.fileFor(this, planKey()));
+            refresh();
+            Toast.makeText(this, L.s("已从计划移除「" + e.name + "」",
+                    "Removed \"" + e.name + "\" from the plan"), Toast.LENGTH_SHORT).show();
             return;
         }
+        /* 不在计划里（或计划刚被别处改过）→ 加入。 */
         // 加入：只加这一本（不把别的字典带进来）。
         List<DictStore.Entry> one = new ArrayList<>();
         one.add(e);
@@ -2595,6 +2727,19 @@ public class DictActivity extends Activity {
                     ", " + blocked.size() + " unusable skipped"));
         }
         Toast.makeText(this, msg.toString(), Toast.LENGTH_LONG).show();
+        /* 加入完成就把多选清掉（1.9.116）。
+         *
+         * 旧实现不清，于是真机里出现过：加完一本之后顶部一直挂着
+         * 「已选 1 本」（汇总「共 15 本 · 261 KB · 跑过 5 本」被顶掉看不到了），
+         * 而用户以为「已选」是某种持久状态。再点一次「加入选中」虽然被去重挡住，
+         * 但界面上什么反应都没有 —— 一次点了不动的操作比没有更糟。
+         *
+         * 语义：一次「加入」是一次完整动作，做完就回到「没选中」的常态。 */
+        if (added > 0 && selected != null) {
+            /* 走统一出口：selectMode 与 selected 一起归零。
+             * 只清 selected 会让顶部停在「已选 0 本」（真机实测）。 */
+            exitSelectMode();
+        }
         if (!blocked.isEmpty()) {
             /* 被拒的本必须**逐条说明原因** —— 用户需要知道是哪一本、为什么，
              * 而不是只看到「已跳过 3 本」。 */

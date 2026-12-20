@@ -9205,12 +9205,14 @@ public class MainActivity extends Activity {
          * 注意：只有「曾经启用过计划」才挂这句 —— 也不看 usePlanMode，
          * 因为进程重启后它是 false，但盘上那份终态计划确实还在，用户要能找到它。 */
         final io.github.wlmosv_png.wpaforge.audit.DictPlan stalePlan = planOnDisk();
+        /* 提示只陈述事实，不再写「点此行处理」—— 那会引导用户点到计划管理里去，
+         * 而他此刻想看的是字典。入口在字典页底部，那里有明确的名字。 */
         final String staleNote = (stalePlan != null && stalePlan.state.isTerminal())
-                ? L.s("　\n上一份计划已结束（" + stalePlan.items.size()
+                ? L.s("　\n上一份多字典计划已结束（" + stalePlan.items.size()
                                 + " 本 · " + io.github.wlmosv_png.wpaforge.audit.DictPlan
-                                .stateLabel(stalePlan.state) + "），点此行处理",
-                        "\nprevious plan finished (" + stalePlan.items.size()
-                                + " dicts) - tap here to handle it")
+                                .stateLabel(stalePlan.state) + "）",
+                        "\nprevious multi-dictionary plan finished ("
+                                + stalePlan.items.size() + " dicts)")
                 : "";
 
         if (usePlanMode) {
@@ -9270,16 +9272,27 @@ public class MainActivity extends Activity {
         }
         int n = dictCount();
         if (n == 0) {
-            dictStatus.setText(L.s("当前字典: 未选择", "Current dictionary: none") + staleNote);
+            /* 没有字典时上面那行已经写着「未选择字典 —— 点这里选择」，
+             * 这里再说一遍「当前字典: 未选择」就是同一句话的两种措辞。
+             * 只留计划提示（如果有）。 */
+            dictStatus.setText(staleNote);
             return;
         }
+        /* 这一行**不重复字典名**（1.9.112）。
+         *
+         * 成因与 sourceLabel(SRC_GENERIC) 是同一个病：上面 connectDictView 已经
+         * 写着「123 条 · 内置生成器」，这里又写「当前字典: 通用弱口令表 · 123 条」——
+         * 一句话说两遍还算小事，要命的是**两处的名字取自不同字段**
+         * （currentDictName vs sourceLabel(currentDictSource)）。字段一漂移，
+         * 同一本字典就在同一张卡上有了两个名字，用户只能理解成两本。
+         *
+         * 现在这行只说上一行**没有的**信息：预计耗时 + 会被跳过的条数。
+         * 想换名字，去改 connectDictView 那一处即可。 */
         String skip = (currentDictSkipped > 0)
-                ? L.s("（其中 " + currentDictSkipped + " 条本目标跑过，将自动跳过）",
-                      " (" + currentDictSkipped + " already tried here \u2014 will be skipped)")
+                ? L.s(" · 其中 " + currentDictSkipped + " 条本目标跑过，将自动跳过",
+                      " \u00b7 " + currentDictSkipped + " already tried here \u2014 will be skipped")
                 : "";
-        dictStatus.setText(L.s("当前字典: ", "Current dictionary: ")
-                + sourceLabel(currentDictSource) + " · " + n + L.s(" 条", " entries")
-                + skip + staleNote);
+        dictStatus.setText(L.s("约 ", "~") + Prefs.estimate(this, n) + skip + staleNote);
     }
 
     /**
@@ -9341,24 +9354,32 @@ public class MainActivity extends Activity {
          *
          * 现在：有活动任务时直接用**任务那本**的名字；没有才说「未选择」，
          * 且「未选择」不跟条数拼在一起。 */
-        final io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task liveForHeader =
-                liveQueueTask();
-        final String curNameForHeader =
-                (liveForHeader != null && liveForHeader.dictName != null
-                        && !liveForHeader.dictName.isEmpty())
-                        ? liveForHeader.dictName
-                        : (currentDictName == null ? "" : currentDictName);
-        final boolean hasCur = !curNameForHeader.isEmpty() || dictCount() > 0;
-        d.addHint(L.s("当前: ", "Now: ")
-                + (curNameForHeader.isEmpty()
-                        ? L.s("未选择", "none") : curNameForHeader)
-                + (dictCount() > 0 ? " · " + dictCount() + L.s(" 条", " entries") : "")
-                + "\n" + L.s("本目标: ", "This target: ")
-                + targetDisplayForPanel()
-                + (tried.size() > 0
-                        ? L.s(" · 已试过 " + tried.size() + " 条（会自动跳过）",
-                              " \u00b7 " + tried.size() + " already tried (auto-skipped)")
-                        : ""));
+        /* 顶部状态行必须**跟着跑**（1.9.112）。
+         *
+         * 用户原话：「跑字典的时候既然字典选择页面显示剩余多少，就应该同步状态，
+         *   下面已经在跑 上面没变化也不行」。
+         *
+         * 旧实现是一次性 d.addHint(字符串)：打开弹窗时算一遍就冻住了。
+         * 之后任务推进、接力切到下一本、甚至跑完停止，这一行都不再变。
+         *
+         * 现在：自持 TextView + 1 秒心跳，数据源与破解页完全同源
+         * （见 dictSourceHeaderText），不另算速率/ETA，不造第二口径。
+         * 心跳靠 raw().isShowing() 自杀，弹窗一关就不再跑。 */
+        final int triedForHeader = tried.size();
+        final TextView srcHeader = new TextView(this);
+        srcHeader.setTextSize(AmberTheme.FS_SMALL);
+        srcHeader.setTextColor(TEXT_DIM);
+        srcHeader.setLineSpacing(px(4), 1f);
+        srcHeader.setText(dictSourceHeaderText(triedForHeader));
+        d.addView(srcHeader);
+        final Runnable srcHeaderTick = new Runnable() {
+            @Override public void run() {
+                if (!d.raw().isShowing()) return;
+                srcHeader.setText(dictSourceHeaderText(triedForHeader));
+                ui.postDelayed(this, 1000);
+            }
+        };
+        ui.postDelayed(srcHeaderTick, 1000);
 
         d.addIconItem(DictIcons.Kind.PROFILE,
                 L.s("已知密码线索", "Known hints"),
@@ -9393,29 +9414,62 @@ public class MainActivity extends Activity {
                 SRC_FILE.equals(currentDictSource),
                 dd -> showDictPicker());
 
+        /* 标题取 DerivedDicts.generatorName()，与顶部「当前:」和磁盘文件名同源。
+         * 写死「通用弱口令表」就是上面那段注释说的第二名字。 */
         d.addIconItem(DictIcons.Kind.GENERIC,
-                L.s("通用弱口令表", "Generic weak list"),
+                io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName(),
                 L.s("不看目标", "Target-agnostic") + " · " + generic + L.s(" 条 · 约 ", " entries \u00b7 ~")
                         + Prefs.estimate(this, generic),
                 SRC_GENERIC.equals(currentDictSource),
                 dd -> buildGenericDict());
 
-        // ── 多字典计划（第一批补齐：与上面四种「单本字典」并列的第二种模式）──
+        /* ── 多字典计划：这是**唯一**的计划入口（1.9.112）──
+         *
+         * 三种状态必须说清，否则用户会把「上一次跑过的计划」当成「现在要跑的计划」：
+         *   ① 没建过 → 引导去建；
+         *   ② 已建但已结束（终态）→ 明说「已结束」，点进去看/清理/重置；
+         *   ③ 已建且未结束（在跑 / 暂停 / 待跑）→ 显示进度，点进去管理顺序。
+         *
+         * 选中态只看 planModeActive()：终态不算"正在用"，
+         * 否则会出现「勾着多字典、页面却在单字典跑」的矛盾。
+         */
         {
             io.github.wlmosv_png.wpaforge.audit.DictPlan plan =
                     io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
                             io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, currentTargetKey()));
-            String planSub = plan.items.isEmpty()
-                    ? L.s("还没建。可在字典管理页把几本字典排成一个顺序", "Not built. Order several dictionaries in dictionary management")
-                    : L.f("已建 %d 本 · 按顺序自动接力 · %s",
-                          "%d dictionaries · auto-relay in order · %s",
-                          plan.items.size(),
-                          plan.autoAdvance ? L.s("自动连跑", "auto-advance") : L.s("单本停", "stop each"));
+            final boolean built = plan != null && !plan.items.isEmpty();
+            final boolean finished = built && plan.state.isTerminal();
+            final boolean active = planModeActive();
+
+            String planSub;
+            if (!built) {
+                planSub = L.s("还没建。把几本字典排成一个顺序，跑完一本自动接下一本",
+                        "Not built. Order several dictionaries; each one hands off to the next");
+            } else if (finished) {
+                planSub = L.f("已结束（%d 本 · %s）· 点进去可查看/清理/重置",
+                        "Finished (%d dictionaries · %s) · tap to view/clear/reset",
+                        plan.items.size(),
+                        io.github.wlmosv_png.wpaforge.audit.DictPlan.stateLabel(plan.state));
+            } else {
+                io.github.wlmosv_png.wpaforge.audit.DictPlan.Progress pg = plan.snapshot();
+                planSub = L.f("在跑：第 %d/%d 本 · 完成 %d · 剩余 %d 本 · %s",
+                        "Running: #%d/%d · done %d · %d left · %s",
+                        plan.displayIndex(), plan.items.size(),
+                        pg.done, pg.waiting + pg.running,
+                        plan.autoAdvance ? L.s("自动连跑", "auto-advance")
+                                : L.s("单本停", "stop each"));
+            }
+
+            /* 点击去向按语义分：没建过 → 去建（picker）；已建（不论终态）→ 管理页。
+             * 绝不在这里替用户"自动选计划"，那会让用户以为已经切换了模式。 */
             d.addIconItem(DictIcons.Kind.LIST,
                     L.s("多字典计划（按顺序接力）", "Multi-dictionary plan (relay)"),
                     planSub,
-                    usePlanMode,
-                    dd -> showPlanPicker());
+                    active,
+                    dd -> {
+                        if (!built) showPlanPicker();
+                        else showPlanManager();
+                    });
         }
 
         d.addItem(L.s("怎么选？看说明", "Which one? Read this"), dd -> showDictGuide());
@@ -9497,9 +9551,80 @@ public class MainActivity extends Activity {
         return sourceLabel(code);
     }
 
+    /**
+     * 字典选择页顶部那行状态（1.9.112）。
+     *
+     * <h4>为什么是方法，而不是一段拼好的字符串</h4>
+     * 用户原话：「跑字典的时候既然字典选择页面显示剩余多少，就应该同步状态，
+     * 下面已经在跑 上面没变化也不行」。
+     *
+     * <p>数据源与破解页**完全同源**：{@link #liveQueueTask()}（队列是执行的真相）
+     * → 没有活动任务时才是 {@code currentDictName} / {@link #dictCount()}。
+     *
+     * <p>进度只写「已完成 / 总条数 / 剩几条」这些**确定事实**，
+     * 不写速率与剩余时间 —— 那两个数由进度卡按服务回调的原始值统一渲染，
+     * 这里再算一遍就会出现「上面 3 分钟、下面 7 分钟」的第二口径。
+     *
+     * @param triedCount 本目标已试过的条数（弹窗打开时取一次，避免每秒读盘）
+     */
+    private String dictSourceHeaderText(int triedCount) {
+        final io.github.wlmosv_png.wpaforge.audit.TaskQueue.Task live = liveQueueTask();
+        final String name = (live != null && live.dictName != null && !live.dictName.isEmpty())
+                ? live.dictName
+                : (currentDictName == null ? "" : currentDictName);
+        final int dictTotal = dictCount();
+
+        final StringBuilder sb = new StringBuilder();
+        sb.append(L.s("当前: ", "Now: "))
+                .append(name.isEmpty() ? L.s("未选择", "none") : name);
+        if (dictTotal > 0) sb.append(" · ").append(dictTotal).append(L.s(" 条", " entries"));
+
+        if (live != null) {
+            final int done = live.completedCount();
+            final int total = live.dictSize > 0 ? live.dictSize : dictTotal;
+            sb.append("\n");
+            sb.append(live.state == io.github.wlmosv_png.wpaforge.audit.TaskQueue.State.PAUSED
+                    ? L.s("已暂停", "paused") : L.s("正在跑", "running"));
+            sb.append(L.s(" · 已完成 ", " \u00b7 done ")).append(done);
+            if (total > 0) {
+                final int left = Math.max(0, total - done);
+                sb.append("/").append(total)
+                        .append(L.s(" 条（剩 " + left + "）", " (" + left + " left)"));
+            } else {
+                sb.append(L.s(" 条", " entries"));
+            }
+        }
+
+        /* 没选目标时 targetDisplayForPanel() 返回空串 —— 那就别写「本目标: 」，
+         * 否则行尾挂一个没有宾语的标签。 */
+        final String tgt = targetDisplayForPanel();
+        if (!tgt.isEmpty()) {
+            sb.append("\n").append(L.s("本目标: ", "This target: ")).append(tgt);
+        }
+        if (triedCount > 0) {
+            sb.append(L.s(" · 已试过 " + triedCount + " 条（会自动跳过）",
+                    " \u00b7 " + triedCount + " already tried (auto-skipped)"));
+        }
+        return sb.toString();
+    }
+
     private String sourceLabel(String code) {
         if (SRC_PROFILE.equals(code)) return L.s("画像派生", "profile-derived");
-        if (SRC_GENERIC.equals(code)) return L.s("通用弱口令表", "generic weak list");
+        /* 1.9.112：**同一份字典只能有一个名字**。
+         *
+         * 真机截图（2026-12-20）：字典选择页顶部写「当前: 内置生成器 · 123 条」，
+         * 同一屏里被勾选的那一行却叫「通用弱口令表 · 不看目标 · 123 条」——
+         * 用户合理地以为那是两本不同的字典。
+         *
+         * 真相是同一个来源的两个名字：
+         *   · DerivedDicts.generatorName()  -> "内置生成器"（也是磁盘上的文件名）
+         *   · sourceLabel(SRC_GENERIC)      -> "通用弱口令表"（界面自造的第二名字）
+         *
+         * 归一到 generatorName()：它是**数据身份**（落盘文件名、CrackService
+         * 重建判据都认它），界面对齐数据层。反过来改数据层要牵动
+         * 文件分组、旧产物清理、老任务重建三条路径，风险大且没有收益。 */
+        if (SRC_GENERIC.equals(code))
+            return io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName();
         if (SRC_FILE.equals(code)) return L.s("字典文件", "dictionary file");
         return L.s("未选择", "none");
     }
@@ -9535,7 +9660,9 @@ public class MainActivity extends Activity {
                                         + "② 再点「按目标派生」\n"
                                         + "它把线索和通用弱口令拼在一起，通常几十条、几分钟跑完。\n\n"
                                         + "③ 没有线索也行\n"
-                                        + "那就点「通用弱口令表」。但它有 "
+                                        + "那就点「"
+                                        + io.github.wlmosv_png.wpaforge.audit.DerivedDicts
+                                                .generatorName() + "」。但它有 "
                                         + genericDictSize() + " 条，"
                                         + io.github.wlmosv_png.wpaforge.audit.RateModel
                                                 .estimateText(genericDictSize()) + "跑完。\n\n"
@@ -9548,7 +9675,9 @@ public class MainActivity extends Activity {
                                         + "It combines your hints with common weak lists \u2014 "
                                         + "usually a few dozen candidates, a few minutes.\n\n"
                                         + "3) No hints? That is fine\n"
-                                        + "Use \"Generic weak list\" \u2014 it has "
+                                        + "Use \""
+                                        + io.github.wlmosv_png.wpaforge.audit.DerivedDicts
+                                                .generatorName() + "\" \u2014 it has "
                                         + genericDictSize() + " entries, "
                                         + io.github.wlmosv_png.wpaforge.audit.RateModel
                                                 .estimateText(genericDictSize()) + ".\n\n"
@@ -11776,14 +11905,21 @@ public class MainActivity extends Activity {
          * （它本来就写「Current dictionary: profile-derived · 116 entries」）。
          * 这样 connectDictView 只显示名字，截断也不丢关键数字。 */
         connectDictView.setEllipsize(TextUtils.TruncateAt.END);
-        /* 点击判据必须与 updateConnectDict() 的显示判据**同源**。
+        /* 「字典」这一行**永远**进字典选择（1.9.112）。
          *
-         * 这里原来写的是裸 {@code usePlanMode}：计划跑完后该标志没人清零，
-         * 于是「显示单本字典 / 点进去却是多字典管理」。2026-12-20 真机确认。 */
-        connectDictView.setOnClickListener(v -> {
-            if (planModeActive()) showPlanManager();
-            else showDictSource();
-        });
+         * <h4>为什么不再按模式分流</h4>
+         * 2026-12-20 第二轮反馈（用户原话）：
+         *   「我点了停止之后，再点选择字典就会出现多字典的那个界面……
+         *     如果我选了多字典那正常，可是我没选多字典，我要选择是用字典的方法，
+         *     怎么能跳到那里去呢……用户如果要换一种方式，那每次跳进来岂不是很无理」
+         *
+         * 上一版按 {@code planModeActive()} 分流 —— 逻辑上"同源"了，
+         * 但**语义仍然错**：用户点的是「字典」，就该看到字典。计划是另一件事。
+         * 入口一旦劫持，用户在两个概念之间被迫来回猜。
+         *
+         * 现在：字典 = 字典（永远）；
+         *      计划 = 进度卡里的计划行 + 字典页里的「多字典计划…」明确入口。 */
+        connectDictView.setOnClickListener(v -> showDictSource());
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dlp.topMargin = px(5);
@@ -11809,16 +11945,15 @@ public class MainActivity extends Activity {
         // 这行信息比 connectDictView 长（含「其中 N 条将跳过」），允许两行
         dictStatus.setMaxLines(2);
         dictStatus.setEllipsize(TextUtils.TruncateAt.END);
-        /* 终态计划的**唯一入口**（1.9.111）。
+        /* 状态行**不再**充当计划入口（1.9.112）。
          *
-         * 计划结束后不再占据「当前模式」，字典行点击回到单字典选择 ——
-         * 但用户仍然需要能查看/清理那份旧计划，否则它会永远躺在盘上。
-         * 所以这里挂一个条件点击：只有「有终态计划」时才响应，
-         * 平时点它什么也不做（避免看起来像按钮却不干事）。 */
-        dictStatus.setOnClickListener(v -> {
-            io.github.wlmosv_png.wpaforge.audit.DictPlan old = planOnDisk();
-            if (old != null && old.state.isTerminal()) showPlanManager();
-        });
+         * 1.9.111 把「上一份计划已结束」做成可点，想给旧计划留个出口 ——
+         * 结果用户点它又进了管理页，于是有了「怎么老是跳到那里去」的第二轮反馈。
+         *
+         * 现在状态行是**纯信息**：不给它绑点击，也不在它上面写字引诱点击。
+         * 旧计划的入口移到两个语义明确的地方：
+         *   ① 进度卡里的计划行（有活动计划时显示，可点）；
+         *   ② 字典选择页底部的「多字典计划（N 本）…」。 */
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = px(3);
@@ -13977,6 +14112,17 @@ public class MainActivity extends Activity {
                 final int denom0 = pair0[1] > 0 ? pair0[1] : total;
                 renderCountsLine();
                 renderProgressCardState();
+                /* 1.9.112：字典卡那两行也必须跟着跑。
+                 *
+                 * onQueueChanged 只在**任务切换 / 收尾**时推一次，运行期间不推 ——
+                 * 于是「正在执行 · 内置生成器 12/2493」里的 12 会一直冻在打开时的值，
+                 * 「约 N 分钟 / 剩余 N 条」同样不动。这正是用户说的
+                 * 「下面已经在跑，上面没变化也不行」。
+                 *
+                 * 这里放 onAttempt（每条约 6 秒一次）足够，不会造成重排压力：
+                 * 两行都只是 setText，不重建布局树。 */
+                updateConnectDict();
+                updateDictStatus();
                 // 方案 A：候选不再塞在进度条脚下的小字里，
                 // 而是独立的「正在试」区（等宽大字 + 上两条）。
                 candTicker.push(candidate);
@@ -14795,7 +14941,10 @@ public class MainActivity extends Activity {
 
         // 第二层：运行参数（目标 / 模式 / 过滤 / 待执行）—— 独立视图
         if (runMetaView != null) {
-            String mode = usePlanMode ? L.s("计划", "Plan") : L.s("单字典", "Single");
+            /* 这一行说的是「**实际在跑什么**」，所以必须用 planModeActive()。
+             * 裸 usePlanMode 在计划终结后仍为 true —— 于是单字典任务在跑，
+             * 参数行却写着「计划」。 */
+            String mode = planModeActive() ? L.s("计划", "Plan") : L.s("单字典", "Single");
             String pol = CrackService.lastSkipPolicyId() == 1
                     ? L.s("省时", "save-time") : L.s("保守", "conservative");
             int work = CrackService.lastWorkTotal();
@@ -15257,7 +15406,17 @@ public class MainActivity extends Activity {
         }
         // 多字典计划模式：字典来自计划，不要求「当前已加载单本字典」。
         // 计划的目标快照在入队时对齐，无需用户再逐本选字典。
-        if (!usePlanMode) {
+/* 1.9.112：判据统一走 planModeActive()，不再裸用 usePlanMode。
+         *
+         * 病灶：usePlanMode 一旦置 true 就没有清零路径，计划 STOPPED / DONE_* 之后
+         * 它还是 true。于是「显示的是单字典（planModeActive=false）」
+         * 与「点开始走的是计划分支（裸 usePlanMode=true）」再次对不上 ——
+         * 用户停止计划、选好单字典、点开始，却弹「计划已结束，要重置吗」，
+         * 单字典根本没机会跑。同一件事在界面上是一个样、在按钮里是另一个样。
+         *
+         * 语义：计划**还能跑**才算计划模式；终态计划只是盘上的一份记录，
+         * 它的重跑入口在计划管理页的「重置进度（保留字典与顺序）」。 */
+        if (!planModeActive()) {
             if (currentDict == null || currentDict.isEmpty()) {
                 Toast.makeText(this, L.s("字典为空，请先到审计页加载或生成", "Dictionary is empty — load or generate one in the Audit tab"), Toast.LENGTH_SHORT).show();
                 return;
@@ -15302,7 +15461,7 @@ public class MainActivity extends Activity {
         // B 方案：目标被 forget 过（不在系统已保存列表）且本网络有已试记录时，
         // 先提示是否清空已试记录从头开始；确认（或无需处理）后再走真正入队流程。
         // 计划模式的目标来自计划快照，不走这套「单字典目标 forget」提示。
-        if (usePlanMode) {
+        if (planModeActive()) {
             startConnectAfterGuards();
         } else {
             // 字典续命：先按内容 SHA 找历史进度（异步算 SHA，避免大字典卡主线程）。
@@ -15578,7 +15737,7 @@ public class MainActivity extends Activity {
          * {@link #validatePlanBeforeStart} 对整个计划做逐本预检；
          * 单字典模式保持原样（它才是 currentDictPath 的语义归属）。
          */
-        if (!usePlanMode && currentDictPath != null && !currentDictPath.isEmpty()) {
+        if (!planModeActive() && currentDictPath != null && !currentDictPath.isEmpty()) {
             java.io.File __cf = new java.io.File(currentDictPath);
             io.github.wlmosv_png.wpaforge.audit.AssetStore __cs =
                     io.github.wlmosv_png.wpaforge.audit.AssetStore.load(
@@ -15606,7 +15765,7 @@ public class MainActivity extends Activity {
         // **计划当前指向的那本字典**，让服务端既有的 loadPlanForRun 干净接管
         // （目标一致 + 计划未终态 + 计划有成员），之后按计划顺序自动接力。
         final io.github.wlmosv_png.wpaforge.audit.DictPlan planForStart =
-                usePlanMode ? filePlan() : null;
+                planModeActive() ? filePlan() : null;
         if (planForStart != null && !planForStart.items.isEmpty()
                 && !planForStart.state.isTerminal()) {
             final io.github.wlmosv_png.wpaforge.audit.DictPlan sp = planForStart;

@@ -125,13 +125,34 @@ public class PlanModeMatrixTest {
                 ma.contains("if (planModeActive()) return \"MULTI\";"),
                 "模式标签可能与点击不同源");
 
-        ok("字典行点击走 planModeActive",
-                ma.contains("if (planModeActive()) showPlanManager();"),
-                "点击仍用裸 usePlanMode → 显示单字典却进管理页");
+        /* 1.9.112：字典行的点击**不再分流**。
+         *
+         * 1.9.111 把它改成「按 planModeActive 分流进计划管理页」，解决了
+         * 「显示单字典、点进去是多字典」，但用户第二轮反馈说明语义仍错：
+         * 他要的是「点字典 = 选字典」，不是「点字典 = 管理计划」。
+         * 入口一旦被劫持，用户就得在两个概念之间来回猜。 */
+        ok("字典行点击不分流：永远进字典选择",
+                ma.contains("connectDictView.setOnClickListener(v -> showDictSource());"),
+                "又回到「点字典进计划页」的劫持");
 
         ok("字典行点击不再用裸 usePlanMode 决定去向",
                 !ma.contains("if (usePlanMode) showPlanManager();"),
                 "这就是 2026-12-20 事故的写法");
+
+        /* 同一套判据也必须管到**启动**，否则「停止后跑不了单字典」——
+         * 界面上是单字典，点开始却弹「计划已结束」。 */
+        ok("启动分流走 planModeActive",
+                ma.contains("if (planModeActive()) {\n            startConnectAfterGuards();"),
+                "终态计划会让单字典点开始弹「计划已结束」");
+        ok("入队时取哪份计划也走 planModeActive",
+                ma.contains("planModeActive() ? filePlan() : null"),
+                "裸 usePlanMode → 停止后仍拿终态计划入队");
+        ok("运行参数行的模式标签走 planModeActive",
+                ma.contains("planModeActive() ? L.s(\"计划\", \"Plan\")"),
+                "单字典在跑，参数行却写着「计划」");
+        ok("单字典可用性预检走 planModeActive",
+                ma.contains("!planModeActive() && currentDictPath != null"),
+                "终态计划时跳过预检 → 拿坏字典就开跑");
 
         ok("显示端（updateConnectDict）也要求非终态",
                 ma.contains("!lp.state.isTerminal()"),
@@ -139,17 +160,27 @@ public class PlanModeMatrixTest {
 
         // ── 3. 终态计划仍有入口（修 bug 不能把功能弄丢）────────────────
         System.out.println("-- 3. 修 bug 不能丢掉「查看/清理旧计划」的能力 --");
-        ok("dictStatus 挂了条件点击",
-                ma.contains("dictStatus.setOnClickListener(v -> {"),
-                "旧计划将无处查看/清理");
-        ok("条件点击只在终态计划时响应",
-                ma.contains("if (old != null && old.state.isTerminal()) showPlanManager();"),
-                "平时点它会像按钮却不干事，或抢走别的点击");
+        /* 1.9.112：状态行回归**纯信息**。
+         *
+         * 1.9.111 给它绑了条件点击（只有终态计划时才响应），想给旧计划留个出口 ——
+         * 结果用户又点进了管理页，于是有了第二轮「怎么老是跳到那里去」。
+         * 出口改到字典页里一行**写着名字**的地方，不再靠隐形点击。 */
+        ok("dictStatus 不绑点击（状态行回归纯信息）",
+                !ma.contains("dictStatus.setOnClickListener"),
+                "又一次把状态行做成隐形入口");
+        ok("旧计划的出口是字典页里一行明码",
+                ma.contains("多字典计划（按顺序接力）"),
+                "入口被拿掉了，却没给新的地方");
+        ok("计划三态如实显示（没建过 / 已结束 / 在跑）",
+                ma.contains("还没建。把几本字典排成一个顺序")
+                        && ma.contains("点进去可查看")
+                        && ma.contains("在跑：第 %d/%d 本"),
+                "把「上一次跑过的计划」当成「现在要跑的计划」");
         ok("存在 planOnDisk() 专门回答「盘上有没有计划」",
                 ma.contains("private io.github.wlmosv_png.wpaforge.audit.DictPlan planOnDisk()"),
                 "缺少「含终态」的查询");
         ok("状态行会提示上一份计划已结束",
-                ma.contains("上一份计划已结束"),
+                ma.contains("上一份多字典计划已结束"),
                 "用户找不到那份旧计划");
 
         // ── 4. 运行中的计划依旧受保护 ───────────────────────────────────

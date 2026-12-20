@@ -144,8 +144,12 @@ public final class DictExecutionContractTest {
             String ma = read("MainActivity.java");
             ok("B7 启动前对整条计划逐本预检",
                     ma != null && ma.contains("validatePlanBeforeStart"), "缺预检");
+            /* 1.9.112：判据从裸 usePlanMode 换成 planModeActive()。
+             * 语义不变（多字典模式不看 currentDictPath），但顺带排除了终态计划 ——
+             * 计划结束后用户要跑的是单字典，这条路必须重新把关。 */
             ok("B8 多字典模式不再用单字典 currentDictPath 把关",
-                    ma != null && ma.contains("if (!usePlanMode && currentDictPath != null"), "仍在误用");
+                    ma != null && ma.contains("if (!planModeActive() && currentDictPath != null"),
+                    "仍在误用");
         }
 
         // ================================================================

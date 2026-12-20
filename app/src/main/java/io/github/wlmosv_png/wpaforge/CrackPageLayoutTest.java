@@ -212,21 +212,21 @@ public class CrackPageLayoutTest {
                 ma.contains("stopBtn.setOnClickListener(v -> onStopClicked());"));
         ok("选目标 → showTargetPicker()",
                 ma.contains("connectTargetView.setOnClickListener(v -> showTargetPicker());"));
-        /* 2026-12-20 修正：这条断言**原来钉住的是 bug 本身**。
+        /* 2026-12-20 第二次修正 —— 上一版又是同一个错误的镜像。
          *
-         * 旧断言要求点击分支写 `if (usePlanMode) showPlanManager();`，
-         * 而 usePlanMode 在计划跑完后没有任何地方清零 ——
-         * 于是「显示单本字典 / 点进去却是多字典管理」（用户实测）。
-         * 断言把错误实现钉成了"正确"，所以它一直是绿的。
+         * 第一版断言钉住的是「按裸标志分流」，那本身是 bug，所以它一直绿。
+         * 第二版改成钉「点击与显示同源」（两处都走 planModeActive）—— 逻辑上自洽了，
+         * 但用户第二轮反馈直接否掉：他没选多字典，点字典却仍然进了计划管理页，
+         * 原话是「用户如果要换一种方式，那每次跳进来岂不是很无理」。
          *
-         * 新契约：点击必须与 updateConnectDict() 的显示判据同源，
-         * 都走 planModeActive()（它要求计划未终结）。 */
-        ok("选字典 → 判据与显示同源（planModeActive）",
-                ma.contains("connectDictView.setOnClickListener(v -> {")
-                        && ma.contains("if (planModeActive()) showPlanManager();")
-                        && ma.contains("else showDictSource();"));
-        ok("选字典 → 不再用裸 usePlanMode 决定去向",
-                !ma.contains("if (usePlanMode) showPlanManager();"));
+         * 教训：结构断言要钉的是**用户语义**（点「字典」= 看字典），
+         * 而不是内部实现的一致性 —— 同源只能保证「两个错的地方错得一样」。
+         *
+         * 所以这条现在只认一件事：字典行的点击回调直接就是 showDictSource()。 */
+        ok("选字典 → 永远进字典选择，不按模式分流",
+                ma.contains("connectDictView.setOnClickListener(v -> showDictSource());"));
+        ok("选字典 → 点击回调里不再有任何 if 分支",
+                !ma.contains("connectDictView.setOnClickListener(v -> {"));
         ok("日志折叠 → toggleStream()",
                 ma.contains("flowHeader.setOnClickListener(v -> toggleStream());"));
         ok("「关键」筛选语义不变",

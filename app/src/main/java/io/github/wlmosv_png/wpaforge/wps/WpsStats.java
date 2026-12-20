@@ -183,6 +183,13 @@ public final class WpsStats {
         if ("SUCCESS".equals(s)) return C_CONFIRMED;
         if ("SUCCESS_UNVERIFIED".equals(s)) return C_INSUFFICIENT;
         if ("CMD_FAIL".equals(s)) return C_CMD_REFUSED;
+        /* 1.9.102（真机取证）：本机 supplicant 被厂商裁剪，
+         * 部分命令回 "UNKNOWN COMMAND"（不以 FAIL 开头）。
+         * 这属于**通道/命令问题**，不是 PIN 错，也不是 AP 无响应。 */
+        if ("CMD_UNSUPPORTED".equals(s)) return C_CMD_REFUSED;
+        /* 设备忙（WPS 流程未结束）。也归「命令被拒」，由上层 backoff 处理；
+         * 绝不能算成「这条 PIN 不对」（那会污染已试集合）。 */
+        if ("CMD_BUSY".equals(s)) return C_CMD_REFUSED;
         if ("NO_RESPONSE".equals(s)) return C_NO_RESPONSE;
         if ("REJECTED".equals(s)) return C_REJECTED;
         if ("PIN_REJECTED".equals(s)) return C_REJECTED;

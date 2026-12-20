@@ -59,6 +59,21 @@ public final class WpsStrategyManager {
         public String reasonEn = "";
         /** 按当前数据能产出的候选条数。 */
         public int candidateCount;
+        /**
+         * 是否「可用但达不到宣称的效果」（1.9.102）。
+         *
+         * <p>典型：拆半在「读不到 WPS 协议消息」的机器上仍能跑，
+         * 但**无法判断前 4 位对错**，退化成逐条等满窗口 ——
+         * 那时说「可用」而不加限定就是在骗用户。
+         */
+        public boolean degraded;
+        /** degraded 的原因（ready=true 时也可能非空）。 */
+        public String degradeZh = "";
+        public String degradeEn = "";
+
+        public String degrade(boolean zhLang) {
+            return zhLang ? degradeZh : degradeEn;
+        }
 
         public String reason(boolean zhLang) {
             return zhLang ? reasonZh : reasonEn;
@@ -83,7 +98,8 @@ public final class WpsStrategyManager {
             new Strategy(MODE_HALF,
                     "拆半攻击（先前 4 位、再后 3 位）", "Half-PIN (prefix then suffix)",
                     "依次穷举前 4 位（1 万次）与后 3 位（1 千次），覆盖合法 8 位 PIN 的"
-                            + "取值空间；耗时以十小时计，可能触发 AP 锁定，不保证成功。",
+                            + "取值空间；耗时按单次窗口累计（页面给出真实估计），"
+                            + "可能触发 AP 锁定，不保证成功。",
                     "Try first 4 digits then last 3; spans the valid 8-digit space. "
                             + "Hours-long, may trip AP lock-out - no guarantee."),
     };
@@ -146,6 +162,35 @@ public final class WpsStrategyManager {
      * @param hasTarget 是否已选目标
      */
     public static Readiness readiness(int mode, int candidateCount, boolean hasTarget) {
+        /* 旧签名保留（等价于「协议消息可读性未知」）。
+         * 生产路径必须走四参版本 —— 拆半的可用性依赖事件通道的实测结论。 */
+        return readiness(mode, candidateCount, hasTarget, "UNKNOWN", 30);
+    }
+
+    /**
+     * 带「协议消息可读性」与「单次窗口」的可用性判定（1.9.102）。
+     *
+     * <h3>为什么拆半需要这两个参数</h3>
+     * 拆半的全部价值在于「前 4 位被接受 → 只跑 1000 次；被拒 → 换下一个前缀」。
+     * 这个判断依赖 <b>WPS 协议消息</b>（M2D 之后还有没有消息）。
+     * 真机实测（ColorOS 15 / Android 15）：{@code logcat -s wpa_supplicant}
+     * 里 WPS 相关行数为 <b>0</b>，本机唯一可能的来源是控制接口事件流。
+     *
+     * <p>因此：
+     * <ul>
+     *   <li>{@code protocolReadable=false}（事件流也没观测到 WPS 事件）→
+     *       拆半**不可用**，原因写明「读不到协议消息，无法判断前缀是否被接受」；</li>
+     *   <li>{@code protocolReadable=true} → 可用；</li>
+     *   <li>未知（没跑过任何一次尝试）→ 可用但标记 {@code degraded}，
+     *       并在说明里写明「先跑一次以确认通道」。</li>
+     * </ul>
+     *
+     * @param evReadability 本机观测 WPS 协议消息的能力：
+     *                      {@code READABLE} / {@code NOT_OBSERVED} / {@code UNKNOWN}
+     * @param perTrySec      单次尝试的窗口秒数（用于给出真实耗时估计）
+     */
+    public static Readiness readiness(int mode, int candidateCount, boolean hasTarget,
+                                      String evReadability, int perTrySec) {
         Readiness r = new Readiness();
         r.candidateCount = candidateCount;
         if (!hasTarget) {
@@ -155,7 +200,35 @@ public final class WpsStrategyManager {
             return r;
         }
         if (mode == MODE_HALF) {
-            r.ready = true;      // 拆半不需要候选列表
+            /* 拆半不需要候选列表，但**需要**协议消息可读（1.9.102）。
+             *
+             * 三态分别处理，绝不把「没测过」当成「测过且失败」：
+             *   NOT_OBSERVED → 不可用（已经跑过，确实一条协议消息都没出现）
+             *   READABLE     → 可用
+             *   UNKNOWN      → 可用但 degraded（还没跑过，先跑一条确认通道）
+             */
+            final String evr = evReadability == null ? "UNKNOWN" : evReadability;
+            final int total = 10000 + 1000;
+            final int hours = (int) Math.ceil(total * (double) Math.max(1, perTrySec) / 3600.0);
+            if ("NOT_OBSERVED".equals(evr)) {
+                r.ready = false;
+                r.reasonZh = "本机观测不到 WPS 协议消息（logcat 无 WPS 日志、事件流也没收到 WPS 事件）"
+                        + "，无法判断前 4 位是否被接受 —— 拆半会退化成逐条等满窗口";
+                r.reasonEn = "no WPS protocol messages observable on this device; "
+                        + "the half-PIN attack cannot tell whether the prefix was accepted";
+                return r;
+            }
+            r.ready = true;
+            if ("UNKNOWN".equals(evr)) {
+                r.degraded = true;
+                r.degradeZh = "通道未验证：先跑一次内置弱 PIN，确认能读到协议消息再拆半"
+                        + "（最坏 " + hours + " 小时）";
+                r.degradeEn = "channel unverified: run one built-in PIN first (worst ~"
+                        + hours + "h)";
+            } else {
+                r.degradeZh = "预计最坏 " + hours + " 小时（" + total + " 次 × " + perTrySec + " 秒窗口）";
+                r.degradeEn = "worst case ~" + hours + "h (" + total + " tries x " + perTrySec + "s)";
+            }
             return r;
         }
         if (candidateCount <= 0) {

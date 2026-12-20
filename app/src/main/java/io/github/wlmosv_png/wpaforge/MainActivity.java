@@ -2280,6 +2280,36 @@ public class MainActivity extends Activity {
                             wpsLog(L.s("[环境] " + r.title, "[env] " + r.title));
                             wpsLog("  " + r.detail.replace("\n", "\n  "));
                         }
+                        /* 1.9.102：把「supplicant 命令能力」也报出来。
+                         *
+                         * 真机实测本机 supplicant 被厂商裁剪：只有
+                         * STATUS / WPS_PIN / BSS / SIGNAL_POLL 可用，
+                         * WPS_CANCEL / DISCONNECT / SCAN 全回 "UNKNOWN COMMAND"。
+                         * 不说清这件事，用户会觉得「点了没反应 = 软件坏了」；
+                         * 而它实际影响的是「失败后无法立即清理 WPS 状态」。
+                         *
+                         * 探测是安全的：只发 WPS_CANCEL（取消自己的状态），
+                         * 不接触任何 AP。 */
+                        new Thread(() -> {
+                            final Boolean canCancel =
+                                    io.github.wlmosv_png.wpaforge.wps.WpsController
+                                            .probeCancelSupport(getApplicationContext());
+                            if (canCancel == null) return;
+                            runOnUiThread(() -> {
+                                if (canCancel) {
+                                    wpsLog(L.s("[环境] supplicant 支持 WPS_CANCEL（可在失败后清理状态）",
+                                            "[env] supplicant supports WPS_CANCEL"));
+                                } else {
+                                    wpsLog(L.s("[环境] 本机 supplicant 不支持 WPS_CANCEL"
+                                                    + "（厂商裁剪）：失败后无法立即清理 WPS 状态，"
+                                                    + "连跑时可能遇到「WPS 忙」，程序会自动等待重试",
+                                            "[env] this supplicant has no WPS_CANCEL "
+                                                    + "(OEM-trimmed): state cannot be cleared after "
+                                                    + "a failed try, so back-to-back runs may hit "
+                                                    + "\"WPS busy\" — the app waits and retries"));
+                                }
+                            });
+                        }, "wps-cancel-probe").start();
                     } catch (Throwable ignored) {
                     }
                 });
@@ -2598,8 +2628,12 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
+        /* 1.9.102：拆半的可用性必须带上「本机能否读到 WPS 协议消息」这一实测事实，
+         * 以及真实的单次窗口（WPS_PER_TRY_SEC），否则页面会承诺做不到的效果。 */
         return io.github.wlmosv_png.wpaforge.wps.WpsStrategyManager
-                .readiness(mode, cand, wpsTargetMgr.selected() != null);
+                .readiness(mode, cand, wpsTargetMgr.selected() != null,
+                        io.github.wlmosv_png.wpaforge.wps.WpsController.lastEvReadability(),
+                        WPS_PER_TRY_SEC);
     }
 
     private void refreshWpsStrategy() {
@@ -2649,12 +2683,16 @@ public class MainActivity extends Activity {
             // 2026-11-09：状态胶囊由 WpsStrategyManager.Readiness 驱动（真实前置条件）
             io.github.wlmosv_png.wpaforge.wps.WpsStrategyManager.Readiness mrd =
                     wpsStrategyReadiness(mode);
-            state.setText(mrd.ready
-                    ? (mode == 3 ? L.s("可用", "ready")
-                                 : L.s(mrd.candidateCount + " 条", mrd.candidateCount + " items"))
-                    : L.s("不可用", "unavailable"));
+            /* 1.9.102：三态显示 —— 可用 / 受限（可用但达不到宣称效果）/ 不可用。
+             * 拆半在「通道未验证」时是「受限」：能跑，但先把前提说清。 */
             if (!mrd.ready) {
                 state.setText(L.s("不可用", "unavailable"));
+            } else if (mrd.degraded) {
+                state.setText(L.s("受限", "limited"));
+            } else if (mode == 3) {
+                state.setText(L.s("可用", "ready"));
+            } else {
+                state.setText(L.s(mrd.candidateCount + " 条", mrd.candidateCount + " items"));
             }
             state.setTextSize(FS_TINY);
             state.setTextColor(on ? AmberTheme.ON_ACCENT : AmberTheme.TEXT_DIM);
@@ -2668,7 +2706,11 @@ public class MainActivity extends Activity {
             String desc = L.s(WPS_MODE_DESC_ZH[i], WPS_MODE_DESC_EN[i]);
             io.github.wlmosv_png.wpaforge.wps.WpsStrategyManager.Readiness rd2 =
                     wpsStrategyReadiness(mode);
-            if (!rd2.ready) desc = L.s("不可用：", "unavailable: ") + rd2.reason(zh) + "\n" + desc;
+            if (!rd2.ready) {
+                desc = L.s("不可用：", "unavailable: ") + rd2.reason(zh) + "\n" + desc;
+            } else if (rd2.degraded) {
+                desc = L.s("受限：", "limited: ") + rd2.degrade(zh) + "\n" + desc;
+            }
             dsc.setText(desc);
             dsc.setTextSize(FS_TINY);
             dsc.setTextColor(on ? AmberTheme.TEXT_DIM : AmberTheme.TEXT_DIM);
@@ -2718,7 +2760,7 @@ public class MainActivity extends Activity {
             "内置弱 PIN 表：65 个出厂默认 / 常见值，可离线直接试。",
             "你自己导入的候选（下方可粘贴或从文件导入；8 位不合法会原样保留并提示）。",
             "依次穷举前 4 位（1 万次）与后 3 位（1 千次），覆盖合法 8 位 PIN 的取值空间。" +
-            "耗时以十小时计，且可能触发 AP 锁定——不保证成功。"};
+            "耗时按单次窗口累计（页面给出真实估计），可能触发 AP 锁定——不保证成功。"};
     private static final String[] WPS_MODE_DESC_EN = {
             "Derive sourced factory PINs from the BSSID (D-Link / ASUS / Airocon); fixed values listed separately.",
             "Built-in weak PIN table: 65 factory / common values.",
@@ -2737,6 +2779,15 @@ public class MainActivity extends Activity {
         // 2026-11-09 架构升级：日志格式/缓冲/裁剪统一由 WpsLogManager 负责
         //（时间戳、有界缓冲、并发安全都在那边，可离线单测）。
         wpsLogMgr.log(line);
+        /* 1.9.102：同时写一份到 logcat。
+         *
+         * WPS 日志原来**只存在内存里**（界面 TextView），既不落盘也不进系统日志，
+         * 于是用户报「WPS 点了没反应」时没有任何可取证的东西 —— 只能靠复述。
+         * 这里补一条只读埋点（tag WPAForgeWPS），用 logcat 就能完整取出。
+         */
+        try {
+            android.util.Log.i("WPAForgeWPS", line);
+        } catch (Throwable ignored) { }
         // WPS 页可能尚未构建（onResume 早于 buildWpsTab）→ wpsLogView 为空时只入缓冲
         if (wpsLogView != null) {
             runOnUiThread(() -> {
@@ -3093,10 +3144,24 @@ public class MainActivity extends Activity {
                             ? io.github.wlmosv_png.wpaforge.wps.WpsChannelDiag.CHANNEL_OK
                             : io.github.wlmosv_png.wpaforge.wps.WpsChannelDiag.NOT_SELF_TESTED,
                     zh);
+            /* 1.9.102：这一行必须加上「协议消息」这一层。
+             *
+             * 现场事实：本机 logcat 完全没有 WPS 协议日志（实测 0 行），
+             * 于是拆半的「前 4 位对不对」判据失效。用户看不到这一条时，
+             * 只会觉得「拆半点了没反应 / 白跑」。
+             * 三态如实写：可读 / 未观测到 / 未测（跑一次才知道）。 */
+            final String evr = io.github.wlmosv_png.wpaforge.wps.WpsController
+                    .lastEvReadability();
+            final String evText = "READABLE".equals(evr)
+                    ? L.s("可读", "readable")
+                    : "NOT_OBSERVED".equals(evr)
+                        ? L.s("未观测到", "not observed")
+                        : L.s("未测", "untested");
             String s = L.s("Root ", "Root ") + (rootOk == null
                     ? L.s("检测中…", "checking…")
                     : (rootOk ? L.s("可用", "OK") : L.s("不可用", "unavailable")))
-                    + " · " + ch;
+                    + " · " + ch
+                    + L.s(" · 协议消息 ", " · protocol msgs ") + evText;
             wpsEnvValue.setText(s);
             wpsEnvValue.setTextColor(rootOk != null && rootOk
                     ? (wpsSelftestDone ? TEXT : AmberTheme.TEXT_DIM)

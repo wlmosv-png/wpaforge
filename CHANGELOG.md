@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.9.102] - 2026-12-20
+
+> ### WPS PIN：状态清理 / 协议事件通道 / 拆半诚实化（判定链零改动）
+
+以「怀疑态度」重审 WPS 全链路后，三处硬问题（均有真机取证）：
+
+- **P0 每次尝试后从不清 WPS 状态**：全仓 `WPS_CANCEL` 0 处。supplicant 的 `wps_pin`
+  在上一次流程未结束时返回 `FAIL-BUSY`，旧代码把 `FAIL*` 一律当 `CMD_FAIL` 丢弃 →
+  除第一条外全部被拒（用户看到「WPS 不正常」）。修：`wpsCancel()` + 收尾清理 +
+  `FAIL-BUSY` 先清理再重试一次（`BUSY_RETRY` 独立记账）。
+- **P0 拆半判据在本机失效**：实测 `logcat -d -s wpa_supplicant` 里 WPS 相关行数为 **0**
+  （全部行数 1），故 `logKind()` 恒 `NONE`、`HALF_OK`/`M2D_STALL` 永不触发。
+  修：新增 `WpsEventTap`（事件解析 + 三态可读性）与 helper 侧 `EventReader`
+  （ATTACH 事件流，后台线程，整批复用），`runOne` 逐条切片并把 `EV_*` 回传。
+- **P0 页面承诺做不到的事**：拆半 readiness 现在依赖实测可读性
+  （`NOT_OBSERVED` → 不可用；`UNKNOWN` → 受限）；通道行新增「协议消息：可读/未观测到/未测」；
+  耗时不再写死「十小时」，按 30s × 12000 次给出真实估计。
+
+- **P0 命令接受判定漏掉「命令不存在」**：本机 supplicant 被厂商裁剪
+  （`WPS_CANCEL`/`DISCONNECT`/`SCAN`/`LIST_NETWORKS` 全回 `UNKNOWN COMMAND`），
+  而旧判定只看 `startsWith("FAIL")` → 命令没执行却被当成已发出，白等满窗口记 TIMEOUT。
+  修：只认「回显 PIN」或 `OK`；`UNKNOWN COMMAND` → `CMD_UNSUPPORTED`；
+  `FAIL-BUSY` 无清理时等待重试 → `CMD_BUSY`；两者均进分类链（命令被拒）；
+  环境检查明确告知「本机不支持 WPS_CANCEL」。
+- **诊断可取证**：WPS 日志原来只在内存（界面 TextView），既不落盘也不进系统日志，
+  用户报障时无法取证。现在同时写 `logcat -s WPAForgeWPS`。
+
+验证：新增 `WpsEventTapTest`（21 项）、`WpsChainWiringTest`（25 项）；
+`WpsModulesTest` 增加拆半三态反例（NOT_OBSERVED 必须不可用）。
+真机只做只读与假 BSSID 探测，**未对任何真实 AP 发起 WPS**。
+
 ## [1.9.101] - 2026-12-20
 
 > ### 以用户视角走查后修掉的显示一致性（不改判定链、不改版式）

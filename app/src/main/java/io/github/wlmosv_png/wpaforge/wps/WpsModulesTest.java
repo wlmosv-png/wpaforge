@@ -56,8 +56,32 @@ public final class WpsModulesTest {
         ok("厂商算法 0 候选 → not ready", !rv.ready, "");
         ok("原因指向规则/序列号，而非「不可攻击」",
                 rv.reasonZh.contains("规则") && !rv.reasonZh.contains("不可攻击"), rv.reasonZh);
-        ok("拆半永远 ready（不依赖数据）",
-                WpsStrategyManager.readiness(3, 0, true).ready, "");
+        /* 1.9.102 规格修正（**加强**，不是放宽）：
+         * 旧断言「拆半永远 ready」掩盖了真机事实 —— 本机 logcat 读不到 WPS
+         * 协议消息（实测 0 行），拆半的前缀判据因此失效。
+         * 现在拆半的 ready 依赖「本机能否读到协议消息」三态：
+         *   UNKNOWN（还没跑过）→ ready 但 degraded（先跑一条确认通道）
+         *   READABLE           → ready
+         *   NOT_OBSERVED       → **不可用**
+         * 旧断言用三参重载（等价 UNKNOWN），所以仍然成立；
+         * 但下面新增了 NOT_OBSERVED 的反例，防止「永远 ready」被写回去。 */
+        {
+            WpsStrategyManager.Readiness unknown = WpsStrategyManager.readiness(3, 0, true);
+            ok("拆半在通道未知时：ready 但标记受限",
+                    unknown.ready && unknown.degraded, unknown.degradeZh);
+            WpsStrategyManager.Readiness readable =
+                    WpsStrategyManager.readiness(3, 0, true, "READABLE", 30);
+            ok("拆半在通道可读时：ready 且非受限",
+                    readable.ready && !readable.degraded, readable.degradeZh);
+            ok("拆半可读时给出真实耗时估计（12000×30s≈100 小时）",
+                    readable.degradeZh.contains("100"), readable.degradeZh);
+            WpsStrategyManager.Readiness noEv =
+                    WpsStrategyManager.readiness(3, 0, true, "NOT_OBSERVED", 30);
+            ok("拆半在「观测不到协议消息」时**不可用**",
+                    !noEv.ready, "仍然 ready = 假承诺");
+            ok("不可用原因说清是「读不到协议消息」",
+                    noEv.reasonZh.contains("协议消息"), noEv.reasonZh);
+        }
         ok("内置弱表有数据即 ready",
                 WpsStrategyManager.readiness(1, 65, true).ready, "");
         ok("我的列表为空 → 原因指向导入",

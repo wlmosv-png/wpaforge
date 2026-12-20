@@ -1,7 +1,90 @@
-<!-- GitHub Release 正文。标题填：WPAForge 1.9.101 · 破解页显示一致性（进度/目标/字典） -->
-<!-- tag: v1.9.101   target: main -->
+<!-- GitHub Release 正文。标题填：WPAForge 1.9.102 · WPS 执行链修复（状态清理 / 协议事件 / 拆半诚实化） -->
+<!-- tag: v1.9.102   target: main -->
 
-# WPAForge 1.9.101 (197)
+# WPAForge 1.9.102 (198)
+
+> WPS PIN 页按下怀疑态度重审后发现三处硬问题：状态从不清、协议判据失效、
+> 页面承诺的数字与事实不符。本版只改这三处与页面措辞，**破解判定链、WPS 命中判据零改动**。
+
+## 一、每次尝试后从不清 WPS 状态（P0）
+
+**证据**：全仓 `grep WPS_CANCEL` = **0 处**。supplicant 的 `wps_pin` 在上一次
+WPS 流程未结束时返回 `FAIL-BUSY`，而旧代码把 `FAIL*` 一律当 `CMD_FAIL` 直接丢弃。
+
+**后果**：第一批次之后 supplicant 可能仍停在 WPS 状态 → 后续 `WPS_PIN` 全被拒 →
+用户看到的就是「只有第一条在跑，后面全废」。
+
+**修法**：新增 `wpsCancel()`；每次尝试收尾（非协议终局成功时）清理状态；
+`FAIL-BUSY` 先清理再重试一次，重试结果独立记账（`BUSY_RETRY`）。
+
+## 二、拆半攻击的判据在本机失效（P0）
+
+**证据（真机 OnePlus PJX110 / ColorOS 15 / Android 15）**：
+
+```
+logcat -d -s wpa_supplicant:V | grep -cE "WPS|EAP-METHOD|4-Way|ASSOC-REJECT"  -> 0
+logcat -d -s wpa_supplicant:V | wc -l                                          -> 1
+```
+
+本机 supplicant 只往 logcat 写 `command[...] reply:SUCCESS`，**一条 WPS 协议日志都没有**。
+于是 `logKind()` 恒为 `NONE`，`HALF_OK` / `M2D_STALL` 永不触发 ——
+拆半**无法判断前 4 位是否被接受**，退化成逐条等满整个窗口。
+
+同一个二进制里这些事件是存在的（`strings` 可见 `WPS-M2D` / `WPS-FAIL` /
+`WPS-SUCCESS` / `WPS-AP-SETUP-LOCKED` 等），且走的是控制接口的事件通道。
+实测 `wpa_cli -a` 能收到事件（`wlan0 CONNECTED` / `wlan0 WPS-CANCEL`），通道本身是通的。
+
+**修法**：
+- 新增 `WpsEventTap`：事件规范化 + 协议事实提取（M2D / M2D 之后的消息 / 终局 / FAIL 结构），
+  并定义可读性三态 **READABLE / NOT_OBSERVED / UNKNOWN**（UNKNOWN 不等于不可读）。
+- helper 新增 `EventReader`（独立 ATTACH 连接 + 后台线程），整批复用；
+  `runOne` 逐条切片，把 `EV_*` 事实随结果回传。
+- 事件流里的 `WPS-SUCCESS` / `WPS-CRED-RECEIVED` 与日志里的等价，只做**补足**不覆盖。
+
+## 三、页面不得承诺做不到的事（P0 诚实性）
+
+- 拆半的可用性现在依赖实测的协议可读性：`NOT_OBSERVED` → **不可用**并说明原因；
+  `UNKNOWN` → 可用但标**受限**（先跑一条确认通道）。
+- 「通道状态」那一行新增第三项 **协议消息：可读 / 未观测到 / 未测** ——
+  用户第一次能看清「本机到底能不能读到 WPS 协议消息」。
+- 拆半耗时不再写死「十小时」：按 `单次窗口 30s x 12000 次` 实时算出真实估计
+  （最坏约 100 小时），并在受限态提示先验证通道。
+
+## 四、命令接受判定漏掉「命令不存在」（P0，真机取证后才暴露）
+
+**证据（真机，本机 supplicant ctrl_iface 被厂商大幅裁剪）**：
+```
+STATUS / WPS_PIN / BSS / SIGNAL_POLL   -> 可用
+WPS_CANCEL / WPS_PBC / WPS_REG / DISCONNECT /
+RECONNECT / SCAN / PING / LIST_NETWORKS -> "UNKNOWN COMMAND"
+```
+
+**后果**：`WPS_PIN` 的回复判定只看 `startsWith("FAIL")`，而 `UNKNOWN COMMAND`
+不以 FAIL 开头 —— 于是「命令根本没被执行」被当成「已发出」，
+白等满 30 秒窗口，最后记成 `TIMEOUT`（看起来像「AP 没响应」）。
+
+**修法**：
+- 只接受两种回复：回显本条 PIN，或 `OK`；其余判「没发出」。
+- `UNKNOWN COMMAND` → 独立状态 `CMD_UNSUPPORTED`（"本机不支持"，不是 PIN 错）。
+- `FAIL-BUSY` → 先尝试清理；本机不支持清理时等 1.5s 重试一次；
+  仍忙记 `CMD_BUSY`（交 backoff 处理，**绝不**算成「这条 PIN 不对」）。
+- 两个新状态都进分类链（→ 命令被拒），不会污染已试集合。
+- 环境检查新增一行：本机若不支持 `WPS_CANCEL`，明确告诉用户
+  「失败后无法立即清理状态，连跑可能遇到 WPS 忙，程序会自动等待重试」。
+
+## 验证
+
+- 门禁：见 `CHANGELOG` 对应条目（新增 `WpsEventTapTest` 17 项、
+  `WpsChainWiringTest` 16 项；`WpsModulesTest` 拆半前置条件加强）。
+- 真机实测（**只做只读与假 BSSID 探测，未对任何真实 AP 发起 WPS**）：
+  - `WPS_CANCEL` → `UNKNOWN COMMAND`（本机不支持）；`WPS_PIN` → 回显 PIN（支持）；
+  - helper 实跑输出 `CANCEL_SUPPORTED=0` / `EV_READ=NOT_OBSERVED`，字段全部回传；
+  - logcat 里 WPS 协议日志 0 行、事件流可收 `CONNECTED`/`WPS-CANCEL`；
+  - 测试全程网络未改动（仍连着原网络，73 个保存网络无增减）。
+
+---
+
+# 历史：WPAForge 1.9.101 (197)
 
 > 破解页「显示的网络」与「实际在跑的网络」终于统一；多字典计划在进程重启后
 > 不再被当成单字典；单字典 ⇄ 多字典切换不再混跑。判定链、WPS、界面样式零改动。

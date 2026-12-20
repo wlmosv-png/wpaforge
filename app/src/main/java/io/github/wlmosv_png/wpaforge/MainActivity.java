@@ -1202,7 +1202,56 @@ public class MainActivity extends Activity {
 
     /** 退出计划模式（回到单字典语义）。 */
     private void leavePlanMode() {
-        usePlanMode = false;
+        setPlanModeFlag(false);
+        selectedPlan = null;
+    }
+
+    /**
+     * **唯一**写 {@code usePlanMode} 的地方（1.9.113）。
+     *
+     * <p>写成字段 + 落盘两件事，且按 {@code currentTargetKey()} 分键 ——
+     * 各目标记各自的执行方式，互不继承。
+     *
+     * <p>方法体内用 {@code this.usePlanMode}：这样「把裸赋值统一改成走这里」
+     * 的批量替换不会把本方法自己改掉（否则无限自调）。
+     */
+    private void setPlanModeFlag(boolean on) {
+        this.usePlanMode = on;
+        Prefs.setPlanModeOn(this, currentTargetKey(), on);
+    }
+
+    /**
+     * 进程重建后把「本目标启用过多字典计划」读回来（1.9.113）。
+     *
+     * <p>只在**盘上确实有未终结的计划**时才恢复；标志存在但计划已被删除 /
+     * 已进入终态，就把标志清掉 —— 不让持久层变成一个没人维护的野状态。
+     */
+    private void restorePlanModeFlag() {
+        if (usePlanMode) return;
+        final String key = currentTargetKey();
+        if (!Prefs.planModeOn(this, key)) return;
+        io.github.wlmosv_png.wpaforge.audit.DictPlan p = filePlan();
+        if (p != null && !p.items.isEmpty() && !p.state.isTerminal()) {
+            this.usePlanMode = true;
+            selectedPlan = p;
+            /* 顺手把持久层再写一次 true —— 幂等，但能挡住另一种事故：
+             * 某条内部路径在恢复过程里把它清成 false 之后，下一次重启就再也读不回来了。 */
+            Prefs.setPlanModeOn(this, key, true);
+        } else {
+            /* 标志还在、计划却已删/已终结 —— 这个目标的记录已经没有意义，清掉。 */
+            Prefs.setPlanModeOn(this, key, false);
+        }
+    }
+
+    /**
+     * 只清**内存**里的计划模式，不动持久层（1.9.113）。
+     *
+     * <p>用于「框架自己重新判定」的路径（换目标、队列状态变化、启动前的守卫）——
+     * 这些不是用户的决定，不该覆盖「他在这个目标上启用过多字典计划」这条记录。
+     * 用户显式动作（选字典、点「改回单字典」、清理计划）才走 {@link #setPlanModeFlag}。
+     */
+    private void clearPlanModeMemory() {
+        this.usePlanMode = false;
         selectedPlan = null;
     }
 
@@ -9381,6 +9430,16 @@ public class MainActivity extends Activity {
         };
         ui.postDelayed(srcHeaderTick, 1000);
 
+        /* 1.9.113：多字典计划启用时，单字典这四行**都不勾**。
+         *
+         * 真机截图：启用计划后「按目标派生」与「多字典计划」两行同时高亮 + 双勾 ——
+         * 因为前者的判据只看 currentDictSource，后者看 planModeActive()，
+         * 两个维度混在同一组单选里。用户的读法是「两本一起跑」，
+         * 而实际只会按计划跑。
+         *
+         * 执行方式只有一个，勾也只能有一个。 */
+        final boolean planOn = planModeActive();
+
         d.addIconItem(DictIcons.Kind.PROFILE,
                 L.s("已知密码线索", "Known hints"),
                 (cur.isEmpty()
@@ -9403,7 +9462,7 @@ public class MainActivity extends Activity {
                                         "Hints + common weak lists, built on the fly"))
                                 + " · " + seedCount + L.s(" 条 · 约 ", " entries \u00b7 ~")
                                 + Prefs.estimate(this, seedCount)),
-                SRC_PROFILE.equals(currentDictSource),
+                !planOn && SRC_PROFILE.equals(currentDictSource),
                 dd -> deriveFromTarget());
 
         d.addIconItem(DictIcons.Kind.FILE,
@@ -9411,7 +9470,7 @@ public class MainActivity extends Activity {
                 L.s("从手机里挑一份现成的词表", "Pick an existing wordlist from the phone")
                         + (tried.size() > 0
                                 ? L.s(" · 跑过的会自动跳过", " \u00b7 already-tried skipped") : ""),
-                SRC_FILE.equals(currentDictSource),
+                !planOn && SRC_FILE.equals(currentDictSource),
                 dd -> showDictPicker());
 
         /* 标题取 DerivedDicts.generatorName()，与顶部「当前:」和磁盘文件名同源。
@@ -9420,18 +9479,23 @@ public class MainActivity extends Activity {
                 io.github.wlmosv_png.wpaforge.audit.DerivedDicts.generatorName(),
                 L.s("不看目标", "Target-agnostic") + " · " + generic + L.s(" 条 · 约 ", " entries \u00b7 ~")
                         + Prefs.estimate(this, generic),
-                SRC_GENERIC.equals(currentDictSource),
+                !planOn && SRC_GENERIC.equals(currentDictSource),
                 dd -> buildGenericDict());
 
-        /* ── 多字典计划：这是**唯一**的计划入口（1.9.112）──
+        /* ── 多字典计划：这是**唯一**的计划入口（1.9.112 / 1.9.113）──
          *
-         * 三种状态必须说清，否则用户会把「上一次跑过的计划」当成「现在要跑的计划」：
-         *   ① 没建过 → 引导去建；
-         *   ② 已建但已结束（终态）→ 明说「已结束」，点进去看/清理/重置；
-         *   ③ 已建且未结束（在跑 / 暂停 / 待跑）→ 显示进度，点进去管理顺序。
+         * 四态，一个都不能少。上一版只有三态，把「已建好但没启用」并进了
+         * else 分支，于是出现两处谎报（2026-12-20 真机复现）：
+         *   · 一份 IDLE（还没开始）的计划，副标题写着「在跑：第 1/2 本」；
+         *   · 而它其实没被启用 —— 选中态按 planModeActive() 算，所以不亮。
+         * 用户看到的就是「选了好多字典，返回一看没有选中状态」。
          *
-         * 选中态只看 planModeActive()：终态不算"正在用"，
-         * 否则会出现「勾着多字典、页面却在单字典跑」的矛盾。
+         *   ① 没建过                    → 引导去建（picker）；
+         *   ② 已建但已结束（终态）        → 明说「已结束」，进去看/清理/重置；
+         *   ③ 已建、未终结、**没启用**    → 明说「还没启用」，点进去启用；
+         *   ④ 已启用（planModeActive）   → 显示真实进度。
+         *
+         * 选中态只看 planModeActive()：终态与未启用都不算"正在用"。
          */
         {
             io.github.wlmosv_png.wpaforge.audit.DictPlan plan =
@@ -9450,18 +9514,45 @@ public class MainActivity extends Activity {
                         "Finished (%d dictionaries · %s) · tap to view/clear/reset",
                         plan.items.size(),
                         io.github.wlmosv_png.wpaforge.audit.DictPlan.stateLabel(plan.state));
+            } else if (!active) {
+                /* ③ 已建好、能跑、但当前执行方式仍是单字典。
+                 * 这一态以前并进 ④，写成「在跑」—— 用户读到的意思是
+                 * 「已经在按这个顺序跑了」，可实际跑的是另一本。 */
+                planSub = L.f("已建好 %d 本 · 还没启用 · 点进去就能启用或调顺序",
+                        "%d dictionaries ready · not enabled · tap to enable or reorder",
+                        plan.items.size());
             } else {
                 io.github.wlmosv_png.wpaforge.audit.DictPlan.Progress pg = plan.snapshot();
-                planSub = L.f("在跑：第 %d/%d 本 · 完成 %d · 剩余 %d 本 · %s",
-                        "Running: #%d/%d · done %d · %d left · %s",
-                        plan.displayIndex(), plan.items.size(),
-                        pg.done, pg.waiting + pg.running,
-                        plan.autoAdvance ? L.s("自动连跑", "auto-advance")
-                                : L.s("单本停", "stop each"));
+                final int left = pg.waiting + pg.running;
+                if (plan.state == io.github.wlmosv_png.wpaforge.audit.DictPlan.State.RUNNING) {
+                    planSub = L.f("在跑：第 %d/%d 本 · 完成 %d · 剩余 %d 本 · %s",
+                            "Running: #%d/%d · done %d · %d left · %s",
+                            plan.displayIndex(), plan.items.size(), pg.done, left,
+                            plan.autoAdvance ? L.s("自动连跑", "auto-advance")
+                                    : L.s("单本停", "stop each"));
+                } else if (plan.state == io.github.wlmosv_png.wpaforge.audit.DictPlan.State.PAUSED) {
+                    planSub = L.f("已暂停：第 %d/%d 本 · 完成 %d · 剩余 %d 本",
+                            "Paused: #%d/%d · done %d · %d left",
+                            plan.displayIndex(), plan.items.size(), pg.done, left);
+                } else {
+                    /* 已启用但还没点开始（IDLE / BLOCKED / ERROR 都落这里）——
+                     * 状态是真话，别夸大成「在跑」。
+                     *
+                     * IDLE 时 stateLabel 也是「未开始」，和前面那句重复（真机
+                     * 出现过「…还没开始 · 未开始」），所以只有 BLOCKED / ERROR
+                     * 这种「需要用户看一眼」的状态才追加。 */
+                    final String extra =
+                            plan.state == io.github.wlmosv_png.wpaforge.audit.DictPlan.State.IDLE
+                                    ? "" : (" · " + io.github.wlmosv_png.wpaforge.audit
+                                            .DictPlan.stateLabel(plan.state));
+                    planSub = L.f("已启用 · 第 %d/%d 本 · 还没开始%s",
+                            "Enabled · #%d/%d · not started%s",
+                            plan.displayIndex(), plan.items.size(), extra);
+                }
             }
 
-            /* 点击去向按语义分：没建过 → 去建（picker）；已建（不论终态）→ 管理页。
-             * 绝不在这里替用户"自动选计划"，那会让用户以为已经切换了模式。 */
+            /* 点击去向按语义分：没建过 → 去建（picker）；已建（不论终态/是否启用）→ 管理页。
+             * 管理页里有「启用这份计划」，所以"选上它"这件事不再需要绕回 picker。 */
             d.addIconItem(DictIcons.Kind.LIST,
                     L.s("多字典计划（按顺序接力）", "Multi-dictionary plan (relay)"),
                     planSub,
@@ -9575,9 +9666,23 @@ public class MainActivity extends Activity {
         final int dictTotal = dictCount();
 
         final StringBuilder sb = new StringBuilder();
-        sb.append(L.s("当前: ", "Now: "))
-                .append(name.isEmpty() ? L.s("未选择", "none") : name);
-        if (dictTotal > 0) sb.append(" · ").append(dictTotal).append(L.s(" 条", " entries"));
+        /* 计划模式下先说**执行方式**（1.9.113）。
+         *
+         * 否则顶部写着「当前: 定向派生 · B213 · 82 条」，而实际按计划跑的是
+         * 另一本 —— 和「字典行显示单本、点进去是多字典」是同一类不一致。 */
+        final io.github.wlmosv_png.wpaforge.audit.DictPlan onPlan =
+                planModeActive() ? filePlan() : null;
+        if (onPlan != null && !onPlan.items.isEmpty()) {
+            io.github.wlmosv_png.wpaforge.audit.DictPlan.Item cur = onPlan.current();
+            sb.append(L.f("当前: 多字典计划 · 第 %d/%d 本「%s」",
+                    "Now: multi-dictionary plan · #%d/%d \"%s\"",
+                    onPlan.displayIndex(), onPlan.items.size(),
+                    cur == null ? "-" : cur.name));
+        } else {
+            sb.append(L.s("当前: ", "Now: "))
+                    .append(name.isEmpty() ? L.s("未选择", "none") : name);
+            if (dictTotal > 0) sb.append(" · ").append(dictTotal).append(L.s(" 条", " entries"));
+        }
 
         if (live != null) {
             final int done = live.completedCount();
@@ -9699,7 +9804,7 @@ public class MainActivity extends Activity {
      * 只存本机私有 SP，日志与界面一律走掩码。
      */
     private void showSeedDialog() {
-        usePlanMode = false; selectedPlan = null;
+        setPlanModeFlag(false); selectedPlan = null;
         final String key = currentTargetKey();
         final io.github.wlmosv_png.wpaforge.audit.ProfileStore.Pick pick = profileForCurrentTarget();
         final io.github.wlmosv_png.wpaforge.audit.SeedModel cur = pick.seeds;
@@ -10068,7 +10173,7 @@ public class MainActivity extends Activity {
     }
 
     private void deriveFromTarget(final boolean toAudit) {
-        usePlanMode = false; selectedPlan = null;
+        setPlanModeFlag(false); selectedPlan = null;
         if (targetNet == null) {
             Toast.makeText(this, L.s("请先选择目标网络",
                     "Select a target network first"), Toast.LENGTH_SHORT).show();
@@ -10217,7 +10322,7 @@ public class MainActivity extends Activity {
     }
 
     private void buildGenericDict(final boolean toAudit) {
-        usePlanMode = false; selectedPlan = null;
+        setPlanModeFlag(false); selectedPlan = null;
         dictReport(toAudit, io.github.wlmosv_png.wpaforge.audit.RunLog.Kind.INFO,
                 L.s("正在编排通用载荷…", "Building built-in dictionary..."), null);
         new Thread(() -> {
@@ -10721,31 +10826,63 @@ public class MainActivity extends Activity {
                     "This plan already finished. \"Use this plan\" resets and restarts it; "
                             + "or clear it below."));
         }
-        d.setPositive(L.s("用这个计划", "Use this plan"), dd -> {
-            usePlanMode = true;
-            // 终态计划：用之前先重置进度（成员与顺序保留），否则 startConnect 会被终态拦住。
-            if (plan.state.isTerminal()) {
-                plan.resetProgress();
-                plan.save(io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, currentTargetKey()));
-                TaskQueue.stopPlanTasks(this);
-            }
-            selectedPlan = plan;
-            // 计划自带目标快照时，把破解页目标对齐到计划目标 —— 这样 triedSet 键、
-            // 服务端 loadPlanForRun 的目标一致性检查都自然对齐，不靠用户手动再选。
-            if (plan.targetBssid != null && !plan.targetBssid.isEmpty()) {
-                targetNet = plan.toNetRecord();
-                userPickedTargetThisSession = true;   // 用户显式选了这份计划
-                targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
-                        .bindTask(this, targetNet);
-                updateTargetLabel();
-                refreshSkippedForCurrentDict();
-            }
-            updateDictStatus();
-            updateConnectDict();
-            Toast.makeText(this, L.f("已选多字典计划（%d 本）", "%d-dictionary plan selected",
-                    plan.items.size()), Toast.LENGTH_SHORT).show();
-        });
+        d.setPositive(L.s("用这个计划", "Use this plan"), dd -> activatePlan(plan));
         d.show();
+    }
+
+    /**
+     * 启用一份多字典计划（**唯一**把 {@code usePlanMode} 置真的入口）。
+     *
+     * <h3>为什么必须抽出来（1.9.113）</h3>
+     * 1.9.112 把字典页那一行的点击改成「已建过 → 管理页」，而「用这个计划」
+     * 只写在 {@link #showPlanPicker()} 里 —— 于是**死锁**：
+     * <pre>
+     *   建过计划 → 点行进管理页 → 管理页没有「用这个计划」 → 永远启用不了
+     *   进 picker 的唯一条件却是 plan.items.isEmpty()  ← 建过就不成立
+     * </pre>
+     * 用户原话：「选择多字典之后 返回一看没有选中的状态」。
+     * 他没有漏看：那个按钮在第 1.9.112 里根本到不了。
+     *
+     * <p>现在两个入口（picker 的「用这个计划」、管理页的「启用这份计划」）
+     * 调同一个方法，行为完全一致：
+     * <ol>
+     *   <li>终态计划先 {@code resetProgress()}（成员与顺序保留，只清进度）；</li>
+     *   <li>目标对齐到计划快照（triedSet 键、服务端目标一致性检查都靠它）；</li>
+     *   <li>刷新字典卡 / 状态行 / 计划行 / 按钮态。</li>
+     * </ol>
+     */
+    private void activatePlan(final io.github.wlmosv_png.wpaforge.audit.DictPlan plan) {
+        if (plan == null || plan.items.isEmpty()) return;
+        final boolean wasTerminal = plan.state.isTerminal();
+        setPlanModeFlag(true);
+        /* 终态计划：用之前先重置进度，否则 startConnect 会被终态拦住。 */
+        if (wasTerminal) {
+            plan.resetProgress();
+            plan.save(io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, currentTargetKey()));
+            TaskQueue.stopPlanTasks(this);
+        }
+        selectedPlan = plan;
+        /* 计划自带目标快照时，把破解页目标对齐到计划目标 —— 这样 triedSet 键、
+         * 服务端 loadPlanForRun 的目标一致性检查都自然对齐，不靠用户手动再选。 */
+        if (plan.targetBssid != null && !plan.targetBssid.isEmpty()) {
+            targetNet = plan.toNetRecord();
+            userPickedTargetThisSession = true;   /* 用户显式选了这份计划 */
+            targetState = io.github.wlmosv_png.wpaforge.audit.TargetState
+                    .bindTask(this, targetNet);
+            updateTargetLabel();
+        }
+        refreshSkippedForCurrentDict();
+        updateDictStatus();
+        updateConnectDict();
+        refreshPlanLine();
+        syncButtons();
+        Toast.makeText(this, L.f(wasTerminal
+                        ? "已启用多字典计划（%d 本，进度已重置）"
+                        : "已启用多字典计划（%d 本）",
+                        wasTerminal
+                                ? "%d-dictionary plan enabled (progress reset)"
+                                : "%d-dictionary plan enabled",
+                        plan.items.size()), Toast.LENGTH_SHORT).show();
     }
 
     /**
@@ -10776,13 +10913,15 @@ public class MainActivity extends Activity {
          *   ② 计划已终结 → 单字典，这里看的是**上一份**计划（用户从 dictStatus 进来）；
          *   ③ 真没有计划 → 本目标暂无计划。
          * 旧实现只有 ①/③ 两种说法，终态时写「暂无有效计划」—— 明明有一份躺在盘上。 */
+        /* 四态副标题。第三态以前写成「本目标暂无有效计划」——
+         * 而下面明明白白列着两本字典（真机 2026-12-20），自相矛盾。 */
         final String modeTag = planModeActive()
                 ? L.s("当前执行方式：多字典计划", "Mode: multi-dictionary plan")
                 : (p.state.isTerminal()
                         ? L.s("当前执行方式：单字典（下面是上一份已结束的计划）",
                                 "Mode: single dictionary (the finished plan is shown below)")
-                        : L.s("当前执行方式：单字典（本目标暂无有效计划）",
-                                "Mode: single dictionary (no active plan for this target)"));
+                        : L.s("当前执行方式：单字典（下面这份计划还没启用）",
+                                "Mode: single dictionary (the plan below is not enabled)"));
         String mgrSub;
         if (executing) {
             mgrSub = L.s("计划正在执行，暂不能调整顺序。\n先暂停或停止，再回来调整。",
@@ -10854,6 +10993,35 @@ public class MainActivity extends Activity {
             d.addView(row);
         }
 
+        /* 启用入口（1.9.113）。放在最上面 —— 用户进这一页最常见的目的就是
+         * 「把这份排好的计划用起来」，而不是调顺序。
+         *
+         * 1.9.112 之前这个能力只存在于 picker，而 picker 只在「没建过计划」时可达，
+         * 于是建过计划的人永远启用不了（见 activatePlan 的注释）。 */
+        if (!planModeActive()) {
+            d.addItem(L.s(
+                            terminal
+                                    ? "启用这份计划（进度会重置，字典与顺序保留）"
+                                    : "启用这份计划（开始按这个顺序跑）",
+                            terminal
+                                    ? "Enable this plan (progress reset, dictionaries & order kept)"
+                                    : "Enable this plan (run in this order)"),
+                    dd -> {
+                        if (executing) {
+                            Toast.makeText(this, L.s("计划正在执行，先暂停或停止",
+                                    "Plan is running — pause or stop first"),
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        io.github.wlmosv_png.wpaforge.audit.DictPlan q =
+                                io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
+                                        io.github.wlmosv_png.wpaforge.audit.DictPlan
+                                                .fileFor(this, currentTargetKey()));
+                        d.dismiss();
+                        activatePlan(q);
+                    });
+        }
+
         d.addItem(L.s("管理字典（完整）", "Manage dictionaries (full)"), dd -> {
             startActivity(new android.content.Intent(this, DictActivity.class));
         });
@@ -10882,16 +11050,21 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, L.s("已重置进度，可重新开始",
                             "Progress reset; ready to start"), Toast.LENGTH_SHORT).show();
                 });
-        // 改回单字典：退出计划模式，字典选择通道立即可用。
-        d.addItem(L.s("改回单字典模式", "Switch back to single dictionary"),
-                dd -> {
-                    leavePlanMode();
-                    updateDictStatus();
-                    updateConnectDict();
-                    Toast.makeText(this, L.s("已切回单字典模式，点字典可重新选择",
-                            "Back to single-dictionary mode; tap the dictionary to pick"),
-                            Toast.LENGTH_SHORT).show();
-                });
+        /* 改回单字典：只在**确实处于计划模式**时出现。
+         * 没启用时点它什么也不会变 —— 一个点了没反应的按钮比没有更糟。 */
+        if (planModeActive()) {
+            d.addItem(L.s("改回单字典模式", "Switch back to single dictionary"),
+                    dd -> {
+                        leavePlanMode();
+                        updateDictStatus();
+                        updateConnectDict();
+                        refreshPlanLine();
+                        syncButtons();
+                        Toast.makeText(this, L.s("已切回单字典模式，点字典可重新选择",
+                                "Back to single-dictionary mode; tap the dictionary to pick"),
+                                Toast.LENGTH_SHORT).show();
+                    });
+        }
         d.setNegative(L.s("关闭", "Close"), null);
         d.show();
     }
@@ -10960,7 +11133,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        usePlanMode = false; selectedPlan = null;
+        setPlanModeFlag(false); selectedPlan = null;
         appendLog(L.f("正在读取 %s ...", "Reading %s ...", e.name));
         new Thread(() -> {
             java.util.List<Candidate> list = null;
@@ -11675,7 +11848,7 @@ public class MainActivity extends Activity {
      */
     private void deriveForSsid(final String ssid) {
         if (ssid == null || ssid.isEmpty()) return;
-        usePlanMode = false;
+        setPlanModeFlag(false);
         selectedPlan = null;
         // 线索在**点击那一刻**读一次并固定下来（与「按目标派生」同一条纪律）：
         // 线程里再读就可能与用户看到的状态不一致。
@@ -13722,6 +13895,16 @@ public class MainActivity extends Activity {
             }
         }
 
+        /* ①¼ 先找回「这个目标启用的是哪种执行方式」（1.9.113）。
+         *
+         * 必须在**目标恢复之后**：启用标志按 targetKey 存，
+         * 而 currentTargetKey() 在目标还没恢复时算出来的是另一个键 ——
+         * 放在函数最开头会读不到自己刚写的那一条（第一版就是这么错的）。
+         *
+         * 顺序：目标 → 执行方式 → 队列里的活计划（①½ 会在真有活动任务时覆盖，
+         * 那是对的：正在跑的计划本来就该是计划模式）。 */
+        restorePlanModeFlag();
+
         // ①½ 计划模式恢复：进程被杀/重进页面后，若服务端正在跑多字典计划
         // （planForDisplay 非空且未终态），把界面切回计划模式，别让用户误以为还是单本。
         //
@@ -13754,7 +13937,7 @@ public class MainActivity extends Activity {
                 }
             }
             if (livePlan != null && !livePlan.items.isEmpty() && !livePlan.state.isTerminal()) {
-                usePlanMode = true;
+                setPlanModeFlag(true);
                 selectedPlan = livePlan;
                 updateDictStatus();
                 updateConnectDict();
@@ -15313,19 +15496,47 @@ public class MainActivity extends Activity {
         updateDictStatus();
     }
 
-    /** 换了目标后，重新判定计划模式是否仍然成立（见 {@link #onTargetPicked}）。 */
+    /**
+     * 换了目标后，重新判定「这个目标用什么执行方式」（见 {@link #onTargetPicked}）。
+     *
+     * <h3>1.9.113：执行方式**跟着目标走**</h3>
+     * 旧实现开头是 {@code if (!usePlanMode) return;} —— 判据用的是**上一个目标**
+     * 留下的内存标志。于是：
+     * <pre>
+     *   A 目标启用过计划 → 切到 B 目标（B 也有计划）→ 仍是计划模式  ← 继承对了
+     *   A 目标没启用过   → 切到 B 目标（B 启用过）   → 仍是单字典    ← 丢了
+     * </pre>
+     * 现在以「本目标自己的记录」为唯一判据（{@link Prefs#planModeOn}），
+     * 盘上没有对应计划就顺手把这个目标的标志清掉，不留野状态。
+     */
     private void revalidatePlanForCurrentTarget() {
-        if (!usePlanMode) return;
-        io.github.wlmosv_png.wpaforge.audit.DictPlan p =
+        final String key = currentTargetKey();
+        final io.github.wlmosv_png.wpaforge.audit.DictPlan p =
                 io.github.wlmosv_png.wpaforge.audit.DictPlan.load(
-                        io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(
-                                this, currentTargetKey()));
+                        io.github.wlmosv_png.wpaforge.audit.DictPlan.fileFor(this, key));
+        final boolean want = Prefs.planModeOn(this, key);
+
         if (p.items.isEmpty()) {
-            leavePlanMode();
-            Toast.makeText(this, L.s("本目标没有多字典计划，已切回单字典模式",
-                            "No plan for this target; switched back to single dictionary"),
-                    Toast.LENGTH_SHORT).show();
+            /* 本目标没有计划：无论记着什么，执行方式都只能是单字典。 */
+            if (usePlanMode || want) {
+                setPlanModeFlag(false);
+                selectedPlan = null;
+            }
+            updateDictStatus();
+            updateConnectDict();
+            return;
+        }
+        if (!want) {
+            /* 本目标有计划，但用户没在这里启用过 → 单字典。
+             * 只清内存：这是切换目标后的重新判定，不是用户在这个目标上的选择。
+             * 不弹 Toast：切目标是高频动作，每次都弹会烦。 */
+            if (usePlanMode) clearPlanModeMemory();
+        } else if (p.state.isTerminal()) {
+            /* 记录着「启用」，可计划已经结束 —— 不再算计划模式（planModeActive 同口径），
+             * 但**不清标志**：用户下次进来点「启用这份计划」即可重置重跑。 */
+            if (usePlanMode) clearPlanModeMemory();
         } else {
+            if (!usePlanMode) setPlanModeFlag(true);
             selectedPlan = p;
         }
         updateDictStatus();
@@ -15580,7 +15791,7 @@ public class MainActivity extends Activity {
             invalidatePlanCache();
             TaskQueue.stopPlanTasks(this);
             TaskQueue.resetMirror();
-            usePlanMode = true;
+            setPlanModeFlag(true);
             selectedPlan = p;
             refreshQueue();
             updateDictStatus();

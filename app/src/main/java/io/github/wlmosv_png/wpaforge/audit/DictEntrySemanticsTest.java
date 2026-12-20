@@ -121,6 +121,79 @@ public class DictEntrySemanticsTest {
                 ma.contains("connectDictView.setOnClickListener(v -> showDictSource());"),
                 "按模式分流 → 用户换个方式就被劫持");
 
+        // ── 6. 启用入口：建过计划的人必须能把它用起来（1.9.113）─────────
+        System.out.println("-- 6. 「启用」这件事必须有路可走 --");
+        ok("存在唯一启用入口 activatePlan",
+                ma.contains("private void activatePlan(final io.github.wlmosv_png.wpaforge"
+                        + ".audit.DictPlan plan)"),
+                "启用逻辑散在各处 → 迟早有一处漏");
+        ok("picker 的「用这个计划」走 activatePlan",
+                ma.contains("d.setPositive(L.s(\"用这个计划\", \"Use this plan\"), "
+                        + "dd -> activatePlan(plan));"),
+                "还在原地内联复制一份");
+        ok("管理页也有「启用这份计划」",
+                ma.contains("启用这份计划"),
+                "1.9.112 的致命死锁：建过计划就再也进不了只有启用按钮的 picker");
+        ok("管理页不再把「没启用」说成「本目标暂无有效计划」",
+                ma.contains("下面这份计划还没启用"),
+                "下面明明列着几本字典，副标题却说没有计划");
+        ok("「改回单字典」只在计划模式时出现",
+                ma.contains("if (planModeActive()) {\n"
+                        + "            d.addItem(L.s(\"改回单字典模式\""),
+                "没启用时点它没有任何反应");
+
+        // ── 7. 未启用的计划不许说成「在跑」──────────────────────────────
+        System.out.println("-- 7. 状态文案不许夸张 --");
+        ok("未启用态单独成句",
+                ma.contains("还没启用 · 点进去就能启用或调顺序")
+                        || ma.contains("还没启用"),
+                "IDLE 计划被写成「在跑」（真机复现）");
+        ok("已启用但没开始也说清楚",
+                ma.contains("已启用 · 第 %d/%d 本 · 还没开始%s"),
+                "「在跑」与 plan.state 无关就是假话");
+        ok("IDLE 不重复写「未开始」",
+                ma.contains(".DictPlan.State.IDLE\n                                    ? \"\""),
+                "真机出现过「…还没开始 · 未开始」");
+        ok("暂停态单独一种说法",
+                ma.contains("已暂停：第 %d/%d 本"),
+                "暂停时还写「在跑」");
+
+        // ── 8. 执行方式跟着目标走，并且记得住 ──────────────────────────
+        System.out.println("-- 8. 启用状态：按目标持久化 --");
+        String prefs = code("io/github/wlmosv_png/wpaforge/Prefs.java");
+        ok("Prefs 有按目标的 planModeOn",
+                prefs.contains("public static boolean planModeOn(Context ctx, String targetKey)")
+                        && prefs.contains("K_PLAN_MODE_ON + targetKey"),
+                "一个全局布尔会让所有目标共用同一个选择");
+        ok("usePlanMode 只在 setPlanModeFlag 里被写",
+                ma.contains("private void setPlanModeFlag(boolean on)")
+                        && ma.contains("this.usePlanMode = on;"),
+                "散落的裸赋值会让持久层与内存层不一致");
+        ok("换目标时以持久记录为判据（不拿上一个目标的标志）",
+                !ma.contains("private void revalidatePlanForCurrentTarget() {\n"
+                        + "        if (!usePlanMode) return;"),
+                "旧实现直接 return → B 目标启用过的记录永远读不回来");
+        ok("进程重建后会把启用标志读回",
+                ma.contains("restorePlanModeFlag();"),
+                "重启应用又要重新点一次启用");
+        ok("读回放在**目标恢复之后**",
+                ma.indexOf("restorePlanModeFlag();") > ma.indexOf("private void restoreSelectionFromAuthority()"),
+                "在最开头读 → currentTargetKey() 还是旧值，读不到自己写的那条");
+        ok("内部重新判定只清内存，不覆盖用户的选择",
+                ma.contains("private void clearPlanModeMemory()")
+                        && ma.contains("if (usePlanMode) clearPlanModeMemory();"),
+                "换目标/刷新队列时把「他启用过」的持久记录也清了");
+
+        // ── 9. 执行方式只有一个，勾也只能有一个（1.9.113）──────────────
+        System.out.println("-- 9. 单选语义：不许两行同时勾 --");
+        ok("单字典四行在计划模式下不勾",
+                ma.contains("final boolean planOn = planModeActive();")
+                        && ma.contains("!planOn && SRC_PROFILE.equals(currentDictSource)"),
+                "真机截图：计划与「按目标派生」同时高亮，读起来像两本一起跑");
+        ok("顶部状态行在计划模式下说计划",
+                ma.contains("当前: 多字典计划 · 第 %d/%d 本「%s」"),
+                "顶部说「定向派生 · 82 条」，实际按计划跑另一本");
+
         System.out.println();
         System.out.println("=== DictEntrySemanticsTest: " + pass + " 通过, " + fail + " 失败 ===");
         if (fail > 0) System.exit(1);

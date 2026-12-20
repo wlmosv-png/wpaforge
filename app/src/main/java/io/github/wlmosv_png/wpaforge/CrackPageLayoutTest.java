@@ -212,10 +212,21 @@ public class CrackPageLayoutTest {
                 ma.contains("stopBtn.setOnClickListener(v -> onStopClicked());"));
         ok("选目标 → showTargetPicker()",
                 ma.contains("connectTargetView.setOnClickListener(v -> showTargetPicker());"));
-        ok("选字典 → showDictSource()",
+        /* 2026-12-20 修正：这条断言**原来钉住的是 bug 本身**。
+         *
+         * 旧断言要求点击分支写 `if (usePlanMode) showPlanManager();`，
+         * 而 usePlanMode 在计划跑完后没有任何地方清零 ——
+         * 于是「显示单本字典 / 点进去却是多字典管理」（用户实测）。
+         * 断言把错误实现钉成了"正确"，所以它一直是绿的。
+         *
+         * 新契约：点击必须与 updateConnectDict() 的显示判据同源，
+         * 都走 planModeActive()（它要求计划未终结）。 */
+        ok("选字典 → 判据与显示同源（planModeActive）",
                 ma.contains("connectDictView.setOnClickListener(v -> {")
-                        && ma.contains("if (usePlanMode) showPlanManager();")
+                        && ma.contains("if (planModeActive()) showPlanManager();")
                         && ma.contains("else showDictSource();"));
+        ok("选字典 → 不再用裸 usePlanMode 决定去向",
+                !ma.contains("if (usePlanMode) showPlanManager();"));
         ok("日志折叠 → toggleStream()",
                 ma.contains("flowHeader.setOnClickListener(v -> toggleStream());"));
         ok("「关键」筛选语义不变",

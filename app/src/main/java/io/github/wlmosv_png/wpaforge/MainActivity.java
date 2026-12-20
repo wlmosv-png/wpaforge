@@ -1156,8 +1156,47 @@ public class MainActivity extends Activity {
      * 当前执行来源（互斥）：{@code MULTI} = 多字典计划；{@code SINGLE} = 用户单字典；
      * {@code NONE} = 还没选。同一时刻只会有一个值 —— 不存在「两种模式同时激活」。
      */
+    /**
+     * 当前是否**真的**在使用多字典计划 —— 全页唯一的模式判据。
+     *
+     * <h3>为什么必须是这个函数，而不是裸 {@code usePlanMode}</h3>
+     * 2026-12-20 真机事故（用户报「选了单字典，点字典却进多字典管理」）：
+     * <ul>
+     *   <li>{@code usePlanMode} 一旦置 true，<b>计划跑完后没有任何地方清零</b>；</li>
+     *   <li>{@code updateConnectDict()} 显示时要求「计划未终态」→ 第一行老老实实
+     *       显示单本字典的名字（用户看到的就是单字典）；</li>
+     *   <li>而 {@code connectDictView} 的点击却用裸 {@code usePlanMode}
+     *       → 进「管理计划顺序」。</li>
+     * </ul>
+     * <b>显示一个样、点击另一个样</b>，这正是用户说的「对不上」。
+     *
+     * <p>现在三处（显示 / 点击 / 模式标签）统一走这里，三个条件同时成立才算计划模式：
+     * <ol>
+     *   <li>用户显式启用过计划（{@code usePlanMode}）；</li>
+     *   <li>当前目标有非空计划文件（{@code filePlan() != null}）；</li>
+     *   <li>该计划<b>未终结</b>（不是 STOPPED / DONE_* / FAILED）。</li>
+     * </ol>
+     * 终态计划只作为「上一份计划」提示存在，不再占据当前模式 ——
+     * 但查看/清理入口还在（见 {@code dictStatus} 的条件点击）。
+     */
+    private boolean planModeActive() {
+        if (!usePlanMode) return false;
+        io.github.wlmosv_png.wpaforge.audit.DictPlan fp = filePlan();
+        return fp != null && !fp.state.isTerminal();
+    }
+
+    /** 当前目标磁盘上的计划（含已终结的）；没有则 null。只用于给「上一份计划」入口。 */
+    private io.github.wlmosv_png.wpaforge.audit.DictPlan planOnDisk() {
+        io.github.wlmosv_png.wpaforge.audit.DictPlan fp = filePlan();
+        return (fp == null || fp.items.isEmpty()) ? null : fp;
+    }
+
+    /**
+     * 当前执行来源（互斥）：{@code MULTI} = 多字典计划；{@code SINGLE} = 用户单字典；
+     * {@code NONE} = 还没选。同一时刻只会有一个值 —— 不存在「两种模式同时激活」。
+     */
     private String currentMode() {
-        if (usePlanMode && filePlan() != null) return "MULTI";
+        if (planModeActive()) return "MULTI";
         return (currentDict != null && !currentDict.isEmpty()) ? "SINGLE" : "NONE";
     }
 
@@ -9156,12 +9195,29 @@ public class MainActivity extends Activity {
 
     private void updateDictStatus() {
         if (dictStatus == null) return;
+        /* 终态计划的提示尾巴（1.9.111）。
+         *
+         * 计划结束后**不再占据**这一行：它已经不能执行，写「多字典计划: 已结束」
+         * 会让用户以为还处在计划模式（随之点字典进管理页，正是 2026-12-20 的事故）。
+         * 现在这里正常显示**单字典状态**，只在末尾挂一句提示，
+         * 提示本身可以点开去看/清理（dictStatus 的条件点击）。
+         *
+         * 注意：只有「曾经启用过计划」才挂这句 —— 也不看 usePlanMode，
+         * 因为进程重启后它是 false，但盘上那份终态计划确实还在，用户要能找到它。 */
+        final io.github.wlmosv_png.wpaforge.audit.DictPlan stalePlan = planOnDisk();
+        final String staleNote = (stalePlan != null && stalePlan.state.isTerminal())
+                ? L.s("　\n上一份计划已结束（" + stalePlan.items.size()
+                                + " 本 · " + io.github.wlmosv_png.wpaforge.audit.DictPlan
+                                .stateLabel(stalePlan.state) + "），点此行处理",
+                        "\nprevious plan finished (" + stalePlan.items.size()
+                                + " dicts) - tap here to handle it")
+                : "";
+
         if (usePlanMode) {
             io.github.wlmosv_png.wpaforge.audit.DictPlan lp = livePlan();
             if (lp != null && !lp.items.isEmpty()) {
                 if (lp.state.isTerminal()) {
-                    dictStatus.setText(L.s("多字典计划: 已结束（可清理或改回单字典）",
-                            "Plan: finished (clear it or switch to single)"));
+                    /* 不再 return —— 落到下面的单字典分支，末尾统一挂 staleNote。 */
                 } else {
                     /* 1.9.100：这两行必须**互补**，不能各说一遍同一件事。
                      *
@@ -9176,8 +9232,9 @@ public class MainActivity extends Activity {
                                     + " · 剩余 " + left + " 本未跑 · 命中即停",
                             (lp.autoAdvance ? "auto-advance" : "stop each")
                                     + " · " + left + " left · stops on hit"));
+                    /* 运行中才在这里收工；终态继续往下走单字典分支。 */
+                    return;
                 }
-                return;
             }
         }
         /* 1.9.99：有活动任务时，第二行必须说**任务用的那本**字典。
@@ -9208,12 +9265,12 @@ public class MainActivity extends Activity {
              * 而这一行说的是**任务**那本字典（1.9.100 真机：换了通用表之后，
              * 这一行变成「计划任务 · 剩余 2474 条 · 其中 1 条跑过将跳过」——
              * 2474 来自旧字典、1 来自新字典，两个字典的数字混在一句话里）。 */
-            dictStatus.setText(sb.toString());
+            dictStatus.setText(sb.toString() + staleNote);
             return;
         }
         int n = dictCount();
         if (n == 0) {
-            dictStatus.setText(L.s("当前字典: 未选择", "Current dictionary: none"));
+            dictStatus.setText(L.s("当前字典: 未选择", "Current dictionary: none") + staleNote);
             return;
         }
         String skip = (currentDictSkipped > 0)
@@ -9221,7 +9278,8 @@ public class MainActivity extends Activity {
                       " (" + currentDictSkipped + " already tried here \u2014 will be skipped)")
                 : "";
         dictStatus.setText(L.s("当前字典: ", "Current dictionary: ")
-                + sourceLabel(currentDictSource) + " · " + n + L.s(" 条", " entries") + skip);
+                + sourceLabel(currentDictSource) + " · " + n + L.s(" 条", " entries")
+                + skip + staleNote);
     }
 
     /**
@@ -10584,10 +10642,18 @@ public class MainActivity extends Activity {
                 && running.state == io.github.wlmosv_png.wpaforge.audit.DictPlan.State.RUNNING;
 
         final boolean terminal = p.state.isTerminal();
-        final String modeTag = "MULTI".equals(currentMode())
+        /* 副标题必须如实说明「你为什么看到这个页面」：
+         *   ① 计划正在用 → 多字典计划；
+         *   ② 计划已终结 → 单字典，这里看的是**上一份**计划（用户从 dictStatus 进来）；
+         *   ③ 真没有计划 → 本目标暂无计划。
+         * 旧实现只有 ①/③ 两种说法，终态时写「暂无有效计划」—— 明明有一份躺在盘上。 */
+        final String modeTag = planModeActive()
                 ? L.s("当前执行方式：多字典计划", "Mode: multi-dictionary plan")
-                : L.s("当前执行方式：单字典（本目标暂无有效计划）",
-                        "Mode: single dictionary (no active plan for this target)");
+                : (p.state.isTerminal()
+                        ? L.s("当前执行方式：单字典（下面是上一份已结束的计划）",
+                                "Mode: single dictionary (the finished plan is shown below)")
+                        : L.s("当前执行方式：单字典（本目标暂无有效计划）",
+                                "Mode: single dictionary (no active plan for this target)"));
         String mgrSub;
         if (executing) {
             mgrSub = L.s("计划正在执行，暂不能调整顺序。\n先暂停或停止，再回来调整。",
@@ -11710,8 +11776,12 @@ public class MainActivity extends Activity {
          * （它本来就写「Current dictionary: profile-derived · 116 entries」）。
          * 这样 connectDictView 只显示名字，截断也不丢关键数字。 */
         connectDictView.setEllipsize(TextUtils.TruncateAt.END);
+        /* 点击判据必须与 updateConnectDict() 的显示判据**同源**。
+         *
+         * 这里原来写的是裸 {@code usePlanMode}：计划跑完后该标志没人清零，
+         * 于是「显示单本字典 / 点进去却是多字典管理」。2026-12-20 真机确认。 */
         connectDictView.setOnClickListener(v -> {
-            if (usePlanMode) showPlanManager();
+            if (planModeActive()) showPlanManager();
             else showDictSource();
         });
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
@@ -11739,6 +11809,16 @@ public class MainActivity extends Activity {
         // 这行信息比 connectDictView 长（含「其中 N 条将跳过」），允许两行
         dictStatus.setMaxLines(2);
         dictStatus.setEllipsize(TextUtils.TruncateAt.END);
+        /* 终态计划的**唯一入口**（1.9.111）。
+         *
+         * 计划结束后不再占据「当前模式」，字典行点击回到单字典选择 ——
+         * 但用户仍然需要能查看/清理那份旧计划，否则它会永远躺在盘上。
+         * 所以这里挂一个条件点击：只有「有终态计划」时才响应，
+         * 平时点它什么也不做（避免看起来像按钮却不干事）。 */
+        dictStatus.setOnClickListener(v -> {
+            io.github.wlmosv_png.wpaforge.audit.DictPlan old = planOnDisk();
+            if (old != null && old.state.isTerminal()) showPlanManager();
+        });
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = px(3);

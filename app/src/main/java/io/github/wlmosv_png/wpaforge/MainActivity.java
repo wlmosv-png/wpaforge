@@ -620,6 +620,22 @@ public class MainActivity extends Activity {
         try { io.github.wlmosv_png.wpaforge.audit.DictPlan.migrateLegacy(this); }
         catch (Throwable ignored) {}
         requestPermsIfNeeded();
+        /* ---- 1.9.103：接管模式的崩溃兜底 ----
+         *
+         * 若上次进程在「已停网、还没恢复」的瞬间被杀，磁盘上会留着标记。
+         * 这里**在任何页面构建之前**就把 Wi-Fi 开回来 ——
+         * 绝不能让用户拿到一台自己不会连网的手机。
+         */
+        try {
+            wpsTakeoverEnabled = Prefs.wpsTakeover(this);
+            if (io.github.wlmosv_png.wpaforge.wps.WpsNative.hasPendingRestore(this)) {
+                new Thread(() -> {
+                    io.github.wlmosv_png.wpaforge.wps.WpsNative.recoverIfNeeded(
+                            getApplicationContext());
+                }, "wps-net-recover").start();
+            }
+        } catch (Throwable ignored) {
+        }
         scanner = new Scanner(this, scanListener);
         bindCrackService();
         requestNotifPermission();
@@ -1498,6 +1514,17 @@ public class MainActivity extends Activity {
     private LinearLayout wpsSummaryCard;
     /** 能力卡三行的值列（2026-11-10：由「三段长文」压成三行状态）。 */
     private TextView wpsCapValue;
+    /* ---- 接管模式卡（1.9.103）---- */
+    /** 卡片根（整卡显隐随可用性）。 */
+    private LinearLayout wpsTakeoverCard;
+    /** 状态行：未启用 / 就绪 / 运行中 / 已恢复 / 失败。 */
+    private TextView wpsTakeoverStatus;
+    /** 说明行：本机为何需要接管（能力事实）。 */
+    private TextView wpsTakeoverWhy;
+    /** 主按钮：启用/停用接管模式。 */
+    private Button wpsTakeoverBtn;
+    /** 恢复网络（兜底入口，任何异常都能手动救）。 */
+    private Button wpsTakeoverRestoreBtn;
     private TextView wpsEnvValue;
     private TextView wpsTryValue;
     private volatile boolean wpsSelftestDone;
@@ -1930,6 +1957,66 @@ public class MainActivity extends Activity {
         wpsTargetList.setOrientation(LinearLayout.VERTICAL);
         targetCard.addView(wpsTargetList, topGap(6));
         // 首屏压缩：目标卡紧跟标题（10dp），比全局 sectionGap(20dp) 更紧，核心内容更早入屏
+
+        /* ============ B0. 接管模式（1.9.103） ============
+         *
+         * 为什么它排在目标卡之前：它决定「这个功能在这台机器上能不能用」。
+         * 真机实测系统 supplicant 被厂商裁剪（WPS_CANCEL/DISCONNECT/SCAN
+         * 全回 UNKNOWN COMMAND、logcat 里 0 条 WPS 日志），不接管就没法做 WPS。
+         *
+         * 文案原则（用户明确要求过「不要承诺做不到的事」）：
+         *   · 代价（断网）先说，不藏在后面
+         *   · 状态如实（未启用/准备中/接管中/已恢复/失败）
+         *   · 永远给一个「恢复网络」按钮兜底
+         */
+        wpsTakeoverCard = AmberTheme.card(this, dp, AmberTheme.RADIUS_CARD);
+        wpsTakeoverCard.setPadding(px(16), px(12), px(16), px(12));
+
+        LinearLayout tkTitleRow = new LinearLayout(this);
+        tkTitleRow.setOrientation(LinearLayout.HORIZONTAL);
+        tkTitleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView tkTitle = new TextView(this);
+        tkTitle.setText(L.s("接管模式（自带 supplicant）", "Takeover mode (bundled supplicant)"));
+        tkTitle.setTextSize(AmberTheme.FS_LABEL);
+        tkTitle.setTextColor(AmberTheme.TEXT_DIM);
+        tkTitleRow.addView(tkTitle, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView tkChip = new TextView(this);
+        tkChip.setText(L.s("会断网", "drops Wi-Fi"));
+        tkChip.setTextSize(AmberTheme.FS_MICRO);
+        tkChip.setTextColor(AmberTheme.WARN);
+        tkChip.setPadding(px(8), px(2), px(8), px(2));
+        tkChip.setBackground(roundBg(AmberTheme.WARN_BG, AmberTheme.RADIUS_CHIP));
+        tkTitleRow.addView(tkChip);
+        wpsTakeoverCard.addView(tkTitleRow);
+
+        wpsTakeoverStatus = new TextView(this);
+        wpsTakeoverStatus.setTextSize(AmberTheme.FS_BODY);
+        wpsTakeoverStatus.setTextColor(TEXT);
+        wpsTakeoverStatus.setTypeface(android.graphics.Typeface.create(
+                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+        wpsTakeoverStatus.setLineSpacing(px(3), 1f);
+        wpsTakeoverCard.addView(wpsTakeoverStatus, topGap(6));
+
+        wpsTakeoverWhy = new TextView(this);
+        wpsTakeoverWhy.setTextSize(AmberTheme.FS_MICRO);
+        wpsTakeoverWhy.setTextColor(AmberTheme.TEXT_FAINT);
+        wpsTakeoverWhy.setLineSpacing(px(3), 1f);
+        wpsTakeoverCard.addView(wpsTakeoverWhy, topGap(6));
+
+        LinearLayout tkBtnRow = new LinearLayout(this);
+        tkBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        wpsTakeoverBtn = btnSecondary(L.s("启用接管", "Enable takeover"));
+        wpsTakeoverBtn.setOnClickListener(v -> onToggleTakeover());
+        tkBtnRow.addView(wpsTakeoverBtn, gapWeight(10));
+        wpsTakeoverRestoreBtn = btnSecondary(L.s("恢复网络", "Restore network"));
+        wpsTakeoverRestoreBtn.setOnClickListener(v -> onForceRestoreNetwork());
+        tkBtnRow.addView(wpsTakeoverRestoreBtn, gapWeight(0));
+        wpsTakeoverCard.addView(tkBtnRow, topGap(10));
+
+        pageWps.addView(wpsTakeoverCard, topGap(10));
+        renderWpsTakeoverCard();
+
         pageWps.addView(targetCard, topGap(10));
 
         // ============ C. 能力与通道状态（三行紧凑状态 + 长按看详情） ============
@@ -2226,6 +2313,181 @@ public class MainActivity extends Activity {
      * 「附近没有 WPS 网络」，而实际是「还没开始找」。
      * 这两种状态在用户眼里完全不同（前者是结论，后者是未开始）。
      */
+
+    /**
+     * 渲染「接管模式」卡（1.9.103）。
+     *
+     * <p>状态来源只有两处：用户偏好（{@code wpsTakeoverEnabled}）与
+     * {@link io.github.wlmosv_png.wpaforge.wps.WpsNative#state()}。
+     * 不另造状态，避免界面与执行链各说一套。
+     */
+    private void renderWpsTakeoverCard() {
+        if (wpsTakeoverCard == null) return;
+        final boolean zh = L.s("a", "b").equals("a");
+        final io.github.wlmosv_png.wpaforge.wps.WpsNative.State st =
+                io.github.wlmosv_png.wpaforge.wps.WpsNative.state();
+
+        // 可用性：root + arm64 + 资产。不可用时把原因说清，不装作能用。
+        final boolean abiOk = io.github.wlmosv_png.wpaforge.wps.WpsNative.abiSupported();
+        final boolean assetOk = io.github.wlmosv_png.wpaforge.wps.WpsBundled.ready(this);
+        final boolean usable = abiOk && assetOk;
+
+        String status;
+        int color;
+        if (st.phase == io.github.wlmosv_png.wpaforge.wps.WpsNative.Phase.ACTIVE) {
+            status = L.s("接管中 · 本机已断开网络（结束后会自动恢复）",
+                    "ACTIVE - this device is offline until the run finishes");
+            color = ACCENT;
+        } else if (st.phase == io.github.wlmosv_png.wpaforge.wps.WpsNative.Phase.PREPARING) {
+            status = L.s("准备中…（正在暂停系统 Wi-Fi）", "preparing… (pausing system Wi-Fi)");
+            color = AmberTheme.WARN;
+        } else if (st.phase == io.github.wlmosv_png.wpaforge.wps.WpsNative.Phase.RESTORING) {
+            status = L.s("正在恢复网络…", "restoring network…");
+            color = AmberTheme.WARN;
+        } else if (st.phase == io.github.wlmosv_png.wpaforge.wps.WpsNative.Phase.FAILED) {
+            String why = st.lastError == null || st.lastError.isEmpty()
+                    ? L.s("未知原因", "unknown") : st.lastError;
+            status = L.s("上次接管失败：" + why, "last takeover failed: " + why);
+            color = AmberTheme.DANGER;
+        } else if (io.github.wlmosv_png.wpaforge.wps.WpsNative.hasPendingRestore(this)) {
+            status = L.s("检测到上次没恢复完 — 点「恢复网络」",
+                    "previous run did not restore - tap \"Restore network\"");
+            color = AmberTheme.DANGER;
+        } else if (wpsTakeoverEnabled) {
+            status = usable
+                    ? L.s("已启用 · 开始攻击时会接管 Wi-Fi（期间断网）",
+                          "enabled - Wi-Fi will be taken over when a run starts")
+                    : L.s("已启用，但本机条件不足", "enabled, but this device lacks the prerequisites");
+            color = usable ? OK_GREEN : AmberTheme.DANGER;
+        } else {
+            status = L.s("未启用 —— 用系统 supplicant（本机 WPS 命令被裁剪，基本不可用）",
+                    "disabled - using the system supplicant (WPS commands are OEM-trimmed here)");
+            color = AmberTheme.TEXT_DIM;
+        }
+        if (wpsTakeoverStatus != null) {
+            wpsTakeoverStatus.setText(status);
+            wpsTakeoverStatus.setTextColor(color);
+        }
+
+        // 事实说明：本机到底缺什么（可验证的事实，不是猜测）
+        StringBuilder why = new StringBuilder();
+        why.append(L.s("本机 supplicant 实测：", "measured on this device: "));
+        why.append(L.s("WPS_CANCEL / DISCONNECT / SCAN 均回 UNKNOWN COMMAND；logcat 无 WPS 协议日志。",
+                "WPS_CANCEL / DISCONNECT / SCAN all return UNKNOWN COMMAND; "
+                        + "logcat has no WPS protocol logs."));
+        why.append("\n");
+        why.append(L.s("接管后：自带 wpa_supplicant v2.10 + 完整协议日志（可判 E-Hash 前缀）。",
+                "after takeover: bundled wpa_supplicant v2.10 + full protocol log "
+                        + "(E-Hash prefix verification works)."));
+        if (!abiOk) {
+            why.append("\n").append(L.s("✗ 本机不是 arm64", "✗ not arm64"));
+        }
+        if (!assetOk) {
+            long mb = io.github.wlmosv_png.wpaforge.wps.WpsBundled.sizeOnDisk(this) / (1024 * 1024);
+            why.append("\n").append(abiOk
+                    ? L.s("· 组件尚未解压（首次启用时解压，约 17MB；当前 " + mb + "MB）",
+                          "· components not extracted yet (about 17MB on first enable; now "
+                                  + mb + "MB)")
+                    : "");
+        }
+        if (wpsTakeoverWhy != null) wpsTakeoverWhy.setText(why.toString());
+
+        if (wpsTakeoverBtn != null) {
+            wpsTakeoverBtn.setText(wpsTakeoverEnabled
+                    ? L.s("停用接管", "Disable takeover")
+                    : L.s("启用接管", "Enable takeover"));
+            /* 1.9.103 修正（真机踩到）：不能用 usable 当判据。
+             *
+             * usable 包含「资产已解压」，而解压是**点启用之后**才做的 ——
+             * 用 usable 控按钮会形成死锁：解压要启用、启用要已解压。
+             * 只要 arm64 就能点；root 在真正开始时才检查（并明确报错）。 */
+            wpsTakeoverBtn.setEnabled(abiOk || wpsTakeoverEnabled);
+        }
+        if (wpsTakeoverRestoreBtn != null) {
+            /* 恢复网络是**逃生舱**：任何时候都能点。
+             * 它幂等且只做「开 Wi-Fi + 杀残留」，没有副作用。 */
+            wpsTakeoverRestoreBtn.setEnabled(true);
+        }
+    }
+
+    /** 启用 / 停用接管模式（1.9.103）。 */
+    private void onToggleTakeover() {
+        if (wpsTaskMgr().isRunning()) {
+            Toast.makeText(this, L.s("任务运行中，先停止再改接管设置",
+                    "Stop the running task before changing takeover"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (wpsTakeoverEnabled) {
+            wpsTakeoverEnabled = false;
+            Prefs.setWpsTakeover(this, false);
+            renderWpsTakeoverCard();
+            return;
+        }
+        // 启用前把代价说清（断网 + 约 17MB）。用户点过才真正打开。
+        io.github.wlmosv_png.wpaforge.ui.NetDialog d =
+                new io.github.wlmosv_png.wpaforge.ui.NetDialog(this,
+                        L.s("启用接管模式？", "Enable takeover mode?"),
+                        L.s("接管模式会让本应用独占 Wi-Fi 网卡：\n\n"
+                                        + "· 运行期间手机没有网络（约十几秒到数分钟）\n"
+                                        + "· 结束后自动恢复 Wi-Fi 开关并重连\n"
+                                        + "· 首次启用会解压组件（约 17MB，仅一次）\n"
+                                        + "· 需要 root 与 arm64 设备\n\n"
+                                        + "为什么必须这样：本机系统 supplicant 被厂商裁剪，"
+                                        + "WPS 命令与协议日志都不存在 —— 不接管就没法做 WPS。",
+                                "Takeover mode makes this app exclusively own the Wi-Fi card:\n\n"
+                                        + "· No network during the run (seconds to minutes)\n"
+                                        + "· Wi-Fi is re-enabled automatically afterwards\n"
+                                        + "· First enable extracts ~17MB of components (once)\n"
+                                        + "· Requires root and an arm64 device\n\n"
+                                        + "Why: the system supplicant on this device is OEM-trimmed; "
+                                        + "WPS commands and protocol logs simply do not exist."));
+        d.setNegative(L.s("取消", "Cancel"), null);
+        d.setPositive(L.s("启用", "Enable"), dd -> {
+            wpsTakeoverEnabled = true;
+            Prefs.setWpsTakeover(this, true);
+            renderWpsTakeoverCard();
+            // 组件解压放后台（17MB 不能在主线程做）
+            new Thread(() -> {
+                final boolean ok = io.github.wlmosv_png.wpaforge.wps.WpsBundled.ensure(
+                        getApplicationContext());
+                runOnUiThread(() -> {
+                    wpsLog(ok ? L.s("[接管] 组件就绪", "[takeover] components ready")
+                              : L.s("[接管] 组件解压失败（磁盘空间？）",
+                                    "[takeover] extraction failed (disk space?)"));
+                    renderWpsTakeoverCard();
+                });
+            }, "wps-extract").start();
+        });
+        d.show();
+    }
+
+    /**
+     * 兜底：强制恢复网络（1.9.103）。
+     *
+     * <p>三种情况会用到：上次进程被杀、接管中崩溃、或用户提前想恢复。
+     * 它只做「开 Wi-Fi + 杀残留 supplicant」，不依赖任何任务状态。
+     */
+    private void onForceRestoreNetwork() {
+        wpsLog(L.s("[接管] 手动恢复网络…", "[takeover] manual restore…"));
+        new Thread(() -> {
+            try {
+                io.github.wlmosv_png.wpaforge.wps.WpsNative.stop(this);
+            } catch (Throwable ignored) {
+            }
+            runOnUiThread(() -> {
+                boolean pending = io.github.wlmosv_png.wpaforge.wps.WpsNative
+                        .hasPendingRestore(this);
+                Toast.makeText(this, pending
+                                ? L.s("恢复未完成，请再点一次（或检查 Wi-Fi 开关）",
+                                      "restore incomplete - tap again or check the Wi-Fi switch")
+                                : L.s("已恢复网络", "network restored"),
+                        Toast.LENGTH_LONG).show();
+                renderWpsTakeoverCard();
+                runWpsEnvCheck();
+            });
+        }, "wps-restore").start();
+    }
+
     private void showWpsNotScanned() {
         if (wpsScanStatus != null) {
             wpsScanStatus.setText(L.s(
@@ -2329,6 +2591,14 @@ public class MainActivity extends Activity {
     private int wpsHalfCursor1 = 0;
     /** 拆半断点绑定的目标，防止换目标后接着别人的进度跑 */
     private String wpsHalfBssid = "";
+
+    /* ---- 接管模式（1.9.103）---- */
+    /** 用户是否启用了接管模式（持久化，见 Prefs）。 */
+    private boolean wpsTakeoverEnabled = false;
+    /** 本轮是否真的接管过（用于 finally 决定要不要恢复网络）。 */
+    private volatile boolean wpsTakeoverUsed = false;
+    /** early-fail 的原因（WpsProtoLog.Verdict 名；空 = 没有）。 */
+    private volatile String wpsProtoAbort = "";
 
     /**
      * 拆半要跑几十小时，必须能跨 App 重启续跑。
@@ -3689,6 +3959,42 @@ public class MainActivity extends Activity {
             io.github.wlmosv_png.wpaforge.wps.WpsController.setAutojoin(this, false);
             wpsAutojoinMarkLimited();
 
+            /* ---- 1.9.103：接管模式 ----
+             *
+             * 系统 supplicant 被厂商裁剪（WPS_CANCEL/DISCONNECT/SCAN 全回
+             * UNKNOWN COMMAND，logcat 里 0 条 WPS 日志），WPS 在这台机器上
+             * 根本没法工作。接管模式用自带 supplicant 独占 wlan0，代价是
+             * **这期间没有网络**，所以：先明说，失败就干净退出，结束时必定恢复。
+             */
+            wpsTakeoverUsed = false;
+            if (wpsTakeoverEnabled) {
+                if (!io.github.wlmosv_png.wpaforge.wps.WpsNative.canTakeOver(this)) {
+                    wpsLog(L.s("[接管] 不可用：需要 root + arm64 + 资源就绪",
+                            "[takeover] unavailable: needs root + arm64 + assets"));
+                    wpsFailReason = L.s("接管模式不可用", "takeover unavailable");
+                    return;
+                }
+                wpsLog(L.s("[接管] 暂停系统 Wi-Fi，改用自带 supplicant…",
+                        "[takeover] pausing system Wi-Fi, starting bundled supplicant…"));
+                final boolean ok = io.github.wlmosv_png.wpaforge.wps.WpsNative.start(this);
+                if (!ok) {
+                    io.github.wlmosv_png.wpaforge.wps.WpsNative.State ts =
+                            io.github.wlmosv_png.wpaforge.wps.WpsNative.state();
+                    wpsLog(L.s("[接管] 失败：" + ts.lastError + "（已恢复网络）",
+                            "[takeover] failed: " + ts.lastError + " (network restored)"));
+                    wpsFailReason = L.s("接管失败：" + ts.lastError,
+                            "takeover failed: " + ts.lastError);
+                    return;
+                }
+                wpsTakeoverUsed = true;
+                wpsLog(L.s("[接管] 就绪。本机协议日志：" + io.github.wlmosv_png.wpaforge.wps
+                                .WpsNative.logFile(),
+                        "[takeover] ready. protocol log: " + io.github.wlmosv_png.wpaforge.wps
+                                .WpsNative.logFile()));
+                wpsLog(L.s("[接管] 注意：这段时间没有网络，结束会自动恢复。",
+                        "[takeover] note: no network during the run; it is restored on exit."));
+            }
+
             // 先把「这个 AP 收不收 PIN」问清楚。AP 自己宣告的 WSC 配置方法
             // 就能决定 PIN 攻击有没有意义，不该靠盲跑 8×20 秒去试。
             wpsLog(L.s("[i] 读取 AP 的 WPS 能力…", "[i] reading AP WPS capability…"));
@@ -3791,6 +4097,23 @@ public class MainActivity extends Activity {
             wpsLog("[err] " + t);
             wpsFailReason = String.valueOf(t);
         } finally {
+            /* ---- 1.9.103：**恢复网络永远是第一件事** ----
+             *
+             * 无论正常结束、异常、还是被停止，只要本轮接管过，就必须恢复。
+             * 放在 finally 的最前面，且包在 try/catch 里 —— 后面任何一步出错
+             * 都不能阻止网络回来。WpsNative.stop 自身是幂等的，
+             * 重复调用无害。 */
+            if (wpsTakeoverUsed) {
+                try {
+                    wpsLog(L.s("[接管] 恢复系统 Wi-Fi…", "[takeover] restoring system Wi-Fi…"));
+                    io.github.wlmosv_png.wpaforge.wps.WpsNative.stop(this);
+                    wpsLog(L.s("[接管] 已恢复（Wi-Fi 开关已开，等系统重连）",
+                            "[takeover] restored (Wi-Fi enabled, waiting for reconnect)"));
+                } catch (Throwable t) {
+                    wpsLog("[接管] 恢复异常：" + t);
+                }
+                wpsTakeoverUsed = false;
+            }
             try {
                 io.github.wlmosv_png.wpaforge.wps.WpsController.setAutojoin(this, true);
                 wpsAutojoinClearLimited();
@@ -4623,6 +4946,42 @@ public class MainActivity extends Activity {
                                 // 2026-11-09（P0-2）：取消后**不得**再观察/记账/打日志 ——
                                 // 否则"停止"之后仍会新增候选结果与统计。
                                 if (wpsCancel) return;
+                                /* ---- 1.9.103：接管模式的 early-fail ----
+                                 *
+                                 * 真机实测：多数国产/运营商 AP 收到 M2D 后立刻
+                                 * EAP-FAILURE，从不进入 M3/M4 —— 也就是**不接受外部 PIN**。
+                                 * 继续跑 12000 次毫无意义，还会把 AP 越打越锁。
+                                 * 拿到这个结论就立刻收工，并把原因写清楚。
+                                 */
+                                if (io.github.wlmosv_png.wpaforge.wps.WpsProtoLog.Verdict
+                                        .ABORT_AFTER_M2D.name().equals(r.proto)) {
+                                    wpsCancel = true;
+                                    wpsProtoAbort = io.github.wlmosv_png.wpaforge.wps.WpsProtoLog
+                                            .Verdict.ABORT_AFTER_M2D.name();
+                                    wpsLog(L.s("[结论] 该 AP 不接受外部 PIN 注册"
+                                                    + "（M2D 后立即中止，从未进入 M3/M4）—— 已停止，"
+                                                    + "继续跑不会有结果",
+                                            "[verdict] this AP refuses external PIN enrolment "
+                                                    + "(aborts right after M2D) - stopped, "
+                                                    + "continuing would be pointless"));
+                                } else if (io.github.wlmosv_png.wpaforge.wps.WpsProtoLog.Verdict
+                                        .AP_LOCKED.name().equals(r.proto)) {
+                                    wpsCancel = true;
+                                    wpsProtoAbort = io.github.wlmosv_png.wpaforge.wps.WpsProtoLog
+                                            .Verdict.AP_LOCKED.name();
+                                    wpsLog(L.s("[结论] 该 AP 的 WPS 已锁定 —— 已停止，"
+                                                    + "请等它解锁（或重启路由器）后再试",
+                                            "[verdict] AP WPS is locked - stopped; "
+                                                    + "wait for it to unlock"));
+                                } else if (io.github.wlmosv_png.wpaforge.wps.WpsProtoLog.Verdict
+                                        .PREFIX_OK.name().equals(r.proto)) {
+                                    /* 前 4 位对上：这是拆半攻击唯一真正想要的信号。
+                                     * 必须让用户**看见**它，否则他不知道自己在推进。 */
+                                    wpsLog(L.s("[协议] 前 4 位被 AP 接受（E-Hash1 校验通过）："
+                                                    + r.pin.substring(0, Math.min(4, r.pin.length())),
+                                            "[proto] first 4 digits accepted (E-Hash1 verified): "
+                                                    + r.pin.substring(0, Math.min(4, r.pin.length()))));
+                                }
                                 io.github.wlmosv_png.wpaforge.wps.WpsEngine.observe(wpsSession,
                                         new io.github.wlmosv_png.wpaforge.wps.WpsEngine.Attempt(r));
                                 // 统计：每次结果实时累计并原子落盘（跨进程可恢复）

@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.9.104] - 2026-12-20
+
+> ### WPS 接管模式：预扫描修复 + 环境事实揭示
+
+- **预扫描**（真机必需）：自带 supplicant 无扫描缓存，不预扫描则第一条 WPS_PIN
+  直接 NO_RESPONSE（实测 ASSOC_COUNT=0 / PROTO=NO_M2D）。现在接管就绪后先
+  `SCAN` 并等结果（≤12s）再置 ACTIVE；控制口客户端内置到 WpsNative，
+  不依赖 helper 启动。
+- **环境事实**：本机附近 24 个 AP 多为 Broadcom 参考实现，WSC 里声明
+  `0x2008`（Display+PBC，无 Keypad/Label）→ 不收外部 PIN，
+  执行时确实 M2D 后立即中止。扫描期能力判定与执行期 M2D 实测**互相印证**。
+- 门禁：11024+ 通过 / 0 失败。
+
+## [1.9.103] - 2026-12-20
+
+> ### WPS 接管模式：自带 wpa_supplicant v2.10（真正能跑）+ 安全自愈
+
+- **根因确认**：系统 supplicant 被厂商裁剪（`WPS_CANCEL`/`DISCONNECT`/`SCAN` 全回
+  `UNKNOWN COMMAND`，logcat 里 0 条 WPS 日志）→ WPS 与拆半攻击在本机从设计上不可能工作。
+- **接管模式**：打包完整 v2.10（含 Debian 动态加载器与依赖，17MB → 压缩 6.8MB），
+  停系统 Wi-Fi 后独占 wlan0；`-dd -f` 把完整协议日志写到私有目录。
+- **判据升级**：不再用「M2D 之后有消息」的启发式，改用 WSC 规范级 E-Hash 校验
+  （`Enrollee proved knowledge of the first half` / `E-Hash1 ... does not match`）。
+- **early-fail**：识别「M2D→ACK→EAP-FAILURE」（AP 不收外部 PIN）与 `AP-SETUP-LOCKED`，
+  立即收工并给结论，不再空跑 12000 次、避免把 AP 越打越锁。
+- **安全闭环**：先写恢复标记再停网；`stop()` 先杀进程再开开关；攻击线程 finally
+  第一件事恢复网络；启动时检测残留标记自动恢复；界面常驻「恢复网络」按钮。
+- **`svc` 必须绝对路径**：本机 `svc` 被 busybox 劫持成 runsv，`svc wifi disable` 静默无效。
+- 门禁：新增 `WpsProtoLogTest`（22 项）、`WpsTakeoverWiringTest`（18 项）。
+
 ## [1.9.102] - 2026-12-20
 
 > ### WPS PIN：状态清理 / 协议事件通道 / 拆半诚实化（判定链零改动）

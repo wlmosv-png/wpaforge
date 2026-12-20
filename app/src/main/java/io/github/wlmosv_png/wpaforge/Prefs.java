@@ -116,6 +116,24 @@ public final class Prefs {
                 .putString(K_TARGET_LABEL, label).apply();
     }
 
+    /* ---------------- WPS 接管模式（1.9.103） ---------------- */
+
+    private static final String K_WPS_TAKEOVER = "wps_takeover_enabled";
+
+    /**
+     * 是否启用「接管模式」（自带 wpa_supplicant）。
+     *
+     * <p>默认**关**：它会短暂断网，必须是用户明确选择的结果，
+     * 不能悄悄打开。
+     */
+    public static boolean wpsTakeover(Context ctx) {
+        return sp(ctx).getBoolean(K_WPS_TAKEOVER, false);
+    }
+
+    public static void setWpsTakeover(Context ctx, boolean on) {
+        sp(ctx).edit().putBoolean(K_WPS_TAKEOVER, on).apply();
+    }
+
     /** 当前目标键；没选过目标时返回空串 */
     public static String targetKey(Context ctx) {
         return sp(ctx).getString(K_TARGET_KEY, "");

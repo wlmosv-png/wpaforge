@@ -1,7 +1,109 @@
-<!-- GitHub Release 正文。标题填：WPAForge 1.9.102 · WPS 执行链修复（状态清理 / 协议事件 / 拆半诚实化） -->
-<!-- tag: v1.9.102   target: main -->
+<!-- GitHub Release 正文。标题填：WPAForge 1.9.104 · WPS 接管模式 + 预扫描 -->
+<!-- tag: v1.9.104   target: main -->
 
-# WPAForge 1.9.102 (198)
+# WPAForge 1.9.104 (200)
+
+> 接管模式收官：补上真机必需的**预扫描**，并把「附近 AP 全部不收外部 PIN」
+> 这个环境事实变成界面上的明确风险提示。
+
+## 1.9.104 修复
+
+- **接管后必须先扫描**：自带 supplicant 是全新进程，没有扫描缓存，
+  第一条 `WPS_PIN` 找不到目标 BSSID → 直接 `NO_RESPONSE`
+  （真机实测 ELAPSED 6.2s / ASSOC_COUNT 0 / PROTO=NO_M2D）。
+  现在接管就绪后先发 `SCAN` 并等结果（最多 12 秒）再置 ACTIVE。
+- 控制口客户端内置到 `WpsNative`（UNIX DGRAM，与 helper 同一套传输），
+  预扫描不再依赖 helper 进程启动。
+
+## 真机环境的重要发现（影响所有用户预期）
+
+本机附近 24 个 AP 中，**绝大多数在 WSC 里就声明了「不接受外部 PIN」**：
+
+```
+[AP 明确宣告不接受外部 PIN]  0x2008  · BroadcomAP
+```
+
+`0x2008` = Display(0x0008) + PushButton(0x2000)，**没有 Keypad(0x0100)/Label(0x0400)**。
+这与实测完全一致：M2D 之后立刻 `EAP-FAILURE`，从不进入 M3/M4。
+
+**两个独立证据互相印证**：
+- 扫描阶段（既有能力判定，读 beacon 的 WSC IE）→ 不建议
+- 执行阶段（接管模式，读 M2D 之后的真实协议）→ ABORT_AFTER_M2D
+
+这就是为什么以前「怎么点都没用」：不是工具错，是这些 AP 本身不收 PIN。
+接管模式的价值是**十秒证明这一点**，而不是傻跑 12000 次。
+
+真正支持 PIN 的 AP（如附近的 E5576 随身 WiFi，`0x0380` 含 Keypad）才能被打 ——
+那种设备上接管模式能给出 `PREFIX_OK` / `PREFIX_WRONG` 这类规范级结论。
+
+---
+
+# 历史：WPAForge 1.9.103 (199)
+
+> WPS 之前「用不了」的根因不是判定写错，而是**基础设施缺失**：系统 supplicant
+> 被厂商裁剪，WPS 命令与协议日志在它身上根本不存在。本版自带一份完整的
+> wpa_supplicant，接管 Wi-Fi 网卡后跑真协议 —— 并且把「断网」与「恢复」
+> 做成可自愈的闭环。破解判定链、WPS 命中判据零改动。
+
+## 一、为什么必须接管（真机实测）
+
+同一台设备（OnePlus PJX110 / ColorOS 15 / Android 15）对比系统与自带：
+
+| 命令 | 系统 supplicant | 自带 v2.10 |
+|---|---|---|
+| `WPS_PIN` | 回显 PIN | 回显 PIN |
+| `WPS_CANCEL` | `UNKNOWN COMMAND` | `OK` |
+| `DISCONNECT` | `UNKNOWN COMMAND` | `OK` |
+| `SCAN` | `UNKNOWN COMMAND` | `OK` |
+| logcat 里的 WPS 协议日志 | **0 行** | 全量 |
+| `-dd` 协议日志 | 无 | M1/M2D/M3..M8 / E-Hash |
+
+没有 `WPS_CANCEL` 就无法清理状态（连跑必 FAIL-BUSY）；
+没有协议日志就无法判断「PIN 前 4 位对不对」—— 拆半攻击因此从来不可能工作。
+
+## 二、接管模式怎么工作
+
+```
+启用 → 停系统 Wi-Fi（/system/bin/svc）→ 自带 supplicant 独占 wlan0
+     → 正常发 WPS 命令 → 读 -dd 日志做判据 → 结束必定恢复 Wi-Fi
+```
+
+**四条安全规则**（都有测试钉死）：
+1. **先写恢复标记、再停网**：崩在中间也能在下次启动时救回来；
+2. `stop()` 先杀 supplicant 再开 Wi-Fi 开关（否则网卡被占着开不起来）；
+3. 攻击线程 `finally` 的**第一件事**是恢复网络，且包在 try/catch 里；
+4. `svc` 一律绝对路径 —— 本机 `svc` 被 busybox 劫持成 runsv，裸调用会静默失败。
+
+界面：新增「接管模式」卡（含「会断网」标签、状态机、以及一个**永远可用**的
+「恢复网络」按钮）。默认关闭，启用前弹窗说清代价（断网 + 首次解压约 17MB）。
+
+## 三、判据升级：改用规范级的 E-Hash 校验
+
+旧的启发式是「M2D 之后还有没有消息」。实测两个 AP 都只回 `M2D → ACK → EAP-FAILURE`，
+这个启发式给不出结论。现在改成 WSC 规范里唯一的权威判据：
+
+- `Enrollee proved knowledge of the first half` → **前 4 位正确**
+- `E-Hash1 derived from E-S1 does not match` → **前 4 位错误**
+
+## 四、十秒判定「这个 AP 打不了」（early-fail）
+
+实测 Broadcom 系 AP 收到 M2D 后立刻 EAP-FAILURE，从不进入 M3/M4 ——
+也就是**不接受外部 PIN 注册**。本版识别这种形态后**立即收工**并给出明确结论，
+而不是白跑 12000 次、还可能把 AP 越打越锁。
+
+## 五、验证
+
+门禁：见 `CHANGELOG` 对应条目（新增 `WpsProtoLogTest` 22 项、
+`WpsTakeoverWiringTest` 18 项）。
+
+真机闭环（**只对自有 AP、假 PIN、全程可逆**）：
+- 接管成功，自带 supplicant 收到 `WPS-M2D dev_password_id=0 config_error=0`；
+- 完整 `-dd` 协议日志落盘（M2D / WSC_ACK / EAP-FAILURE 全部可见）；
+- 结束后 `svc wifi enable` → 网络恢复（仍连原网络、73 个保存网络无增减）。
+
+---
+
+# 历史：WPAForge 1.9.102 (198)
 
 > WPS PIN 页按下怀疑态度重审后发现三处硬问题：状态从不清、协议判据失效、
 > 页面承诺的数字与事实不符。本版只改这三处与页面措辞，**破解判定链、WPS 命中判据零改动**。

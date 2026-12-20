@@ -271,6 +271,41 @@ public final class WpsHelper {
      * <p>为什么不能只判断「文件存在」：socket 文件可能存在但 supplicant
      * 已经死了 / SELinux 挡着 / 权限不对。必须真连。
      */
+    /**
+     * 「接管模式」的 ctrl 目录（1.9.103）。
+     *
+     * <p>非空时 {@link #resolveSock()} 直接用它，不再扫系统目录 ——
+     * 因为这时跑的是**自带** supplicant，socket 在我们的私有目录里。
+     * 空值时行为与旧版完全一致（系统 supplicant），无回归。
+     */
+    static final String ENV_CTRL_DIR = "WPS_CTRL_DIR";
+
+    /**
+     * 「接管模式」的 supplicant {@code -dd} 日志路径（1.9.103）。
+     *
+     * <p>非空时协议判据从这里读，而不是 logcat ——
+     * 真机实测本机 logcat 完全没有 WPS 日志，接管模式的日志是唯一可信来源。
+     */
+    static final String ENV_PROTO_LOG = "WPS_PROTO_LOG";
+
+    static String overrideCtrlDir() {
+        try {
+            String v = System.getenv(ENV_CTRL_DIR);
+            return v == null ? "" : v.trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    static String protoLogPath() {
+        try {
+            String v = System.getenv(ENV_PROTO_LOG);
+            return v == null ? "" : v.trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     static final String[] SOCK_DIRS = {
             "/data/vendor/wifi/wpa/sockets",
             "/data/misc/wifi/sockets",
@@ -1075,7 +1110,12 @@ public final class WpsHelper {
                         + " EV_AFTER=" + (st.evAfterM2D ? "1" : "0")
                         + " EV_TERM=" + (st.evTerminal ? "1" : "0")
                         + " EV_FAIL=" + (st.evFail ? ("m" + st.evFailMsg + "e" + st.evFailConfigError) : "0")
-                        + " BUSY_RETRY=" + st.busyRecovered);
+                        + " BUSY_RETRY=" + st.busyRecovered
+                        /* 接管模式的协议结论（1.9.103）。PROTO 是权威判据名，
+                         * H1/H2 是 E-Hash 校验结论（+1 对 / -1 错 / 0 未做）。 */
+                        + (st.protoVerdict.isEmpty() ? ""
+                           : " PROTO=" + st.protoVerdict
+                             + " H1=" + st.protoHash1 + " H2=" + st.protoHash2));
                 /* 2026-12-03（P0 修复）：证据行**无条件输出**。
                  *
                  * 旧写法是 `if (!st.hitVerdict.isEmpty())`，于是 SUCCESS 但判词
@@ -1092,6 +1132,25 @@ public final class WpsHelper {
                 if ("SUCCESS".equals(st.result)) {
                     hit = 1;
                     break;
+                }
+                /* 1.9.103：接管模式下「本次结论已经终局且不允许继续」时立刻收工。
+                 *
+                 * 最典型的是 ABORT_AFTER_M2D（AP 不接受外部 PIN）与 AP_LOCKED：
+                 * 继续跑 12000 次不但没用，还会把 AP 越打越锁。
+                 * 这一条直接决定「十秒给结论」还是「白跑一百小时」。 */
+                if (!st.protoVerdict.isEmpty() && st.protoTerminal) {
+                    WpsProtoLog.Verdict v;
+                    try {
+                        v = WpsProtoLog.Verdict.valueOf(st.protoVerdict);
+                    } catch (Throwable t) {
+                        v = null;
+                    }
+                    if (v != null && (v == WpsProtoLog.Verdict.ABORT_AFTER_M2D
+                            || v == WpsProtoLog.Verdict.AP_LOCKED)) {
+                        System.out.println("EARLY_STOP=" + v.name());
+                        System.out.flush();
+                        break;
+                    }
                 }
             }
             System.out.println("BATCH_END HIT=" + hit);
@@ -1138,6 +1197,15 @@ public final class WpsHelper {
         String evReadability = "UNKNOWN";
         /** FAIL-BUSY 后重试是否成功（-1 = 没遇到）。 */
         int busyRecovered = -1;
+        /* ---- 接管模式的协议结论（1.9.103） ---- */
+        /** WpsProtoLog.Verdict 名；空 = 没用接管模式。 */
+        String protoVerdict = "";
+        /** 协议判据是否已可收工（early-fail / 终局）。 */
+        boolean protoTerminal;
+        /** 前 4 位校验结论：+1 对 / -1 错 / 0 未做（来自 E-Hash1）。 */
+        int protoHash1 = 0;
+        /** 后 3 位校验结论。 */
+        int protoHash2 = 0;
         /** 本轮 WPS 相关日志正文（已压平） */
         String logText = "";
         /**
@@ -1524,6 +1592,16 @@ public final class WpsHelper {
         }
         long t0 = System.currentTimeMillis();
         logClear();
+        /* 接管模式：记下协议日志起点，只解析本轮新增的部分（1.9.103）。 */
+        final String protoPath = protoLogPath();
+        long protoOff = 0L;
+        if (!protoPath.isEmpty()) {
+            try {
+                java.io.File pf = new java.io.File(protoPath);
+                protoOff = pf.isFile() ? pf.length() : 0L;
+            } catch (Throwable ignored) {
+            }
+        }
         /* 事件流打标记：只取本轮新增的协议事件（1.9.102）。 */
         if (evr != null) evr.buf.begin();
         // WPS_PIN 是同步命令：正常时回显 PIN，失败时首字符是 FAIL
@@ -1878,6 +1956,44 @@ public final class WpsHelper {
          *
          * 命中（协议终局成功）时不清：那时 supplicant 正在把凭据写进配置，
          * cancel 有可能打断收尾。其余所有路径一律清，避免下一次 FAIL-BUSY。 */
+        /* ---- 接管模式：用 -dd 日志出协议结论（1.9.103） ----
+         *
+         * 这是本版最重要的一段：以前「WPS 到底走到哪一步」全靠猜
+         * （logcat 里没有 WPS 日志）。现在有完整协议日志，
+         * E-Hash 校验结论是**规范级权威判据**，可以给出确定答案，
+         * 并且能在 AP 不收外部 PIN 时 10 秒收工（省掉 12000 次）。
+         */
+        if (!protoPath.isEmpty()) {
+            try {
+                Object[] tail = readProtoTail(protoPath, protoOff);
+                String chunk = (String) tail[0];
+                WpsProtoLog.Result pr = WpsProtoLog.parse(chunk);
+                st.protoVerdict = pr.verdict.name();
+                st.protoTerminal = pr.terminal();
+                st.protoHash1 = pr.hash1;
+                st.protoHash2 = pr.hash2;
+                if (pr.sawM2D) st.evM2D = true;
+                if (pr.sawMessageExchange) st.evAfterM2D = true;
+                if (pr.sawTerminal) st.sawWpsTerminalSuccess = true;
+                st.evAnyWps = st.evAnyWps || pr.sawM2D || pr.sawMessageExchange;
+                st.evReadability = st.evAnyWps ? "READABLE" : "NOT_OBSERVED";
+                if (!pr.excerpt.isEmpty()) st.logText = pr.excerpt;
+                /* 结果映射：只做「更诚实的表达」，不改判定链。
+                 * ABORT_AFTER_M2D 是明确的早期结论，映射成 REJECTED
+                 * （AP 拒了这次注册），而不是 TIMEOUT 那种「不知道」。 */
+                if (pr.verdict == WpsProtoLog.Verdict.ABORT_AFTER_M2D
+                        && !st.result.startsWith("SUCCESS")) {
+                    st.result = "REJECTED";
+                    st.logKind = "M2D_ABORT";
+                } else if (pr.verdict == WpsProtoLog.Verdict.NO_M2D
+                        && "TIMEOUT".equals(st.result)) {
+                    st.result = "NO_RESPONSE";
+                } else if (pr.verdict == WpsProtoLog.Verdict.AP_LOCKED) {
+                    st.apLocked = 1;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         if (!st.result.startsWith("SUCCESS")) {
             wpsCancel(c);
         }
@@ -1894,6 +2010,38 @@ public final class WpsHelper {
     }
 
     // ---------------- 工具 ----------------
+
+    /**
+     * 读协议日志「自 offset 起」的新内容（1.9.103）。
+     *
+     * <p>用文件偏移而不是整文件重读：{@code -dd} 日志一次尝试就有几十 KB，
+     * 逐条重读会拖慢整个批量（12000 次要跑几小时）。
+     *
+     * @return {新文本, 新 offset}；读失败返回 {"", offset}
+     */
+    static Object[] readProtoTail(String path, long offset) {
+        if (path == null || path.isEmpty()) return new Object[]{"", offset};
+        java.io.RandomAccessFile raf = null;
+        try {
+            java.io.File f = new java.io.File(path);
+            if (!f.isFile()) return new Object[]{"", offset};
+            long len = f.length();
+            if (len < offset) offset = 0;          // 文件被轮转/截断
+            if (len == offset) return new Object[]{"", offset};
+            // 上限 512KB：一次尝试不会更多，防意外把内存吃满
+            long from = Math.max(offset, len - 524288);
+            raf = new java.io.RandomAccessFile(f, "r");
+            raf.seek(from);
+            byte[] buf = new byte[(int) (len - from)];
+            int n = raf.read(buf);
+            String s = n > 0 ? new String(buf, 0, n, "UTF-8") : "";
+            return new Object[]{s, len};
+        } catch (Throwable t) {
+            return new Object[]{"", offset};
+        } finally {
+            try { if (raf != null) raf.close(); } catch (Throwable ignored) { }
+        }
+    }
 
     static String exec(String cmd, long timeoutMs) {
         StringBuilder sb = new StringBuilder();
@@ -2023,6 +2171,19 @@ public final class WpsHelper {
     public static String resolveSock() {
         String cached = sockResolved;
         if (cached != null) return cached;
+
+        /* 接管模式：直接指向自带 supplicant 的 socket（不扫系统目录）。 */
+        String od = overrideCtrlDir();
+        if (!od.isEmpty()) {
+            java.io.File f = new java.io.File(od, "wlan0");
+            if (f.exists()) {
+                sockResolved = f.getAbsolutePath();
+                sockDiag = "接管模式: " + sockResolved;
+                return sockResolved;
+            }
+            sockDiag = "接管模式但 socket 不存在: " + f.getAbsolutePath();
+            return null;
+        }
 
         java.util.List<String> candidates = new java.util.ArrayList<>();
         StringBuilder why = new StringBuilder();

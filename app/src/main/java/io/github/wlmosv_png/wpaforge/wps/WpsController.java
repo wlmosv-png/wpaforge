@@ -193,6 +193,14 @@ public final class WpsController {
         /** 见过 WPS-FAIL（形如 m<msg>e<config_error>）。 */
         public String evFail = "0";
 
+        /* ---- 接管模式的协议结论（1.9.103）----
+         * PROTO 是 WpsProtoLog.Verdict 名（权威判据），
+         * H1/H2 是 E-Hash 校验结论（+1 对 / -1 错 / 0 未做）。
+         * 空串 / 0 = 本次没用接管模式。 */
+        public String proto = "";
+        public int hash1 = 0;
+        public int hash2 = 0;
+
         /**
          * helper 侧日志里**真的**出现了 WPS-SUCCESS / WPS-M8（2026-12-03）。
          *
@@ -801,6 +809,19 @@ public final class WpsController {
 
     static String buildCommand(android.content.Context ctx, String... args) {
         StringBuilder sb = new StringBuilder();
+        /* 1.9.103：接管模式下把 ctrl 目录与协议日志路径传给 helper。
+         *
+         * 只在**真的接管中**才注入 —— 没接管时 helper 走系统 supplicant，
+         * 行为与旧版完全一致（无回归）。
+         * 用单引号包住路径：私有目录名可能含空格（各 ROM 不同）。 */
+        final String ctrl = WpsNative.ctrlDir();
+        final String proto = WpsNative.logFile();
+        if (!ctrl.isEmpty()) {
+            sb.append("WPS_CTRL_DIR='").append(ctrl).append("' ");
+        }
+        if (!proto.isEmpty()) {
+            sb.append("WPS_PROTO_LOG='").append(proto).append("' ");
+        }
         sb.append("CLASSPATH=").append(ctx.getPackageCodePath());
         sb.append(" app_process /system/bin ").append(HELPER);
         for (String a : args) sb.append(' ').append(a);
@@ -1070,6 +1091,9 @@ public final class WpsController {
                 case "EV_AFTER": r.evAfterM2D = "1".equals(v); break;
                 case "EV_TERM": r.evTerminal = "1".equals(v); break;
                 case "EV_FAIL": r.evFail = v; break;
+                case "PROTO": r.proto = v; break;
+                case "H1": r.hash1 = (int) parseLong(v); break;
+                case "H2": r.hash2 = (int) parseLong(v); break;
                 default: break;
             }
         }

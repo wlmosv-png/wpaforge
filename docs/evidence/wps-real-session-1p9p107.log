@@ -1,0 +1,358 @@
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd083]
+[    0.000000] Linux version 6.12.122+deb13-arm64 (debian-kernel@lists.debian.org) (aarch64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP Debian 6.12.122-1 (2026-12-15)
+[    0.000000] KASLR enabled
+[    0.000000] random: crng init done
+[    0.000000] Machine model: linux,dummy-virt
+[    0.000000] efi: UEFI not found.
+[    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+[    0.000000] NUMA: Faking a node at [mem 0x0000000040000000-0x0000000067ffffff]
+[    0.000000] NODE_DATA(0) allocated [mem 0x67ebdbc0-0x67ec12ff]
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000040000000-0x0000000067ffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000]   Device   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000040000000-0x0000000067ffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000040000000-0x0000000067ffffff]
+[    0.000000] cma: Reserved 64 MiB at 0x0000000063400000 on node -1
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.1 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: Trusted OS migration not required
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] percpu: Embedded 34 pages/cpu s101592 r8192 d29480 u139264
+[    0.000000] Detected PIPT I-cache on CPU0
+[    0.000000] CPU features: detected: Spectre-v2
+[    0.000000] CPU features: detected: Spectre-v3a
+[    0.000000] CPU features: detected: Spectre-v4
+[    0.000000] CPU features: detected: Spectre-BHB
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: ARM erratum 1742098
+[    0.000000] CPU features: detected: ARM errata 1165522, 1319367, or 1530923
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: console=ttyAMA0 rdinit=/init
+[    0.000000] Dentry cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Fallback order for Node 0: 0 
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 163840
+[    0.000000] Policy zone: DMA
+[    0.000000] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 2.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x0000000063180000-0x0000000063280000] (1MB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.000000] ftrace: allocating 50822 entries in 200 pages
+[    0.000000] ftrace: allocated 200 pages with 3 groups
+[    0.000000] rcu: Hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=512 to nr_cpu_ids=2.
+[    0.000000] 	Rude variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.000000] RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] GICv2m: range[mem 0x08020000-0x08020fff], SPI[80:143]
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.000000] arch_timer: cp15 timer(s) running at 62.50MHz (virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0x1ffffffffffffff max_cycles: 0x1cd42e208c, max_idle_ns: 881590405314 ns
+[    0.000044] sched_clock: 57 bits at 63MHz, resolution 16ns, wraps every 4398046511096ns
+[    0.006927] Console: colour dummy device 80x25
+[    0.009220] Calibrating delay loop (skipped), value calculated using timer frequency.. 125.00 BogoMIPS (lpj=250000)
+[    0.009593] pid_max: default: 32768 minimum: 301
+[    0.010958] LSM: initializing lsm=lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm
+[    0.011927] landlock: Up and running.
+[    0.011943] Yama: disabled by default; enable with sysctl kernel.yama.*
+[    0.014514] AppArmor: AppArmor initialized
+[    0.014845] TOMOYO Linux initialized
+[    0.017544] LSM support for eBPF active
+[    0.019291] VFS: Disk quotas dquot_6.6.0
+[    0.019393] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.019719] Mount-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    0.019757] Mountpoint-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    0.054762] rcu: Hierarchical SRCU implementation.
+[    0.054807] rcu: 	Max phase no-delay instances is 1000.
+[    0.055565] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.060092] EFI services will not be available.
+[    0.061595] smp: Bringing up secondary CPUs ...
+[    0.070753] Detected PIPT I-cache on CPU1
+[    0.079957] CPU1: Booted secondary processor 0x0000000001 [0x410fd083]
+[    0.097871] smp: Brought up 1 node, 2 CPUs
+[    0.097976] SMP: Total of 2 processors activated.
+[    0.098022] CPU: All CPU(s) started at EL1
+[    0.098565] CPU features: detected: 32-bit EL0 Support
+[    0.098601] CPU features: detected: 32-bit EL1 Support
+[    0.098814] CPU features: detected: CRC32 instructions
+[    0.114143] alternatives: applying system-wide alternatives
+[    0.199657] node 0 deferred pages initialised in 12ms
+[    0.201146] Memory: 506416K/655360K available (15808K kernel code, 3822K rwdata, 14000K rodata, 3136K init, 938K bss, 80048K reserved, 65536K cma-reserved)
+[    0.225151] devtmpfs: initialized
+[    0.254290] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    0.258740] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.258821] 0 pages in range for non-PLT usage
+[    0.258885] 514800 pages in range for PLT usage
+[    0.263657] pinctrl core: initialized pinctrl subsystem
+[    0.273423] DMI not present or invalid.
+[    0.292940] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.318903] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+[    0.321576] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.326229] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.326763] audit: initializing netlink subsys (disabled)
+[    0.339378] audit: type=2000 audit(0.280:1): state=initialized audit_enabled=0 res=1
+[    0.354680] thermal_sys: Registered thermal governor 'fair_share'
+[    0.354769] thermal_sys: Registered thermal governor 'bang_bang'
+[    0.354798] thermal_sys: Registered thermal governor 'step_wise'
+[    0.354806] thermal_sys: Registered thermal governor 'user_space'
+[    0.354813] thermal_sys: Registered thermal governor 'power_allocator'
+[    0.356381] cpuidle: using governor ladder
+[    0.358232] cpuidle: using governor menu
+[    0.359968] hw-breakpoint: found 6 breakpoint and 4 watchpoint registers.
+[    0.361331] ASID allocator initialised with 32768 entries
+[    0.367159] Serial: AMBA PL011 UART driver
+[    0.405084] 9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+[    0.406876] printk: legacy console [ttyAMA0] enabled
+[    0.454715] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.455029] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.455262] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.455437] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.455603] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.455760] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.455909] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.456062] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.480110] ACPI: Interpreter disabled.
+[    0.484946] iommu: Default domain type: Translated
+[    0.485237] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.489361] pps_core: LinuxPPS API ver. 1 registered
+[    0.489610] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.490005] PTP clock support registered
+[    0.490432] EDAC MC: Ver: 3.0.0
+[    0.492809] scmi_core: SCMI protocol bus registered
+[    0.509487] NetLabel: Initializing
+[    0.509701] NetLabel:  domain hash size = 128
+[    0.509894] NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    0.511411] NetLabel:  unlabeled traffic allowed by default
+[    0.512809] vgaarb: loaded
+[    0.517671] clocksource: Switched to clocksource arch_sys_counter
+[    0.530139] AppArmor: AppArmor Filesystem Enabled
+[    0.530702] pnp: PnP ACPI: disabled
+[    0.568590] NET: Registered PF_INET protocol family
+[    0.570984] IP idents hash table entries: 16384 (order: 5, 131072 bytes, linear)
+[    0.638322] tcp_listen_portaddr_hash hash table entries: 512 (order: 1, 8192 bytes, linear)
+[    0.638684] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.638886] TCP established hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.639464] TCP bind hash table entries: 8192 (order: 6, 262144 bytes, linear)
+[    0.639728] TCP: Hash tables configured (established 8192 bind 8192)
+[    0.641023] MPTCP token hash table entries: 1024 (order: 3, 24576 bytes, linear)
+[    0.641394] UDP hash table entries: 512 (order: 2, 16384 bytes, linear)
+[    0.641680] UDP-Lite hash table entries: 512 (order: 2, 16384 bytes, linear)
+[    0.643071] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.643556] NET: Registered PF_XDP protocol family
+[    0.643753] PCI: CLS 0 bytes, default 64
+[    0.649673] kvm [1]: HYP mode not available
+[    0.653111] Initialise system trusted keyrings
+[    0.655345] Key type blacklist registered
+[    0.658240] workingset: timestamp_bits=42 max_order=18 bucket_order=0
+[    0.658627] Trying to unpack rootfs image as initramfs...
+[    0.658894] zbud: loaded
+[    0.661440] fuse: init (API version 7.41)
+[    0.664701] integrity: Platform Keyring initialized
+[    0.665108] integrity: Machine keyring initialized
+[    0.736036] Key type asymmetric registered
+[    0.736400] Asymmetric key parser 'x509' registered
+[    2.030584] Freeing initrd memory: 26548K
+[    2.062758] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 245)
+[    2.065519] io scheduler mq-deadline registered
+[    2.111624] pl061_gpio 9030000.pl061: PL061 GPIO chip registered
+[    2.114874] ledtrig-cpu: registered to indicate activity on CPUs
+[    2.116565] shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+[    2.120045] pci-host-generic 4010000000.pcie: host bridge /pcie@10000000 ranges:
+[    2.121236] pci-host-generic 4010000000.pcie:       IO 0x003eff0000..0x003effffff -> 0x0000000000
+[    2.122878] pci-host-generic 4010000000.pcie:      MEM 0x0010000000..0x003efeffff -> 0x0010000000
+[    2.123327] pci-host-generic 4010000000.pcie:      MEM 0x8000000000..0xffffffffff -> 0x8000000000
+[    2.124921] pci-host-generic 4010000000.pcie: Memory resource size exceeds max for 32 bits
+[    2.127673] pci-host-generic 4010000000.pcie: ECAM at [mem 0x4010000000-0x401fffffff] for [bus 00-ff]
+[    2.130905] pci-host-generic 4010000000.pcie: PCI host bridge to bus 0000:00
+[    2.131944] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    2.132487] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    2.132966] pci_bus 0000:00: root bus resource [mem 0x10000000-0x3efeffff]
+[    2.133337] pci_bus 0000:00: root bus resource [mem 0x8000000000-0xffffffffff]
+[    2.136271] pci 0000:00:00.0: [1b36:0008] type 00 class 0x060000 conventional PCI endpoint
+[    2.145374] pci_bus 0000:00: resource 4 [io  0x0000-0xffff]
+[    2.145929] pci_bus 0000:00: resource 5 [mem 0x10000000-0x3efeffff]
+[    2.146155] pci_bus 0000:00: resource 6 [mem 0x8000000000-0xffffffffff]
+[    2.201427] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    2.214019] Serial: AMBA driver
+[    2.215705] msm_serial: driver initialized
+[    2.216270] SuperH (H)SCI(F) driver initialized
+[    2.235931] mousedev: PS/2 mouse device common for all mice
+[    2.257313] rtc-pl031 9010000.pl031: registered as rtc0
+[    2.260274] rtc-pl031 9010000.pl031: setting system clock to 2026-12-20T04:29:28 UTC (1797740968)
+[    2.286542] hw perfevents: enabled with armv8_pmuv3 PMU driver, 7 (0,8000003f) counters available
+[    2.294745] NET: Registered PF_INET6 protocol family
+[    2.329092] Segment Routing with IPv6
+[    2.330347] In-situ OAM (IOAM) with IPv6
+[    2.331348] mip6: Mobile IPv6
+[    2.331938] NET: Registered PF_PACKET protocol family
+[    2.334163] mpls_gso: MPLS GSO support
+[    2.371503] registered taskstats version 1
+[    2.389399] Loading compiled-in X.509 certificates
+[    2.559582] Loaded X.509 cert 'Build time autogenerated kernel key: ad05b38e395ff964392a19d3eb2cd1c0c265c4d6'
+[    2.586198] Demotion targets for Node 0: null
+[    2.593921] Key type .fscrypt registered
+[    2.595168] Key type fscrypt-provisioning registered
+[    2.637289] Key type encrypted registered
+[    2.638129] AppArmor: AppArmor sha256 policy hashing enabled
+[    2.639479] ima: No TPM chip found, activating TPM-bypass!
+[    2.639866] ima: Allocated hash algorithm: sha256
+[    2.642719] ima: No architecture policies found
+[    2.644268] evm: Initialising EVM extended attributes:
+[    2.644509] evm: security.selinux
+[    2.644677] evm: security.SMACK64 (disabled)
+[    2.644815] evm: security.SMACK64EXEC (disabled)
+[    2.644948] evm: security.SMACK64TRANSMUTE (disabled)
+[    2.645085] evm: security.SMACK64MMAP (disabled)
+[    2.645210] evm: security.apparmor
+[    2.645307] evm: security.ima
+[    2.645393] evm: security.capability
+[    2.645516] evm: HMAC attrs: 0x1
+[    2.833046] clk: Disabling unused clocks
+[    2.838196] PM: genpd: Disabling unused power domains
+[    2.948841] Freeing unused kernel memory: 3136K
+[    2.996918] Checked W+X mappings: passed, no W+X pages found
+[    2.997552] Run /init as init process
+=== insmod ===
+[    9.616174] cfg80211: Loading compiled-in X.509 certificates for regulatory database
+[    9.660408] Loaded X.509 cert 'benh@debian.org: 577e021cb980e0e820821ba7b54b4961b8b4fadf'
+[    9.664716] Loaded X.509 cert 'romain.perier@gmail.com: 3abbc6ec146e09d1b6016ab9d6cf71dd233f0328'
+[    9.667328] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    9.672027] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[    9.678469] platform regulatory.0: firmware: failed to load regulatory.db (-2)
+[    9.679194] platform regulatory.0: firmware: failed to load regulatory.db (-2)
+[    9.679731] platform regulatory.0: firmware: failed to load regulatory.db (-2)
+[    9.680060] platform regulatory.0: Direct firmware load for regulatory.db failed with error -2
+[    9.680951] cfg80211: failed to load regulatory.db
+[    9.906690] mac80211_hwsim: initializing netlink
+=== 启动 WPS AP (hostapd, AP=registrar) ===
+--- hostapd 状态 ---
+wlan0: AP-ENABLED 
+=== AP 侧只登记正确 PIN: 12345670 ===
+OK
+=== 启动客户端 (wpa_supplicant) ===
+
+############ 试验 PIN=12345678 ############
+目标 BSSID=02:00:00:00:00:00
+12345678[   33.116491] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   33.117229] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   33.139152] wlan1: authenticated
+[   33.162341] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   33.177284] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   33.180798] wlan1: associated
+[   33.468314] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+--- 结果 ---
+wpa_state=INACTIVE
+--- 协议层关键行 ---
+WPS: Received M2
+WPS:  * E-Hash1
+WPS: E-Hash1 - hexdump(len=32): 50 e7 be dd 6f d1 09 74 80 b0 f7 e6 d6 e9 27 f6 44 6c ce a0 7a 2f d3 cf 84 e3 67 e4 9c b9 87 e6
+WPS:  * E-Hash2
+WPS: E-Hash2 - hexdump(len=32): dc ea f2 eb 14 f3 c3 76 3e c7 35 21 d9 fe 13 5b 07 e3 36 58 21 1c c8 55 5c 35 2c a7 40 2c 6f 53
+WPS: Received M4
+WPS: Registrar proved knowledge of the first half of the device password
+WPS: Received M6
+wlan1: WPS-FAIL msg=10 config_error=18
+WPS:  * Configuration Error (18)
+EAP: Received EAP-Failure
+WPS: PIN registration with 02:00:00:00:00:00 did not succeed - continue trying to find suitable AP
+--- AP 侧关键行 ---
+WPS: E-Hash2 - hexdump(len=32): dc ea f2 eb 14 f3 c3 76 3e c7 35 21 d9 fe 13 5b 07 e3 36 58 21 1c c8 55 5c 35 2c a7 40 2c 6f 53
+WPS: Received M5
+EAP-WSC: WPS processing failed
+EAP: getDecision: method failed -> FAILURE
+EAP: Building EAP-Failure (id=42)
+wlan0: STA 02:00:00:00:01:00 IEEE 802.1X: authentication failed - EAP type: 0 (unknown)
+wlan0: IEEE 802.1X: Force disconnection of 02:00:00:00:01:00 after EAP-Failure in 10 ms
+WPS: Indicate EAP completion on ACK for EAP-Failure
+wlan0: IEEE 802.1X: Scheduled disconnection of 02:00:00:00:01:00 after EAP-Failure
+WPS: Full PIN information revealed and negotiation failed
+--- 落盘凭证 ---
+
+############ 试验 PIN=12345670 ############
+目标 BSSID=02:00:00:00:00:00
+12345670[   77.549788] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   77.550366] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   77.587720] wlan1: authenticated
+[   77.602077] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   77.609938] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   77.611975] wlan1: associated
+[   77.699556] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+[   81.696285] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   81.696550] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   81.704974] wlan1: authenticated
+[   81.717942] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   81.726442] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   81.727290] wlan1: associated
+[   81.785982] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+[   85.760038] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   85.760591] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   85.778082] wlan1: authenticated
+[   85.790254] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   85.798679] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   85.799762] wlan1: associated
+[   85.886144] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+[   89.875204] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   89.875844] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   89.896568] wlan1: authenticated
+[   89.909966] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   89.920778] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   89.922243] wlan1: associated
+[   89.990009] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+[   93.948129] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   93.948578] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   93.964079] wlan1: authenticated
+[   93.974380] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   93.992109] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   93.994079] wlan1: associated
+[   94.075791] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+--- 结果 ---
+wpa_state=SCANNING
+--- 协议层关键行 ---
+WPS: PIN registration with 02:00:00:00:00:00 did not succeed - continue trying to find suitable AP
+WPS:  * Configuration Error (0)
+WPS:  * Configuration Error (0)
+WPS: Received M2D
+EAP: Received EAP-Failure
+WPS: PIN registration with 02:00:00:00:00:00 did not succeed - continue trying to find suitable AP
+WPS:  * Configuration Error (0)
+WPS:  * Configuration Error (0)
+WPS: Received M2D
+EAP: Received EAP-Failure
+WPS: PIN registration with 02:00:00:00:00:00 did not succeed - continue trying to find suitable AP
+WPS:  * Configuration Error (0)
+--- AP 侧关键行 ---
+wlan0: IEEE 802.1X: Force disconnection of 02:00:00:00:01:00 after EAP-Failure in 10 ms
+WPS: Indicate EAP completion on ACK for EAP-Failure
+wlan0: IEEE 802.1X: Scheduled disconnection of 02:00:00:00:01:00 after EAP-Failure
+WPS: Received M1
+EAP-WSC: WPS processing failed
+EAP: getDecision: method failed -> FAILURE
+EAP: Building EAP-Failure (id=177)
+wlan0: STA 02:00:00:00:01:00 IEEE 802.1X: authentication failed - EAP type: 0 (unknown)
+wlan0: IEEE 802.1X: Force disconnection of 02:00:00:00:01:00 after EAP-Failure in 10 ms
+WPS: Indicate EAP completion on ACK for EAP-Failure
+--- 落盘凭证 ---
+
+=== END ===
+[   98.051075] wlan1: authenticate with 02:00:00:00:00:00 (local address=02:00:00:00:01:00)
+[   98.051749] wlan1: send auth to 02:00:00:00:00:00 (try 1/3)
+[   98.070054] wlan1: authenticated
+[   98.081999] wlan1: associate with 02:00:00:00:00:00 (try 1/3)
+[   98.090495] wlan1: RX AssocResp from 02:00:00:00:00:00 (capab=0x411 status=0 aid=1)
+[   98.091501] wlan1: associated
+[   98.172314] wlan1: deauthenticating from 02:00:00:00:00:00 by local choice (Reason: 3=DEAUTH_LEAVING)
+[   99.208666] reboot: Power down

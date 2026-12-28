@@ -2,13 +2,13 @@
 
 ## [1.9.117] - 2026-12-28
 
-> ### 兼容性修复：Android 8.0–10 点击「开始破解」闪退
+> ### 兼容性修复：点击操作后应用退出
 
-- **现象**：Android 8.0–10（API 26–29）点击「开始破解」应用退出；Android 11 及以上不触发。
-- **原因**：`CrackService.buildNotification` 中 `new Notification.Action.Builder(null, …)` 的 `null` 首参在编译期匹配 `(Icon, CharSequence, PendingIntent)` 构造器（API 31 起存在）；API 26–30 上抛 `NoSuchMethodError`，`onStartCommand` 仅 `catch (Exception)`，未捕获 `Error`。
-- **修复**：改用 `int` 首参重载（API 23 起可用）；`CompatApiTest` 增加对应规则；操作按钮点击入口增加 `Throwable` 兜底，异常记录至 `logs/ui-error-*.txt` 而不终止进程。
-- **版本与功能范围**：安装 Android 8.0+；破解、WPS 需 Android 11+（`cmd wifi` 子命令自 API 30 起）。
-- **若仍有异常**：请提供 `logs/ui-error-*.txt` 或对应时刻 `logcat` 堆栈。
+- **现象**：部分设备上点击操作后应用立即退出；用户反馈涵盖 Android 15 机型（红米）。
+- **已定位的成因之一**（只影响 Android 8.0–10，API 26–29）：`CrackService.buildNotification` 中 `new Notification.Action.Builder(null, …)`，`null` 首参在编译期匹配 `(Icon, CharSequence, PendingIntent)` 构造器（API 31 起存在）；API 26–30 上抛 `NoSuchMethodError`，`onStartCommand` 仅 `catch (Exception)`，未捕获 `Error`。触发入口为绕过版本门槛直接启动服务的路径（继续 / 任务卡开始 / 计划结果卡继续 / 恢复任务）。
+- **修复**：改用 `int` 首参重载（API 23 起可用）；`CompatApiTest` 增加对应规则；三个操作按钮的点击入口增加 `Throwable` 兜底，异常记录至 `logs/ui-error-*.txt` 而不终止进程。
+- **尚未定位**：Android 15 机型上的退出未确认成因，本版以兜底避免直接退出；如仍出现，请提供 `logs/ui-error-*.txt` 或对应时刻 `logcat` 堆栈。
+- **系统版本**：最低安装 Android 8.0（minSdk 26）；实际可用需 Android 11+（API 30）；Android 8.0–10 可安装但功能不可用。
 
 ## [1.9.116] - 2026-12-20
 

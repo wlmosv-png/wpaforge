@@ -1,16 +1,25 @@
-<!-- GitHub Release 正文。标题：WPAForge 1.9.116 · 执行可靠性、WPS 接管与交互语义 -->
-<!-- tag: v1.9.116   target: main   基础版本: v1.9.85 (181) -->
-<!-- 尚未推送，等待批准 -->
+<!-- GitHub Release 正文。标题：WPAForge 1.9.117 · 修点击破解闪退（Android 8–11 兼容） -->
+<!-- tag: v1.9.117   target: main   基础版本: v1.9.85 (181) -->
+
 <!-- 本版正文只写 1.9.85 之后的新增内容；1.9.85 已说明的字典产品决策、计数口径、
      目标状态单一来源、文件身份与语言解耦等，不再重复。 -->
 
-# WPAForge 1.9.116 (211)
+# WPAForge 1.9.117 (212)
 
-> 自 **1.9.85 (181)** 以来的首个发布，覆盖 1.9.86 至 1.9.116，共 33 个提交。
+> 修一个 Android 8–11 上点击「开始破解」就闪退的兼容性问题（1.9.69 起所有版本均受影响）。
 >
-> 三条主线：**多字典执行可靠性**、**WPS PIN 子系统可用性重建**、**交互语义与数据完整性清查**。
+> 其余内容与 1.9.116 相同，详见下文。
 >
 > 破解判定链（`DIRECT / INFERRED / NONE` 与证据分级）全程未改动。
+
+---
+
+## 零、点击破解闪退修复（本版新增）
+
+- **现象**：在 Android 8–11（API 26–30）设备上点「开始破解」应用立刻闪退。
+- **根因**：`CrackService.buildNotification` 用 `new Notification.Action.Builder(null, …)` 构造暂停/停止两个动作；`null` 首参在编译期选到 `(Icon, CharSequence, PendingIntent)` 构造器 —— 该重载 **API 31（Android 12）才有**。Android 8–11 上它不存在 → 抛 `NoSuchMethodError`；而 `onStartCommand` 外层只 `catch (Exception)` 拦不住 `Error` → 进程崩溃。
+- **修复**：改用 `int` 首参（API 23 就有）的 `new Notification.Action.Builder(R.drawable.xxx, …)`。
+- **门禁**：`CompatApiTest` 新增规则，源码里再出现 `Action.Builder(null,` 直接判红。
 
 ---
 

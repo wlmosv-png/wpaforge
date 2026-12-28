@@ -72,6 +72,10 @@ public class CompatApiTest {
             {"Files\\.readString\\s*\\(", "Files.readString", "33"},
             {"Files\\.writeString\\s*\\(", "Files.writeString", "33"},
             {"requireNonNullElse\\s*\\(", "Objects.requireNonNullElse", "34"},
+            // 2026-12-28：Notification.Action.Builder 的两个重载差异 —— (int,…) 是 API 23，
+            // (Icon,…) 是 API 31。传 null 字面量时 javac 选到 Icon 重载，API 26–30 上
+            // 触发 NoSuchMethodError（点击破解即闪退，1.9.69 起全版本）。必须用 int 重载。
+            {"new\\s+Notification\\.Action\\.Builder\\s*\\(\\s*null\\s*,", "Notification.Action.Builder(null,…)", "31"},
     };
 
     /** 高于 minSdk 的**框架**调用：必须包在 SDK_INT 判断里，本类只查「是否存在」 */

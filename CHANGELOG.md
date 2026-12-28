@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.9.117] - 2026-12-28
+
+> ### 修 Android 8–11 点击「开始破解」闪退（1.9.69 起全版本受影响）
+
+- **根因**：`CrackService.buildNotification` 里 `new Notification.Action.Builder(null, …)` —— `null` 首参编译期选到 `(Icon, CharSequence, PendingIntent)` 重载，该构造器 **API 31 才有**；Android 8–11 上抛 `NoSuchMethodError`，而 `onStartCommand` 只 `catch (Exception)` 拦不住 `Error`。
+- **修复**：改用 `int` 首参重载（API 23 起存在）。
+- **门禁**：`CompatApiTest` 新增一条规则，`Action.Builder(null,` 重现即判红。
+
 ## [1.9.116] - 2026-12-20
 
 > ### 字典管理页逐项操作，抓到 8 个 bug（含一个「字典看起来丢了」）

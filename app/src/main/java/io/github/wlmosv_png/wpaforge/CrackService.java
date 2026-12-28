@@ -3640,8 +3640,10 @@ public class CrackService extends Service {
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .addAction(new Notification.Action.Builder(null, "暂停", pausePi).build())
-                .addAction(new Notification.Action.Builder(null, L.s("停止", "Stop"), stopPi).build());
+                .addAction(new Notification.Action.Builder(
+                        android.R.drawable.stat_sys_data_bluetooth, "暂停", pausePi).build())
+                .addAction(new Notification.Action.Builder(
+                        android.R.drawable.stat_sys_data_bluetooth, L.s("停止", "Stop"), stopPi).build());
 
         if (total > 0) {
             b.setProgress(total, idx, false);

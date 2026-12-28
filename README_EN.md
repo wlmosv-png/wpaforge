@@ -14,11 +14,11 @@
 
 <br>
 
-**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · Root required
+**[⬇ Download the latest build](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 9.7 MB · Android 11+ · Root required
 
 <img src="docs/qr-dl.png" alt="Scan to install" width="104">
 
-<sub>Source is auditable · fully offline · checksums in the release `sha256sum.txt`</sub>
+<sub>Source is auditable · fully offline · SHA-256 in the release asset digest (`WPAForge.apk`)</sub>
 
 <sub>[中文](README.md) · [日本語](README_JA.md)</sub>
 

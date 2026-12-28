@@ -14,11 +14,11 @@
 
 <br>
 
-**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · 需 Root
+**[⬇ 直接下载最新版](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 9.7 MB · Android 11+ · 需 Root
 
 <img src="docs/qr-dl.png" alt="扫码安装" width="104">
 
-<sub>源码可查 · 全程离线 · 校验值见 Release 附件 `sha256sum.txt`</sub>
+<sub>源码可查 · 全程离线 · SHA-256 见 Release 附件 digest（`WPAForge.apk`）</sub>
 
 <sub>[English](README_EN.md) · [日本語](README_JA.md)</sub>
 

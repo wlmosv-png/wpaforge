@@ -14,11 +14,11 @@
 
 <br>
 
-**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 2.4 MB · Android 11+ · Root 必須
+**[⬇ 最新版をダウンロード](https://wlmosv.dpdns.org/dl)** &nbsp;·&nbsp; 9.7 MB · Android 11+ · Root 必須
 
 <img src="docs/qr-dl.png" alt="QR でインストール" width="104">
 
-<sub>ソース公開 · 完全オフライン · チェックサムはリリースの `sha256sum.txt`</sub>
+<sub>ソース公開 · 完全オフライン · SHA-256 はリリース添付の digest（`WPAForge.apk`）</sub>
 
 <sub>[中文](README.md) · [English](README_EN.md)</sub>
 

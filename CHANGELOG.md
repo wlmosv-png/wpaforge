@@ -2,11 +2,21 @@
 
 ## [1.9.117] - 2026-12-28
 
-> ### 修 Android 8–11 点击「开始破解」闪退（1.9.69 起全版本受影响）
+> ### Android 8.0–10 点击「开始破解」闪退修复（1.9.69 起全版本受影响）
 
-- **根因**：`CrackService.buildNotification` 里 `new Notification.Action.Builder(null, …)` —— `null` 首参编译期选到 `(Icon, CharSequence, PendingIntent)` 重载，该构造器 **API 31 才有**；Android 8–11 上抛 `NoSuchMethodError`，而 `onStartCommand` 只 `catch (Exception)` 拦不住 `Error`。
-- **修复**：改用 `int` 首参重载（API 23 起存在）。
-- **门禁**：`CompatApiTest` 新增一条规则，`Action.Builder(null,` 重现即判红。
+**支持的 Android 版本**
+
+| | 安装 | 观测（扫描/信道）| 离线校验 | 字典管理 | 破解 | WPS |
+| --- | --- | --- | --- | --- | --- | --- |
+| Android 8.0–10（API 26–29） | ✅ | ✅ | ✅ | ✅ | ❌ `cmd wifi` 无子命令 | ❌ |
+| Android 11+（API 30+） | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+- **受影响范围**：Android 8.0–10（API 26–29）上点「开始破解」应用随即闪退。1.9.69 起所有版本都带这个问题。
+- **根因**：`CrackService.buildNotification` 用 `new Notification.Action.Builder(null, …)` 构造通知上的暂停/停止按钮；`null` 首参在编译期选到 `(Icon, CharSequence, PendingIntent)` 重载 —— 该构造器 **API 31（Android 12）才有**。Android 8.0–11（API 26–30）上它不存在 → 抛 `NoSuchMethodError`；而 `onStartCommand` 外层只 `catch (Exception)`，拦不住 `Error` → 进程崩溃。
+- **修复**：改用 `int` 首参重载（API 23 起即存在）的 `new Notification.Action.Builder(R.drawable.xxx, …)`。
+- **门禁**：`CompatApiTest` 新增一条规则，源码里再出现 `Action.Builder(null,` 直接判红（已做负向自测：注回旧写法立即报错）。
+- **加固**：三个操作按钮的点击入口统一加 `Throwable` 兜底（`guardedClick`）——出任何错都只在日志 + 界面报出来并把堆栈落盘 `logs/ui-error-*.txt`，不再让进程直接闪退。
+- **说明**：破解与 WPS 本身要求 Android 11+（`cmd wifi` 的 `status`/`list-networks`/`connect-network` 是 API 30 才加的），Android 8.0–10 只能用观测、离线校验、字典管理；本次修复的是「这些低版本机型上一碰破解入口就整应用闪退」，不是让破解在低版本可用。
 
 ## [1.9.116] - 2026-12-20
 

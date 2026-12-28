@@ -293,6 +293,32 @@ public class App extends Application {
         return f;
     }
 
+    /**
+     * 记录一次 UI 入口里的异常（2026-12-28）。
+     *
+     * <p>与 {@link #writeCrashLog} 的区别：那是**进程真的要死**时的最后记录；
+     * 这里是 UI 入口已经兜住、进程继续存活时留下的证据 —— 用户点「开始破解」
+     * 出问题时，日志里要能看到到底是谁抛的、在哪一行。
+     */
+    public static void noteUiError(android.content.Context ctx, String tag, Throwable t) {
+        try {
+            String line = "\n=== UI 错误 " + tag + " @ "
+                    + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())
+                    + " ===\n" + android.util.Log.getStackTraceString(t) + "\n";
+            Log.e(TAG, "UI error (" + tag + "): " + t);
+            File base = ctx.getExternalFilesDir(null);
+            if (base == null) base = ctx.getFilesDir();
+            File dir = new File(base, LOG_SUBDIR);
+            if (!dir.exists()) dir.mkdirs();
+            File f = new File(dir, "ui-error-" + System.currentTimeMillis() + ".txt");
+            try (FileWriter w = new FileWriter(f)) {
+                w.write("设备: " + Build.MANUFACTURER + " " + Build.MODEL + "\n");
+                w.write("系统: Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n");
+                w.write(line);
+            }
+        } catch (Throwable ignored) { }
+    }
+
     /** 日志目录（应用私有外部目录下的 logs/），保证可写 */
     private File logDir() {
         File base = getExternalFilesDir(null);

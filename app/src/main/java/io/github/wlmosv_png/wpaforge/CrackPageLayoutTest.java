@@ -204,12 +204,15 @@ public class CrackPageLayoutTest {
                         && ma.contains("missCaveat(task)"));
 
         System.out.println("== 3. 原有回调一字不变 ==");
+        /* 2026-12-28：三个按钮的点击回调包了一层 guardedClick（Throwable 兜底），
+         * 语义不变 —— 仍是「点开始 → startConnect()」等。这里钉的是「按钮绑定到
+         * 对应方法」，允许外面套兜底，不再钉裸 lambda 的字面写法。 */
         ok("开始 → startConnect()",
-                ma.contains("startBtn.setOnClickListener(v -> startConnect());"));
+                ma.contains("startBtn.setOnClickListener(v -> guardedClick(\"start\", this::startConnect))"));
         ok("暂停 → onPauseResumeClicked()",
-                ma.contains("pauseBtn.setOnClickListener(v -> onPauseResumeClicked());"));
+                ma.contains("pauseBtn.setOnClickListener(v -> guardedClick(\"pause\", this::onPauseResumeClicked))"));
         ok("停止 → onStopClicked()",
-                ma.contains("stopBtn.setOnClickListener(v -> onStopClicked());"));
+                ma.contains("stopBtn.setOnClickListener(v -> guardedClick(\"stop\", this::onStopClicked))"));
         ok("选目标 → showTargetPicker()",
                 ma.contains("connectTargetView.setOnClickListener(v -> showTargetPicker());"));
         /* 2026-12-20 第二次修正 —— 上一版又是同一个错误的镜像。

@@ -12917,17 +12917,17 @@ public class MainActivity extends Activity {
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
         startBtn = primaryAction(L.s("开始破解", "Start"), ACCENT, ON_ACCENT);
-        startBtn.setOnClickListener(v -> startConnect());
+        startBtn.setOnClickListener(v -> guardedClick("start", this::startConnect));
         // 1.9.68：三个按钮等宽（原 1.4:1:1 让「开始破解」明显过宽），
         // 主次只靠底色区分，不再靠宽度。
         actions.addView(startBtn, actParamsV(8, 1f));
 
         pauseBtn = primaryAction(L.s("暂停", "Pause"), AmberTheme.NEUTRAL_BG, TEXT);
-        pauseBtn.setOnClickListener(v -> onPauseResumeClicked());
+        pauseBtn.setOnClickListener(v -> guardedClick("pause", this::onPauseResumeClicked));
         actions.addView(pauseBtn, actParamsV(8, 1f));
 
         stopBtn = primaryAction(L.s("停止", "Stop"), AmberTheme.DANGER_BG, DANGER);
-        stopBtn.setOnClickListener(v -> onStopClicked());
+        stopBtn.setOnClickListener(v -> guardedClick("stop", this::onStopClicked));
         actions.addView(stopBtn, actParamsV(0, 1f));
         actionsCard.addView(actions);
 
@@ -16002,6 +16002,28 @@ public class MainActivity extends Activity {
      */
     private void restoreWifiAfterRun() {
         // 有意为空：恢复由 CrackService 负责（见其 restoreAfterRun / recoverRestore）。
+    }
+
+    /**
+     * 点击入口的兜底（2026-12-28）：任何 Throwable（含 Error）都不许把进程打死。
+     *
+     * <p>背景：用户反馈「点开始破解就闪退」。进程级崩溃对用户是黑箱 ——
+     * 什么都看不到，也没有任何提示。这里统一兜住，把堆栈写进应用日志
+     * （logs/）并给出一句可读提示，用户可据此报障，同时应用不退出。
+     *
+     * <p>只兜 UI 入口：业务逻辑本身的错误语义（fail-closed 闸门等）不变。
+     */
+    private void guardedClick(String tag, Runnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            try {
+                appendStreamColored(L.s("点击「" + tag + "」时出错：", "Error on click (" )
+                        + tag + "): " + t, DANGER);
+                appendStream("  " + android.util.Log.getStackTraceString(t));
+                io.github.wlmosv_png.wpaforge.App.noteUiError(this, tag, t);
+            } catch (Throwable ignored) { }
+        }
     }
 
     private void startConnect() {
